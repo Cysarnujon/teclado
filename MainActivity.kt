@@ -208,7 +208,7 @@ class SuperKeyboardService : InputMethodService() {
     private var showOnlyFavoriteOpenFonts = false
     private val fontStyleUsage = mutableMapOf<String, Int>()
     private var activeFontStyleName = ""
-    private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
+    private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Circundadas", "Símbolos", "Invertidas", "Espaçadas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     data class OpenFontFamily(val name: String, val asset: String, val category: String)
     // Catálogo completo das 100 famílias TTF exclusivas do Teclado Barra Pro.
@@ -1809,6 +1809,31 @@ class SuperKeyboardService : InputMethodService() {
         FontStyle("Duplo sublinhado", "Efeitos", { addCombining(it, '\u0333') }),
         FontStyle("Invertido", "Efeitos", { it.reversed() }),
         FontStyle("Limpar formatação", "Efeitos", ::stripUnicodeStyles),
+        // Novos estilos Unicode decorativos e de composição.
+        FontStyle("Letras circuladas", "Circundadas", { mapUnicode(it, 0x24B6, 0x24D0, 0x2460) }),
+        FontStyle("Letras quadradas", "Circundadas", ::toSquared),
+        FontStyle("Letras quadradas negativas", "Circundadas", ::toNegativeSquared),
+        FontStyle("Letras circuladas negativas", "Circundadas", ::toNegativeCircled),
+        FontStyle("Letras entre parênteses", "Circundadas", ::toParenthesized),
+        FontStyle("Números circulados", "Circundadas", ::toCircledNumbers),
+        FontStyle("Números entre parênteses", "Circundadas", ::toParenthesizedNumbers),
+        FontStyle("Números em círculo negro", "Circundadas", ::toNegativeNumbers),
+        FontStyle("Texto em largura completa", "Espaçadas", ::toFullWidth),
+        FontStyle("Texto espaçado", "Espaçadas", ::toSpaced),
+        FontStyle("Texto muito espaçado", "Espaçadas", { toSpaced(it, 2) }),
+        FontStyle("Maiúsculas alternadas", "Espaçadas", ::toAlternatingCase),
+        FontStyle("Texto invertido", "Invertidas", ::toUpsideDown),
+        FontStyle("Texto espelhado aproximado", "Invertidas", ::toMirror),
+        FontStyle("Texto com pontos", "Símbolos", { addCombining(it, '\\u0307') }),
+        FontStyle("Texto com til", "Símbolos", { addCombining(it, '\\u0303') }),
+        FontStyle("Texto com anel", "Símbolos", { addCombining(it, '\\u030A') }),
+        FontStyle("Texto com traço superior", "Símbolos", { addCombining(it, '\\u0305') }),
+        FontStyle("Texto com barras", "Símbolos", ::toSlashed),
+        FontStyle("Texto glitch leve", "Símbolos", ::toGlitch),
+        FontStyle("Texto em colchetes", "Símbolos", ::toBracketed),
+        FontStyle("Texto em chaves", "Símbolos", ::toBraced),
+        FontStyle("Texto em estrelas", "Símbolos", ::toStarred),
+        FontStyle("Texto em pequenos blocos", "Símbolos", ::toBlockLetters),
         // Fontes adicionais inspiradas no catálogo do Microsoft Word.
         // Como o teclado envia texto, estas opções usam aproximações Unicode;
         // não instalam nem aplicam arquivos de fontes tipográficas nos outros apps.
@@ -1841,6 +1866,74 @@ class SuperKeyboardService : InputMethodService() {
         FontStyle("Lucida Console (aproximação)", "Monoespaçadas", ::toUnicodeMono),
         FontStyle("OCR A Extended (aproximação)", "Monoespaçadas", { mapUnicode(it, 0x1D670, 0x1D68A, 0x1D7F6) })
     )
+
+    private fun toSquared(s: String): String = mapUnicode(s, 0x1F130, 0x1F130, null)
+    private fun toNegativeSquared(s: String): String = mapUnicode(s, 0x1F170, 0x1F170, null)
+    private fun toNegativeCircled(s: String): String = mapUnicode(s, 0x1F150, 0x1F150, null)
+    private fun toParenthesized(s: String): String = mapUnicode(s, 0x249C, 0x249C, null)
+    private fun toCircledNumbers(s: String): String {
+        val out = StringBuilder()
+        s.forEach { ch ->
+            when (ch) {
+                in '1'..'9' -> out.appendCodePoint(0x2460 + (ch - '1'))
+                '0' -> out.appendCodePoint(0x24EA)
+                else -> out.append(ch)
+            }
+        }
+        return out.toString()
+    }
+    private fun toParenthesizedNumbers(s: String): String {
+        val out = StringBuilder()
+        s.forEach { ch ->
+            if (ch in '1'..'9') out.appendCodePoint(0x2474 + (ch - '1')) else out.append(ch)
+        }
+        return out.toString()
+    }
+    private fun toNegativeNumbers(s: String): String {
+        val out = StringBuilder()
+        s.forEach { ch ->
+            if (ch in '0'..'9') out.appendCodePoint(0x24FF + (ch - '0')) else out.append(ch)
+        }
+        return out.toString()
+    }
+    private fun toFullWidth(s: String): String = s.map { ch ->
+        when {
+            ch == ' ' -> '　'
+            ch in '!'..'~' -> (ch.code + 0xFEE0).toChar()
+            else -> ch
+        }
+    }.joinToString("")
+    private fun toSpaced(s: String, spaces: Int = 1): String =
+        s.filterNot { it == '\\u2009' || it == '\\u200A' }.toList().joinToString("\\u2009".repeat(spaces))
+    private fun toAlternatingCase(s: String): String {
+        var upper = true
+        return s.map { ch ->
+            if (ch.isLetter()) {
+                val result = if (upper) ch.uppercaseChar() else ch.lowercaseChar()
+                upper = !upper
+                result
+            } else ch
+        }.joinToString("")
+    }
+    private fun toUpsideDown(s: String): String {
+        val map = mapOf('a' to 'ɐ','b' to 'q','c' to 'ɔ','d' to 'p','e' to 'ǝ','f' to 'ɟ','g' to 'ƃ','h' to 'ɥ','i' to 'ᴉ','j' to 'ɾ','k' to 'ʞ','l' to 'ן','m' to 'ɯ','n' to 'u','r' to 'ɹ','t' to 'ʇ','v' to 'ʌ','w' to 'ʍ','y' to 'ʎ','A' to '∀','B' to '𐐒','C' to 'Ɔ','D' to '◖','E' to 'Ǝ','F' to 'Ⅎ','G' to 'פ','J' to 'ſ','L' to '˥','M' to 'W','P' to 'Ԁ','R' to 'ᴚ','T' to '┴','U' to '∩','V' to 'ᴧ','Y' to '⅄','1' to 'Ɩ','2' to 'ᄅ','3' to 'Ɛ','4' to 'ㄣ','5' to 'ϛ','6' to '9','7' to 'ㄥ','9' to '6','.' to '˙',',' to '‘','?' to '¿','!' to '¡','(' to ')',')' to '(','[' to '] ',']' to '[')
+        return s.reversed().map { map[it] ?: it }.joinToString("").replace("] ", "]")
+    }
+    private fun toMirror(s: String): String {
+        val map = mapOf('A' to 'A','B' to 'ᗺ','C' to 'Ɔ','D' to 'ᗡ','E' to 'Ǝ','H' to 'H','I' to 'I','K' to '⋊','M' to 'M','O' to 'O','T' to 'T','U' to 'U','V' to 'V','W' to 'W','X' to 'X','Y' to 'Y','b' to 'd','d' to 'b','p' to 'q','q' to 'p')
+        return s.reversed().map { map[it] ?: it }.joinToString("")
+    }
+    private fun toSlashed(s: String): String = addCombining(s, '\\u0338')
+    private fun toGlitch(s: String): String {
+        val marks = listOf('\\u0307','\\u0334','\\u0323')
+        return s.mapIndexed { index, ch ->
+            if (ch.isWhitespace()) ch.toString() else ch.toString() + marks[index % marks.size]
+        }.joinToString("")
+    }
+    private fun toBracketed(s: String): String = s.map { if (it.isLetterOrDigit()) "[$it]" else it.toString() }.joinToString("")
+    private fun toBraced(s: String): String = s.map { if (it.isLetterOrDigit()) "{$it}" else it.toString() }.joinToString("")
+    private fun toStarred(s: String): String = s.map { if (it.isLetterOrDigit()) "✦$it" else it.toString() }.joinToString("")
+    private fun toBlockLetters(s: String): String = s.map { if (it.isLetterOrDigit()) "▰$it" else it.toString() }.joinToString("")
 
     private fun smallCaps(value: String): String {
         val map = mapOf('a' to 'ᴀ','b' to 'ʙ','c' to 'ᴄ','d' to 'ᴅ','e' to 'ᴇ','f' to 'ғ','g' to 'ɢ','h' to 'ʜ','i' to 'ɪ','j' to 'ᴊ','k' to 'ᴋ','l' to 'ʟ','m' to 'ᴍ','n' to 'ɴ','o' to 'ᴏ','p' to 'ᴘ','q' to 'ǫ','r' to 'ʀ','s' to 's','t' to 'ᴛ','u' to 'ᴜ','v' to 'ᴠ','w' to 'ᴡ','x' to 'x','y' to 'ʏ','z' to 'ᴢ')
