@@ -699,7 +699,7 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     setOnLongClickListener {
                         if (favoriteCharacters.contains(symbol)) favoriteCharacters.remove(symbol) else favoriteCharacters.add(symbol)
-                        android.widget.Toast.makeText(this@MainActivity, if (favoriteCharacters.contains(symbol)) "Adicionado aos favoritos" else "Removido dos favoritos", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(this@SuperKeyboardService, if (favoriteCharacters.contains(symbol)) "Adicionado aos favoritos" else "Removido dos favoritos", android.widget.Toast.LENGTH_SHORT).show()
                         true
                     }
                 }
