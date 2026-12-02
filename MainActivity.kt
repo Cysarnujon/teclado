@@ -2,6 +2,7 @@ package com.meueditor.app
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -183,6 +184,8 @@ class SuperKeyboardService : InputMethodService() {
     private var keyboardLanguage = "Português"
     private var keyboardTheme = "Escuro"
     private var keyHeight = 42
+    private var keyVibrationEnabled = false
+    private var keySoundEnabled = false
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
 
@@ -196,6 +199,8 @@ class SuperKeyboardService : InputMethodService() {
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
         keyboardTheme = prefs.getString("theme", "Google") ?: "Google"
         keyHeight = prefs.getInt("key_height", 42).coerceIn(36, 50)
+        keyVibrationEnabled = prefs.getBoolean("key_vibration", false)
+        keySoundEnabled = prefs.getBoolean("key_sound", false)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
@@ -436,7 +441,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","↵","=\\<")
                 val palette = when (keyboardTheme) {
-                    "Google" -> Triple("#DDE3EA", "#FFFFFF", "#A8C5E8")
+                    "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
                     "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
                     "Azul" -> Triple("#172554", "#1E40AF", "#38BDF8")
                     "Roxo" -> Triple("#2E1065", "#4C1D95", "#A78BFA")
@@ -461,7 +466,7 @@ class SuperKeyboardService : InputMethodService() {
                     setPadding(0, 0, 0, 0)
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor(bg))
-                        cornerRadius = dp(if (keyboardTheme == "Google") 8 else 6).toFloat()
+                        cornerRadius = dp(if (keyboardTheme == "Google") 6 else 6).toFloat()
                     }
                     if (keyboardTheme == "Google") {
                         elevation = dp(1).toFloat()
@@ -475,11 +480,28 @@ class SuperKeyboardService : InputMethodService() {
                 if (key == "⌫") {
                     setupBackspaceRepeat(btn)
                 } else {
-                    btn.setOnClickListener { onKeyTap(key) }
+                    btn.setOnClickListener {
+                        playKeyFeedback(btn)
+                        onKeyTap(key)
+                    }
                 }
                 rowLayout.addView(btn)
             }
             keysContainer.addView(rowLayout)
+        }
+    }
+
+    private fun playKeyFeedback(view: View) {
+        if (keyVibrationEnabled) {
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        if (keySoundEnabled) {
+            try {
+                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
+            } catch (_: Exception) {
+                // O som depende das configurações de áudio do Android.
+            }
         }
     }
 
@@ -540,6 +562,7 @@ class SuperKeyboardService : InputMethodService() {
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
+                    playKeyFeedback(v)
                     deleteOne()
                     repeatHandler.postDelayed(repeater, 350)
                     true
@@ -726,6 +749,16 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             })
         }
+        options.add("Vibração: ${if (keyVibrationEnabled) "Ligada" else "Desligada"}" to {
+            keyVibrationEnabled = !keyVibrationEnabled
+            saveKeyboardSetting("key_vibration", keyVibrationEnabled)
+            showKeyboardSettings()
+        })
+        options.add("Som: ${if (keySoundEnabled) "Ligado" else "Desligado"}" to {
+            keySoundEnabled = !keySoundEnabled
+            saveKeyboardSetting("key_sound", keySoundEnabled)
+            showKeyboardSettings()
+        })
         openDropdown(ToolGroup("Personalizar teclado", options))
     }
 
