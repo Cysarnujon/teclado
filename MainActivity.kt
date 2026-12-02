@@ -1184,9 +1184,9 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             })
         }
-        options.add("🎨 Paleta universal de cores") {
+        options.add("🎨 Paleta universal de cores" to {
             openUniversalColorPalette()
-        }
+        })
         listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
             options.add(("Tamanho das letras: ${scale}%" + if (keyFontScale == scale) " ✓" else "") to {
                 keyFontScale = scale
