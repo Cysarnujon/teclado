@@ -194,6 +194,11 @@ class SuperKeyboardService : InputMethodService() {
     private var keySoundStyle = "Suave"
     private var keySoundVolume = 65
     private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
+    private val favoriteFontStyles = linkedSetOf<String>()
+    private val fontStyleUsage = mutableMapOf<String, Int>()
+    private val fontCategories = listOf("Mais usados", "Favoritos", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos")
+    data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
+    private val fontStyles: List<FontStyle> by lazy { buildFontStyles() }
     private var showAccentKey = false
     private var showLanguageKey = false
     private var emojiPanelActive = false
@@ -233,6 +238,11 @@ class SuperKeyboardService : InputMethodService() {
         keySoundStyle = prefs.getString("key_sound_style", "Suave") ?: "Suave"
         if (keySoundStyle !in keySoundStyles) keySoundStyle = "Suave"
         keySoundVolume = prefs.getInt("key_sound_volume", 65).coerceIn(0, 100)
+        favoriteFontStyles.addAll(prefs.getStringSet("font_favorites", emptySet()) ?: emptySet())
+        getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).getStringSet("usage", emptySet())?.forEach { entry ->
+            val parts = entry.split("|")
+            if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
+        }
         showAccentKey = prefs.getBoolean("show_accent_key", false)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         tts = TextToSpeech(this) { status ->
@@ -952,12 +962,8 @@ class SuperKeyboardService : InputMethodService() {
                     "☑ Selecionar Tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) }
                 )),
                 ToolGroup("Fontes/Estilo ▾", listOf(
-                    "𝐁𝐨𝐥𝐝" to { transformSel { toUnicodeBold(it) } },
-                    "𝐼𝑡𝑎𝑙𝑖𝑐" to { transformSel { toUnicodeItalic(it) } },
-                    "𝑩𝒐𝒍𝒅 𝑰𝒕𝒂𝒍𝒊𝒄" to { transformSel { toUnicodeBoldItalic(it) } },
-                    "𝙼𝚘𝚗𝚘" to { transformSel { toUnicodeMono(it) } },
-                    "𝒞𝓊𝓇𝓈𝒾𝓋𝒶" to { transformSel { toUnicodeScript(it) } },
-                    "Limpar Estilo" to { transformSel { stripUnicodeStyles(it) } }
+                    "🔤 Biblioteca de fontes" to { showFontLibrary() },
+                    "Limpar estilo" to { transformSel { stripUnicodeStyles(it) } }
                 )),
                 ToolGroup("Texto+ ▾", listOf(
                     "ˣ² Sobrescrito" to { transformSel { toSuperscript(it) } },
