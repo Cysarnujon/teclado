@@ -560,6 +560,17 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun renderEmojiKeyboard() {
         keysContainer.removeAllViews()
+        // A biblioteca acompanha o tema atualmente selecionado no teclado.
+        val panelPalette = when (keyboardTheme) {
+            "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
+            "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
+            "Azul" -> Triple("#172554", "#1E40AF", "#38BDF8")
+            "Roxo" -> Triple("#2E1065", "#4C1D95", "#A78BFA")
+            else -> Triple("#0D0D10", "#2C2C34", "#2563EB")
+        }
+        val panelTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE
+        val panelMutedTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#5F6368") else Color.LTGRAY
+        keysContainer.setBackgroundColor(Color.parseColor(panelPalette.first))
         keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -617,7 +628,7 @@ class SuperKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(2), 0, dp(5))
         }
-        header.addView(makeBarBtn("ABC", "#2563EB") {
+        header.addView(makeBarBtn("ABC", panelPalette.third, panelTextColor) {
             emojiPanelActive = false
             keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
                 ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
@@ -630,7 +641,7 @@ class SuperKeyboardService : InputMethodService() {
         })
         header.addView(TextView(this).apply {
             text = "  Biblioteca de caracteres"
-            setTextColor(Color.WHITE)
+            setTextColor(panelTextColor)
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
@@ -639,14 +650,14 @@ class SuperKeyboardService : InputMethodService() {
 
         val collectionScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            setBackgroundColor(Color.parseColor("#18181B"))
+            setBackgroundColor(Color.parseColor(panelPalette.first))
         }
         val collectionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(3), dp(4), dp(3), dp(4))
         }
         collectionNames.forEach { name ->
-            collectionRow.addView(makeBarBtn(name, if (name == characterCollection) "#2563EB" else "#27272A") {
+            collectionRow.addView(makeBarBtn(name, if (name == characterCollection) panelPalette.third else panelPalette.second, panelTextColor) {
                 characterCollection = name
                 if (collections.containsKey(name)) selectedCharacterCategory = collections[name]!!.keys.first()
                 renderKeyboardKeys()
@@ -662,7 +673,7 @@ class SuperKeyboardService : InputMethodService() {
                 setPadding(dp(3), dp(3), dp(3), dp(3))
             }
             activeMap.keys.forEach { category ->
-                categoryRow.addView(makeBarBtn(category, if (category == selectedCharacterCategory) "#2563EB" else "#27272A") {
+                categoryRow.addView(makeBarBtn(category, if (category == selectedCharacterCategory) panelPalette.third else panelPalette.second, panelTextColor) {
                     selectedCharacterCategory = category
                     renderKeyboardKeys()
                 })
@@ -676,7 +687,7 @@ class SuperKeyboardService : InputMethodService() {
         if (chars.isEmpty()) {
             grid.addView(TextView(this).apply {
                 text = if (characterCollection == "★ Favoritos") "Toque e segure um caractere para adicioná-lo aos favoritos." else "Os caracteres mais usados aparecerão aqui conforme você digitar."
-                setTextColor(Color.LTGRAY); textSize = 13f; gravity = Gravity.CENTER; setPadding(dp(12), dp(20), dp(12), dp(20))
+                setTextColor(panelMutedTextColor); textSize = 13f; gravity = Gravity.CENTER; setPadding(dp(12), dp(20), dp(12), dp(20))
             })
         }
         chars.chunked(8).forEach { group ->
@@ -685,8 +696,8 @@ class SuperKeyboardService : InputMethodService() {
                 val button = Button(this).apply {
                     text = symbol; textSize = 24f; isAllCaps = false
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
-                    setPadding(0, 0, 0, 0); setTextColor(Color.WHITE)
-                    background = GradientDrawable().apply { setColor(Color.parseColor("#202027")); cornerRadius = dp(6).toFloat() }
+                    setPadding(0, 0, 0, 0); setTextColor(panelTextColor)
+                    background = GradientDrawable().apply { setColor(Color.parseColor(panelPalette.second)); cornerRadius = dp(6).toFloat() }
                     layoutParams = LinearLayout.LayoutParams(0, dp(43), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
                     setOnClickListener {
                         commitText(symbol)
@@ -1159,10 +1170,10 @@ class SuperKeyboardService : InputMethodService() {
         return sb.toString()
     }
 
-    private fun makeBarBtn(label: String, bgHex: String, onClick: () -> Unit): Button = Button(this).apply {
+    private fun makeBarBtn(label: String, bgHex: String, textColor: Int = Color.WHITE, onClick: () -> Unit): Button = Button(this).apply {
         text = label
         isAllCaps = false
-        setTextColor(Color.WHITE)
+        setTextColor(textColor)
         textSize = 11f
         minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
         setPadding(dp(8), dp(5), dp(8), dp(5))
