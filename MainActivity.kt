@@ -480,9 +480,26 @@ class SuperKeyboardService : InputMethodService() {
                 if (key == "⌫") {
                     setupBackspaceRepeat(btn)
                 } else {
-                    btn.setOnClickListener {
-                        playKeyFeedback(btn)
-                        onKeyTap(key)
+                    // Responde no ACTION_DOWN para reduzir a latência percebida:
+                    // não espera o Android concluir o clique no ACTION_UP.
+                    btn.isClickable = true
+                    btn.isFocusable = false
+                    btn.isSoundEffectsEnabled = false
+                    btn.setOnTouchListener { v, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                v.isPressed = true
+                                playKeyFeedback(v)
+                                onKeyTap(key)
+                                true
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                v.isPressed = false
+                                true
+                            }
+                            MotionEvent.ACTION_MOVE -> true
+                            else -> true
+                        }
                     }
                 }
                 rowLayout.addView(btn)
