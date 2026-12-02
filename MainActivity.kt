@@ -1401,7 +1401,7 @@ class SuperKeyboardService : InputMethodService() {
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 13f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#18181B"))
