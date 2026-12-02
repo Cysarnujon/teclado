@@ -788,19 +788,25 @@ class SuperKeyboardService : InputMethodService() {
             "Moedas" to "R$ $ € £ ¥ ₿ ¢ ₣ ₩ ₪ ₹ ₽ ₺ ₴ ₦ ₱ ₲ ₡ ₫ ₭ ₮ ₸ ₼ ₾",
             "Pontuação" to "¡ ¿ ‽ ؟ ؟ ؛ ، ۔ 。 、 〃 ″ ′ ‴ ⁇ ⁈ ⁉ ※ ‼ ⁂ ⁎ ⁕ ⁖ ⁘ ⁙ ⁚ ⁛ ⁜ ⁝ ⁞",
             "Direitos e marcas" to "© ® ™ ℠ ℗ § ¶ † ‡ № ℃ ℉ ° ‰ ‱ ℅ ℆ ℮",
-            "Frações e ordinais" to "¼ ½ ¾ ⅓ ⅔ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁰ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉"
+            "Frações e ordinais" to "¼ ½ ¾ ⅓ ⅔ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁰ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉",
+            "Gregos e lógica" to "α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ τ υ φ χ ψ ω Γ Δ Θ Λ Ξ Π Σ Φ Ψ Ω ∀ ∃ ∄ ∴ ∵ ∧ ∨ ⇒ ⇔",
+            "Operadores avançados" to "∓ ∔ ∸ ∹ ∺ ∻ ∼ ∽ ≁ ≂ ≃ ≄ ≅ ≆ ≇ ≈ ≉ ≊ ≋ ≌ ≍ ≎ ≏ ≐ ≑ ≒ ≓ ≔ ≕ ≖ ≗ ≘ ≙ ≚ ≛"
         )
         val elementCategories = linkedMapOf(
             "Formas" to "○ ● ◯ ◉ ◎ ◌ ◍ ◐ ◑ ◒ ◓ ◔ ◕ □ ■ ▢ ▣ ▤ ▥ ▦ ▧ ▨ ▩ ▪ ▫ ▬ ▲ △ ▴ ▵ ▼ ▽ ▾ ▿ ▶ ▷ ▸ ▹ ◀ ◁ ◂ ◃ ◆ ◇ ◈ ◊ ⬟ ⬠ ⬡ ⬢ ⬣",
             "Estrelas e marcas" to "★ ☆ ✦ ✧ ✩ ✪ ✫ ✬ ✭ ✮ ✯ ✰ ❂ ❉ ❊ ❋ ✱ ✲ ✳ ✴ ✵ ✶ ✷ ✸ ✹ ✺ ✻ ✼ ✽ ✾ ✿ ❀ ❁ ❃ ❇ ❈ ✓ ✔ ✕ ✖ ✗ ✘ ☑ ☒ ☐",
             "Corações e naipes" to "♡ ♥ ❤ ❥ ❣ ღ ❦ ❧ ♠ ♤ ♣ ♧ ♦ ♢",
-            "Linhas" to "─ ━ │ ┃ ┄ ┅ ┆ ┇ ┈ ┉ ┊ ┋ ╌ ╍ ╎ ╏ ═ ║ ╒ ╓ ╔ ╕ ╖ ╗ ╘ ╙ ╚ ╛ ╜ ╝ ╞ ╟ ╠ ╡ ╢ ╣ ╤ ╥ ╦ ╧ ╨ ╩ ╪ ╫ ╬"
+            "Linhas" to "─ ━ │ ┃ ┄ ┅ ┆ ┇ ┈ ┉ ┊ ┋ ╌ ╍ ╎ ╏ ═ ║ ╒ ╓ ╔ ╕ ╖ ╗ ╘ ╙ ╚ ╛ ╜ ╝ ╞ ╟ ╠ ╡ ╢ ╣ ╤ ╥ ╦ ╧ ╨ ╩ ╪ ╫ ╬",
+            "Molduras" to "┏ ┓ ┗ ┛ ┌ ┐ └ ┘ ╔ ╗ ╚ ╝ ╭ ╮ ╰ ╯ ╒ ╕ ╘ ╛ ╓ ╖ ╙ ╜ ╱ ╲ ╳",
+            "Ornamentos" to "༺ ༻ ༼ ༽ ༾ ༿ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫ ⌜ ⌝ ⌞ ⌟ ⁕ ⁂ ⁎ ⁑"
         )
         val vectorCategories = linkedMapOf(
             "Setas" to "← ↑ → ↓ ↔ ↕ ↖ ↗ ↘ ↙ ↚ ↛ ↜ ↝ ↞ ↟ ↠ ↡ ↢ ↣ ↤ ↥ ↦ ↧ ↩ ↪ ↫ ↬ ↭ ↮ ↯ ↰ ↱ ↲ ↳ ↴ ↵ ↶ ↷ ↸ ↹ ↺ ↻ ⇐ ⇑ ⇒ ⇓ ⇔ ⇕ ⇖ ⇗ ⇘ ⇙ ⇚ ⇛ ⇜ ⇝ ⇢ ⇠ ⇡ ⇣ ➔ ➜ ➝ ➞ ➟ ➠ ➤ ➥ ➦ ➧ ➨",
             "Diagramas" to "┌ ┬ ┐ ├ ┼ ┤ └ ┴ ┘ ╔ ╦ ╗ ╠ ╬ ╣ ╚ ╩ ╝ ╭ ╮ ╯ ╰ ╱ ╲ ╳ ╴ ╵ ╶ ╷ ╸ ╹ ╺ ╻ ╼ ╽ ╾ ╿",
             "Interface" to "☰ ☷ ☲ ☱ ⚙ ⌕ ⌂ ⌘ ⌥ ⎋ ⏻ ⏼ ⏽ ⏵ ⏴ ⏸ ⏹ ⏺ ⏏ ⌦ ⌫ ⌧ ⌨ ⌖ ⌗ ⌑ ⌬ ⌭ ⌮ ⌯ ⌰ ⌱ ⌲ ⌳",
-            "Fluxos" to "⟶ ⟵ ⟷ ⟹ ⟸ ⟺ ⟻ ⟼ ⟽ ⟾ ⤀ ⤁ ⤂ ⤃ ⤄ ⤅ ⤆ ⤇ ⤈ ⤉ ⤊ ⤋ ⤌ ⤍ ⤎ ⤏ ⤐ ⤑ ⤒ ⤓"
+            "Fluxos" to "⟶ ⟵ ⟷ ⟹ ⟸ ⟺ ⟻ ⟼ ⟽ ⟾ ⤀ ⤁ ⤂ ⤃ ⤄ ⤅ ⤆ ⤇ ⤈ ⤉ ⤊ ⤋ ⤌ ⤍ ⤎ ⤏ ⤐ ⤑ ⤒ ⤓",
+            "Fluxogramas" to "◉ ◎ ◌ ○ ● ◐ ◑ ◒ ◓ ⊙ ⊚ ⊛ ⊜ ⊝ ⊕ ⊖ ⊗ ⊘ ⊞ ⊟ ⊠ ⊡",
+            "Conectores" to "┆ ┊ ┋ ╎ ╏ ┄ ┅ ┈ ┉ ╌ ╍ ═ ║ ╬ ╪ ╫ ╳"
         )
         val kaomojiCategories = linkedMapOf(
             "Carinhosos" to "(｡♥‿♥｡)|(づ｡◕‿‿◕｡)づ|(っ˘з(˘⌣˘ )|(♡˙︶˙♡)|(｡･ω･｡)",
