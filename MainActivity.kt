@@ -496,7 +496,7 @@ class SuperKeyboardService : InputMethodService() {
                             MotionEvent.ACTION_DOWN -> {
                                 v.isPressed = true
                                 playKeyFeedback(v)
-                                v.setTag(R.id.keyboard_touch_cancelled, false)
+                                v.setTag(false)
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
@@ -504,12 +504,12 @@ class SuperKeyboardService : InputMethodService() {
                                     event.y >= -slop && event.y <= v.height + slop
                                 if (!inside) {
                                     v.isPressed = false
-                                    v.setTag(R.id.keyboard_touch_cancelled, true)
+                                    v.setTag(true)
                                 }
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
-                                val cancelled = v.getTag(R.id.keyboard_touch_cancelled) as? Boolean ?: false
+                                val cancelled = v.getTag() as? Boolean ?: false
                                 val inside = event.x >= -slop && event.x <= v.width + slop &&
                                     event.y >= -slop && event.y <= v.height + slop
                                 v.isPressed = false
@@ -518,7 +518,7 @@ class SuperKeyboardService : InputMethodService() {
                             }
                             MotionEvent.ACTION_CANCEL -> {
                                 v.isPressed = false
-                                v.setTag(R.id.keyboard_touch_cancelled, true)
+                                v.setTag(true)
                                 true
                             }
                             else -> true
