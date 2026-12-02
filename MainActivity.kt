@@ -831,7 +831,7 @@ class SuperKeyboardService : InputMethodService() {
             "Figurinhas" to linkedMapOf("Pesquisar figurinhas" to ""),
             "Copiados" to linkedMapOf("Histórico" to "")
         )
-        val collectionNames = listOf("★ Mais usados", "Emojis", "Símbolos", "Elementos", "Vetores", "GIFs", "Figurinhas", "Kaomojis", "Textos", "Copiados", "★ Favoritos")
+        val collectionNames = listOf("Emojis", "GIFs", "Figurinhas", "Símbolos", "Elementos", "Vetores", "Kaomojis", "Textos", "Copiados", "★ Mais usados", "★ Favoritos")
         val activeMap = collections[characterCollection]
         val activeCategory = activeMap?.get(selectedCharacterCategory).orEmpty()
         val chars = when (characterCollection) {
@@ -922,54 +922,44 @@ class SuperKeyboardService : InputMethodService() {
 
         if (characterCollection == "GIFs" || characterCollection == "Figurinhas") {
             val isSticker = characterCollection == "Figurinhas"
-            val search = EditText(this).apply {
-                hint = if (isSticker) "Pesquisar figurinhas..." else "Pesquisar GIFs..."
-                setHintTextColor(panelMutedTextColor)
-                setTextColor(panelTextColor)
-                textSize = 12f
-                isSingleLine = true
-                setPadding(dp(9), dp(4), dp(9), dp(4))
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor(panelPalette.second))
-                    cornerRadius = dp(6).toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                    setMargins(dp(4), dp(3), dp(4), dp(3))
-                }
-            }
-            keysContainer.addView(search)
-            val providerRow = LinearLayout(this).apply {
+            val browserRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(3), dp(2), dp(3), dp(2))
             }
-            fun searchProvider(provider: String) {
-                val term = search.text?.toString()?.trim().orEmpty().ifBlank { if (isSticker) "funny" else "reactions" }
-                val encoded = android.net.Uri.encode(term)
-                val suffix = if (isSticker) "stickers" else "gifs"
-                val url = if (provider == "Tenor") "https://tenor.com/search/" + encoded + "-" + suffix
-                    else if (isSticker) "https://giphy.com/stickers/search/" + encoded
-                    else "https://giphy.com/search/" + encoded
-                openMediaUrl(url)
+            val webView = android.webkit.WebView(this).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                settings.setSupportZoom(false)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                        val scheme = request?.url?.scheme.orEmpty()
+                        return scheme != "https" && scheme != "http"
+                    }
+                }
+                setBackgroundColor(Color.parseColor(panelPalette.first))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(178)).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+            }
+            fun loadCatalog(provider: String) {
+                val url = when (provider) {
+                    "GIPHY" -> if (isSticker) "https://giphy.com/stickers/" else "https://giphy.com/"
+                    else -> if (isSticker) "https://tenor.com/search/stickers" else "https://tenor.com/search/gifs"
+                }
+                webView.loadUrl(url)
             }
             listOf("Tenor", "GIPHY").forEach { provider ->
-                providerRow.addView(compactLibraryTab("Buscar $provider", false) { searchProvider(provider) })
+                browserRow.addView(compactLibraryTab(provider, provider == "Tenor") { loadCatalog(provider) })
             }
-            keysContainer.addView(providerRow)
-            val quickRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(3), dp(1), dp(3), dp(1))
-            }
-            (if (isSticker) listOf("Amor", "Engraçada", "Bom dia", "Fofo") else listOf("Rindo", "Amor", "Bom dia", "Reação")).forEach { term ->
-                quickRow.addView(compactLibraryTab(term, false) { search.setText(term) })
-            }
-            keysContainer.addView(quickRow)
-            keysContainer.addView(TextView(this).apply {
-                text = "A busca abre os resultados do catálogo escolhido; selecione e compartilhe por lá."
-                setTextColor(panelMutedTextColor)
-                textSize = 10f
-                setPadding(dp(7), dp(3), dp(7), dp(2))
-            })
+            keysContainer.addView(browserRow)
+            keysContainer.addView(webView)
+            loadCatalog("Tenor")
             return
         }
 
