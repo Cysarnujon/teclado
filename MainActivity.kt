@@ -770,12 +770,13 @@ class SuperKeyboardService : InputMethodService() {
         if (keySoundEnabled) playKeyboardSound()
     }
 
-    // Sons curtos sintetizados localmente: sem internet, permissões ou arquivos externos.
+    // Sons curtos sintetizados localmente. Usa o canal de mídia para não depender
+    // do volume de sons do sistema/toques, que pode estar desativado no aparelho.
     private fun playKeyboardSound() {
         if (keySoundVolume <= 0) return
         val styleIndex = keySoundStyles.indexOf(keySoundStyle).coerceAtLeast(0)
-        val sampleRate = 22050
-        val duration = if (styleIndex == 4) 0.055 else 0.032
+        val sampleRate = 44100
+        val duration = if (styleIndex == 4) 0.075 else 0.050
         val count = (sampleRate * duration).toInt()
         val samples = ShortArray(count)
         val frequencies = doubleArrayOf(1150.0, 760.0, 260.0, 520.0, 980.0, 1650.0, 430.0, 620.0, 700.0, 1900.0, 340.0, 880.0, 1250.0, 1450.0, 980.0, 500.0, 1050.0, 390.0, 1350.0, 820.0)
@@ -784,34 +785,40 @@ class SuperKeyboardService : InputMethodService() {
         for (i in samples.indices) {
             val t = i.toDouble() / sampleRate
             val progress = i.toDouble() / count
-            val envelope = (1.0 - progress).pow(2.0)
+            val envelope = kotlin.math.sin(Math.PI * progress).coerceAtLeast(0.0).pow(1.35)
             val wave = when (styleIndex) {
                 1, 5, 16 -> if (kotlin.math.sin(2.0 * Math.PI * frequency * t) >= 0) 1.0 else -1.0
                 3, 12, 13, 14, 18 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.65 + kotlin.math.sin(2.0 * Math.PI * frequency * 2.4 * t) * 0.25
-                9, 11 -> (random.nextDouble() * 2.0 - 1.0) * 0.65 + kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.35
-                10, 17 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.45 + kotlin.math.sin(2.0 * Math.PI * frequency * 0.48 * t) * 0.35
+                9, 11 -> (random.nextDouble() * 2.0 - 1.0) * 0.45 + kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.55
+                10, 17 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.55 + kotlin.math.sin(2.0 * Math.PI * frequency * 0.48 * t) * 0.35
                 else -> kotlin.math.sin(2.0 * Math.PI * frequency * t)
             }
-            val amplitude = (if (styleIndex == 15) 0.12 else 0.42) * (keySoundVolume / 100.0)
-            samples[i] = (wave * envelope * amplitude * Short.MAX_VALUE).toInt().toShort()
+            val amplitude = (if (styleIndex == 15) 0.16 else 0.72) * (keySoundVolume / 100.0)
+            samples[i] = (wave * envelope * amplitude * Short.MAX_VALUE).toInt().coerceIn(-32768, 32767).toShort()
         }
         try {
             val track = android.media.AudioTrack(
-                AudioManager.STREAM_SYSTEM, sampleRate, android.media.AudioFormat.CHANNEL_OUT_MONO,
-                android.media.AudioFormat.ENCODING_PCM_16BIT, samples.size * 2, android.media.AudioTrack.MODE_STATIC
+                AudioManager.STREAM_MUSIC, sampleRate,
+                android.media.AudioFormat.CHANNEL_OUT_MONO,
+                android.media.AudioFormat.ENCODING_PCM_16BIT,
+                samples.size * 2,
+                android.media.AudioTrack.MODE_STATIC
             )
-            track.write(samples, 0, samples.size)
-            track.setVolume(1.0f)
-            Thread {
-                try {
-                    track.play()
-                    Thread.sleep((duration * 1000).toLong() + 25L)
-                } catch (_: Exception) {
-                } finally {
+            val written = track.write(samples, 0, samples.size)
+            if (written > 0 && track.state == android.media.AudioTrack.STATE_INITIALIZED) {
+                track.setVolume(1.0f)
+                track.play()
+                repeatHandler.postDelayed({
+                    try {
+                        if (track.playState == android.media.AudioTrack.PLAYSTATE_PLAYING) track.stop()
+                    } catch (_: Exception) { }
                     try { track.release() } catch (_: Exception) { }
-                }
-            }.start()
+                }, (duration * 1000).toLong() + 100L)
+            } else {
+                track.release()
+            }
         } catch (_: Exception) {
+            // Falha de áudio não pode derrubar o teclado.
         }
     }
 
@@ -1153,6 +1160,14 @@ class SuperKeyboardService : InputMethodService() {
             showKeyboardSettings()
         })
         options.add("🔊 Volume: ${keySoundVolume}%" to { showSoundVolumeDialog() })
+        options.add("▶ Testar som" to {
+            if (!keySoundEnabled) {
+                keySoundEnabled = true
+                saveKeyboardSetting("key_sound", true)
+            }
+            playKeyboardSound()
+            showKeyboardSettings()
+        })
         keySoundStyles.forEach { style ->
             options.add("${if (keySoundStyle == style) "✓ " else "▶ "}$style" to {
                 keySoundStyle = style
