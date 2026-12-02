@@ -2128,11 +2128,25 @@ class SuperKeyboardService : InputMethodService() {
                 in 0x1D44E..0x1D467 -> ('a' + (cp - 0x1D44E))
                 in 0x1D468..0x1D481 -> ('A' + (cp - 0x1D468))
                 in 0x1D482..0x1D49B -> ('a' + (cp - 0x1D482))
-                in 0x1D4D0..0x1D4E9 -> ('A' + (cp - 0x1D4D0))
-                in 0x1D4EA..0x1D503 -> ('a' + (cp - 0x1D4EA))
+                in 0x1D504..0x1D51D -> ('A' + (cp - 0x1D504))
+                in 0x1D51E..0x1D537 -> ('a' + (cp - 0x1D51E))
+                in 0x1D538..0x1D551 -> ('A' + (cp - 0x1D538))
+                in 0x1D552..0x1D56B -> ('a' + (cp - 0x1D552))
+                in 0x1D56C..0x1D585 -> ('A' + (cp - 0x1D56C))
+                in 0x1D586..0x1D59F -> ('a' + (cp - 0x1D586))
+                in 0x1D5A0..0x1D5B9 -> ('A' + (cp - 0x1D5A0))
+                in 0x1D5BA..0x1D5D3 -> ('a' + (cp - 0x1D5BA))
+                in 0x1D5D4..0x1D5ED -> ('A' + (cp - 0x1D5D4))
+                in 0x1D5EE..0x1D607 -> ('a' + (cp - 0x1D5EE))
+                in 0x1D608..0x1D621 -> ('A' + (cp - 0x1D608))
+                in 0x1D622..0x1D63B -> ('a' + (cp - 0x1D622))
+                in 0x1D63C..0x1D655 -> ('A' + (cp - 0x1D63C))
+                in 0x1D656..0x1D66F -> ('a' + (cp - 0x1D656))
                 in 0x1D670..0x1D689 -> ('A' + (cp - 0x1D670))
                 in 0x1D68A..0x1D6A3 -> ('a' + (cp - 0x1D68A))
                 in 0x1D7CE..0x1D7D7 -> ('0' + (cp - 0x1D7CE))
+                in 0x1D7D8..0x1D7E1 -> ('0' + (cp - 0x1D7D8))
+                in 0x1D7EC..0x1D7F5 -> ('0' + (cp - 0x1D7EC))
                 in 0x1D7F6..0x1D7FF -> ('0' + (cp - 0x1D7F6))
                 0x0332, 0x0336 -> null
                 else -> null
@@ -2141,7 +2155,7 @@ class SuperKeyboardService : InputMethodService() {
             else if (cp != 0x0332 && cp != 0x0336) sb.appendCodePoint(cp)
             i += charCount
         }
-        return sb.toString()
+        return Normalizer.normalize(sb.toString(), Normalizer.Form.NFC)
     }
 
     private fun makeBarBtn(label: String, bgHex: String, onClick: () -> Unit): Button =
