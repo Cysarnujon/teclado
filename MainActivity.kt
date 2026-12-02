@@ -1297,7 +1297,7 @@ class SuperKeyboardService : InputMethodService() {
         FontStyle("Algerian (aproximação)", "Decorativas", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
         FontStyle("Broadway (aproximação)", "Decorativas", { mapUnicode(it, 0x1D538, 0x1D552, 0x1D7D8) }),
         FontStyle("Bauhaus 93 (aproximação)", "Decorativas", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
-        FontStyle("Jokerman (aproximação)", "Decorativas", { addCombining(it, '\\u0336') }),
+        FontStyle("Jokerman (aproximação)", "Decorativas", { addCombining(it, '\u0336') }),
         FontStyle("Ravie (aproximação)", "Decorativas", ::toUnicodeBoldItalic),
         FontStyle("Showcard Gothic (aproximação)", "Decorativas", { mapUnicode(it, 0x1D504, 0x1D51E, null) }),
         FontStyle("Brush Script MT (aproximação)", "Manuscritas", ::toUnicodeScript),
