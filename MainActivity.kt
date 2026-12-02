@@ -831,7 +831,7 @@ class SuperKeyboardService : InputMethodService() {
             "Figurinhas" to linkedMapOf("Pesquisar figurinhas" to ""),
             "Copiados" to linkedMapOf("Histórico" to "")
         )
-        val collectionNames = listOf("Emojis", "GIFs", "Figurinhas", "Símbolos", "Elementos", "Vetores", "Kaomojis", "Textos", "Copiados", "★ Mais usados", "★ Favoritos")
+        val collectionNames = listOf("Emojis", "GIFs", "Figurinhas", "Símbolos", "Elementos", "Vetores", "Kaomojis", "Textos", "★ Mais usados", "★ Favoritos", "Copiados")
         val activeMap = collections[characterCollection]
         val activeCategory = activeMap?.get(selectedCharacterCategory).orEmpty()
         val chars = when (characterCollection) {
