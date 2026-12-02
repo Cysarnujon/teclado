@@ -1,6 +1,8 @@
 package com.meueditor.app
 
 import android.content.Context
+import android.graphics.RectF
+import android.graphics.PointF
 import android.content.Intent
 import android.media.AudioManager
 import android.graphics.Color
@@ -177,6 +179,9 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var toolsRow: LinearLayout
     private lateinit var keysContainer: LinearLayout
     private lateinit var candidateRow: LinearLayout
+    private val swipeKeyRects = mutableMapOf<String, RectF>()
+    private val swipePath = mutableListOf<PointF>()
+    private var swipeDeleteTriggered = false
     private var autoCorrectEnabled = true
     private var suggestionsEnabled = true
     private var numberRowEnabled = true
@@ -599,6 +604,7 @@ class SuperKeyboardService : InputMethodService() {
     // ==================== RENDERIZAÇÃO DAS TECLAS QWERTY ====================
     private fun renderKeyboardKeys() {
         keysContainer.removeAllViews()
+        swipeKeyRects.clear()
         if (emojiPanelActive) {
             renderEmojiKeyboard()
             return
@@ -730,12 +736,15 @@ class SuperKeyboardService : InputMethodService() {
                 if (key == "⌫") {
                     setupBackspaceRepeat(btn)
                 } else {
-                    // Confirma a tecla somente ao soltar, se o dedo permaneceu
-                    // dentro da área de toque. Isso evita letras acidentais ao
-                    // deslizar para uma tecla vizinha ou retirar o dedo.
                     btn.isClickable = true
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
+                    val letterKey = key.length == 1 && key[0].isLetter()
+                    if (letterKey) btn.post {
+                        val loc = IntArray(2)
+                        btn.getLocationOnScreen(loc)
+                        swipeKeyRects[key.lowercase()] = RectF(loc[0].toFloat(),loc[1].toFloat(),(loc[0]+btn.width).toFloat(),(loc[1]+btn.height).toFloat())
+                    }
                     btn.setOnTouchListener { v, event ->
                         val slop = dp(10).toFloat()
                         when (event.actionMasked) {
@@ -743,30 +752,40 @@ class SuperKeyboardService : InputMethodService() {
                                 v.isPressed = true
                                 playKeyFeedback(v)
                                 v.setTag(false)
+                                if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
-                                val inside = event.x >= -slop && event.x <= v.width + slop &&
-                                    event.y >= -slop && event.y <= v.height + slop
-                                if (!inside) {
-                                    v.isPressed = false
-                                    v.setTag(true)
+                                if (letterKey && keyLayer == 0) {
+                                    val last = swipePath.lastOrNull()
+                                    if (last == null || kotlin.math.hypot((event.rawX-last.x).toDouble(),(event.rawY-last.y).toDouble()) > dp(12)) swipePath.add(PointF(event.rawX,event.rawY))
                                 }
+                                val inside = event.x >= -slop && event.x <= v.width + slop && event.y >= -slop && event.y <= v.height + slop
+                                if (!inside) { v.isPressed = false; v.setTag(true) }
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
-                                val cancelled = v.getTag() as? Boolean ?: false
-                                val inside = event.x >= -slop && event.x <= v.width + slop &&
-                                    event.y >= -slop && event.y <= v.height + slop
+                                val path = swipePath.toList()
+                                val distance = path.zipWithNext().sumOf { kotlin.math.hypot((it.second.x-it.first.x).toDouble(),(it.second.y-it.first.y).toDouble()) }
+                                val swiped = letterKey && keyLayer == 0 && path.size >= 4 && distance > dp(65)
                                 v.isPressed = false
-                                if (!cancelled && inside) onKeyTap(key)
+                                if (swiped) {
+                                    val word = decodeSwipePath(path)
+                                    if (word.length >= 2) {
+                                        commitTypedText(if (shiftState > 0) word.replaceFirstChar { it.uppercase() } else word)
+                                        commitText(" ")
+                                        shiftState = 0
+                                        updateSuggestions()
+                                    } else onKeyTap(key)
+                                } else {
+                                    val cancelled = v.getTag() as? Boolean ?: false
+                                    val inside = event.x >= -slop && event.x <= v.width + slop && event.y >= -slop && event.y <= v.height + slop
+                                    if (!cancelled && inside) onKeyTap(key)
+                                }
+                                swipePath.clear()
                                 true
                             }
-                            MotionEvent.ACTION_CANCEL -> {
-                                v.isPressed = false
-                                v.setTag(true)
-                                true
-                            }
+                            MotionEvent.ACTION_CANCEL -> { v.isPressed = false; swipePath.clear(); v.setTag(true); true }
                             else -> true
                         }
                     }
@@ -1250,6 +1269,31 @@ class SuperKeyboardService : InputMethodService() {
         if (value.isNotBlank() && getSharedPreferences("teclado_midia", Context.MODE_PRIVATE).getString("clip_0", null) != value) saveMediaHistory(value)
     }
 
+    private fun deletePreviousWord() {
+        val before = currentInputConnection?.getTextBeforeCursor(100,0)?.toString().orEmpty()
+        val count = before.takeLastWhile { !it.isWhitespace() }.length
+        if (count > 0) currentInputConnection?.deleteSurroundingText(count,0)
+        updateSuggestions()
+    }
+    private fun decodeSwipePath(path: List<PointF>): String {
+        val out = StringBuilder()
+        var previous = ""
+        path.forEach { point ->
+            val nearest = swipeKeyRects.entries.minByOrNull { (_, rect) ->
+                val dx = point.x - rect.centerX()
+                val dy = point.y - rect.centerY()
+                dx*dx + dy*dy
+            } ?: return@forEach
+            val rect = nearest.value
+            val distance = kotlin.math.hypot((point.x-rect.centerX()).toDouble(),(point.y-rect.centerY()).toDouble())
+            if (distance < dp(58) && nearest.key != previous) {
+                out.append(nearest.key)
+                previous = nearest.key
+            }
+        }
+        return out.toString()
+    }
+
     private fun handleEnterKey() {
         val ic = currentInputConnection ?: return
         val info = currentInputEditorInfo
@@ -1272,18 +1316,26 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         val repeater = object : Runnable {
-            override fun run() {
-                deleteOne()
-                repeatHandler.postDelayed(this, 55)
-            }
+            override fun run() { deleteOne(); repeatHandler.postDelayed(this, 55) }
         }
+        var downX = 0f
         btn.setOnTouchListener { v, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    swipeDeleteTriggered = false
                     v.isPressed = true
                     playKeyFeedback(v)
                     deleteOne()
                     repeatHandler.postDelayed(repeater, 250)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!swipeDeleteTriggered && downX - ev.rawX > dp(38)) {
+                        swipeDeleteTriggered = true
+                        repeatHandler.removeCallbacks(repeater)
+                        deletePreviousWord()
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
