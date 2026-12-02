@@ -690,7 +690,7 @@ class SuperKeyboardService : InputMethodService() {
                 setTextColor(panelMutedTextColor); textSize = 13f; gravity = Gravity.CENTER; setPadding(dp(12), dp(20), dp(12), dp(20))
             })
         }
-        chars.chunked(8).forEach { group ->
+        chars.chunked(5).forEach { group ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             group.forEach { symbol ->
                 val button = Button(this).apply {
@@ -716,7 +716,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 line.addView(button)
             }
-            repeat(8 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
+            repeat(5 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
             grid.addView(line)
         }
         scroll.addView(grid)
@@ -725,7 +725,19 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun playKeyFeedback(view: View) {
         if (keyVibrationEnabled) {
-            view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            // Pulso físico mais perceptível que o feedback leve padrão de teclado.
+            try {
+                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(38, 190))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(38)
+                }
+            } catch (_: Exception) {
+                // Alguns aparelhos bloqueiam vibração por configuração do sistema.
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            }
         }
         if (keySoundEnabled) {
             try {
