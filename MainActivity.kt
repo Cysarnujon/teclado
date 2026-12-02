@@ -170,6 +170,8 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var ctxScroll: HorizontalScrollView
     private lateinit var ctxBar: LinearLayout
     private lateinit var tabsBar: LinearLayout
+    private lateinit var tabsScroll: HorizontalScrollView
+    private lateinit var toolsScroll: HorizontalScrollView
     private lateinit var toolsRow: LinearLayout
     private lateinit var keysContainer: LinearLayout
 
@@ -294,7 +296,7 @@ class SuperKeyboardService : InputMethodService() {
         root.addView(ctxScroll)
 
         // 3. Abas Funcionais
-        val tabsScroll = HorizontalScrollView(this).apply {
+        tabsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.parseColor("#141417"))
         }
@@ -307,7 +309,7 @@ class SuperKeyboardService : InputMethodService() {
         root.addView(tabsScroll)
 
         // 4. Linha de Ferramentas
-        val toolsScroll = HorizontalScrollView(this).apply {
+        toolsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.parseColor("#1C1C1F"))
         }
@@ -571,10 +573,14 @@ class SuperKeyboardService : InputMethodService() {
         val panelTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE
         val panelMutedTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#5F6368") else Color.LTGRAY
         keysContainer.setBackgroundColor(Color.parseColor(panelPalette.first))
+        // A biblioteca fica cerca de um dedo mais alta que a área normal das teclas.
+        // As barras funcionais externas são ocultadas enquanto o painel de caracteres está aberto.
+        tabsScroll.visibility = View.GONE
+        toolsScroll.visibility = View.GONE
         keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
-            height = dp(keyHeight * 5 + 24)
+            height = dp(keyHeight * 5 + 64)
             weight = 0f
         }
         val emojiCategories = linkedMapOf(
@@ -623,30 +629,24 @@ class SuperKeyboardService : InputMethodService() {
             else -> activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
         }
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(5))
-        }
-        header.addView(makeBarBtn("ABC", panelPalette.third, panelTextColor) {
-            emojiPanelActive = false
-            keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
-                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
-                width = ViewGroup.LayoutParams.MATCH_PARENT
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-                weight = 0f
+        fun compactLibraryTab(label: String, selected: Boolean, onClick: () -> Unit): Button =
+            Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 9f
+                maxLines = 1
+                minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
+                setPadding(dp(4), dp(2), dp(4), dp(2))
+                setTextColor(panelTextColor)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(if (selected) panelPalette.third else panelPalette.second))
+                    cornerRadius = dp(5).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
+                    setMargins(dp(1), 0, dp(1), 0)
+                }
+                setOnClickListener { onClick() }
             }
-            keyLayer = 0
-            renderKeyboardKeys()
-        })
-        header.addView(TextView(this).apply {
-            text = "  Biblioteca de caracteres"
-            setTextColor(panelTextColor)
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER_VERTICAL
-        })
-        keysContainer.addView(header)
 
         val collectionScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -656,8 +656,30 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(3), dp(4), dp(3), dp(4))
         }
+        collectionRow.addView(compactLibraryTab("ABC", false) {
+            emojiPanelActive = false
+            tabsScroll.visibility = View.VISIBLE
+            toolsScroll.visibility = View.VISIBLE
+            keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
+                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                weight = 0f
+            }
+            keyLayer = 0
+            renderKeyboardKeys()
+        })
         collectionNames.forEach { name ->
-            collectionRow.addView(makeBarBtn(name, if (name == characterCollection) panelPalette.third else panelPalette.second, panelTextColor) {
+            val tabLabel = when (name) {
+                "★ Mais usados" -> "★ Usados"
+                "★ Favoritos" -> "★ Favoritos"
+                "Emojis" -> "😀 Emojis"
+                "Símbolos" -> "▦ Símbolos"
+                "Elementos" -> "◆ Elementos"
+                "Vetores" -> "➤ Vetores"
+                else -> name
+            }
+            collectionRow.addView(compactLibraryTab(tabLabel, name == characterCollection) {
                 characterCollection = name
                 if (collections.containsKey(name)) selectedCharacterCategory = collections[name]!!.keys.first()
                 renderKeyboardKeys()
@@ -690,7 +712,7 @@ class SuperKeyboardService : InputMethodService() {
                 setTextColor(panelMutedTextColor); textSize = 13f; gravity = Gravity.CENTER; setPadding(dp(12), dp(20), dp(12), dp(20))
             })
         }
-        chars.chunked(5).forEach { group ->
+        chars.chunked(8).forEach { group ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             group.forEach { symbol ->
                 val button = Button(this).apply {
@@ -716,7 +738,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 line.addView(button)
             }
-            repeat(5 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
+            repeat(8 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
             grid.addView(line)
         }
         scroll.addView(grid)
