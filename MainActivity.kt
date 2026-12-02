@@ -200,16 +200,14 @@ class SuperKeyboardService : InputMethodService() {
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     data class OpenFontFamily(val name: String, val asset: String)
     private val openFontFamilies = listOf(
-        OpenFontFamily("Roboto", "fonts/Roboto[wdth,wght].ttf"),
-        OpenFontFamily("Montserrat", "fonts/Montserrat[wght].ttf"),
-        OpenFontFamily("Lato", "fonts/Lato-Regular.ttf"),
-        OpenFontFamily("Oswald", "fonts/Oswald[wght].ttf"),
-        OpenFontFamily("Playfair Display", "fonts/PlayfairDisplay[wght].ttf"),
-        OpenFontFamily("Dancing Script", "fonts/DancingScript[wght].ttf"),
-        OpenFontFamily("Pacifico", "fonts/Pacifico-Regular.ttf"),
-        OpenFontFamily("Source Code Pro", "fonts/SourceCodePro[wght].ttf"),
-        OpenFontFamily("Nunito", "fonts/Nunito[wght].ttf"),
-        OpenFontFamily("Merriweather", "fonts/Merriweather[opsz,wdth,wght].ttf")
+        OpenFontFamily("Sans Serif do Android", "sans-serif"),
+        OpenFontFamily("Sans Serif Condensada", "sans-serif-condensed"),
+        OpenFontFamily("Sans Serif Light", "sans-serif-light"),
+        OpenFontFamily("Sans Serif Black", "sans-serif-black"),
+        OpenFontFamily("Serif do Android", "serif"),
+        OpenFontFamily("Monoespaçada do Android", "monospace"),
+        OpenFontFamily("Cursiva do Android", "cursive"),
+        OpenFontFamily("Casual do Android", "casual")
     )
     private val fontStyles: List<FontStyle> by lazy { buildFontStyles() }
     private var showAccentKey = false
@@ -1386,14 +1384,14 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showOpenFontLibraryContent() {
         dropdownGrid.addView(TextView(this).apply {
-            text = "Fontes tipográficas reais · coleção aberta"
+            text = "Fontes tipográficas reais disponíveis no aparelho"
             setTextColor(Color.WHITE)
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(8), dp(8), dp(8), dp(4))
         })
         dropdownGrid.addView(TextView(this).apply {
-            text = "Pré-visualize fontes incorporadas ao teclado. Elas mudam a aparência nesta biblioteca; em outros aplicativos, o teclado continua enviando texto normal ou os estilos Unicode."
+            text = "Pré-visualize famílias tipográficas do Android neste painel. Em outros aplicativos, o teclado continua enviando texto normal ou os estilos Unicode."
             setTextColor(Color.LTGRAY)
             textSize = 11f
             setPadding(dp(8), 0, dp(8), dp(8))
@@ -1438,14 +1436,14 @@ class SuperKeyboardService : InputMethodService() {
             openFontFamilies.filter { it.name.contains(query, ignoreCase = true) }.forEach { family ->
                 val button = makeBarBtn(family.name + "   Aa Bb 123", "#27272A") {
                     try {
-                        preview.typeface = Typeface.createFromAsset(assets, family.asset)
-                        selected.text = family.name + " · fonte real selecionada"
+                        preview.typeface = Typeface.create(family.asset, Typeface.NORMAL)
+                        selected.text = family.name + " · fonte do sistema selecionada"
                     } catch (_: Exception) {
                         selected.text = "Não foi possível carregar " + family.name
                     }
                 }
                 try {
-                    button.typeface = Typeface.createFromAsset(assets, family.asset)
+                    button.typeface = Typeface.create(family.asset, Typeface.NORMAL)
                 } catch (_: Exception) {
                     button.typeface = Typeface.DEFAULT
                 }
