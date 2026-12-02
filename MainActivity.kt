@@ -1321,17 +1321,40 @@ class SuperKeyboardService : InputMethodService() {
         updateSuggestions()
     }
     private fun decodeSwipePath(path: List<PointF>): String {
+        if (path.isEmpty() || swipeKeyRects.isEmpty()) return ""
         val out = StringBuilder()
         var previous = ""
-        path.forEach { point ->
+        val maxDistance = dp(31).toFloat()
+
+        // Interpola os pontos para não perder letras quando o Android entrega
+        // poucos eventos ACTION_MOVE durante um deslize rápido.
+        val sampled = ArrayList<PointF>()
+        sampled.add(path.first())
+        path.zipWithNext().forEach { (a, b) ->
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            val steps = (length / dp(7).toFloat()).toInt().coerceAtLeast(1)
+            for (i in 1..steps) {
+                val t = i.toFloat() / steps
+                sampled.add(PointF(a.x + dx * t, a.y + dy * t))
+            }
+        }
+
+        sampled.forEach { point ->
             val nearest = swipeKeyRects.entries.minByOrNull { (_, rect) ->
                 val dx = point.x - rect.centerX()
                 val dy = point.y - rect.centerY()
-                dx*dx + dy*dy
+                dx * dx + dy * dy
             } ?: return@forEach
             val rect = nearest.value
-            val distance = kotlin.math.hypot((point.x-rect.centerX()).toDouble(),(point.y-rect.centerY()).toDouble())
-            if (distance < dp(58) && nearest.key != previous) {
+            val distance = kotlin.math.hypot(
+                (point.x - rect.centerX()).toDouble(),
+                (point.y - rect.centerY()).toDouble()
+            )
+            // O limite menor evita que espaços entre teclas sejam classificados
+            // como letras distantes e gerem sequências aleatórias.
+            if (distance <= maxDistance && nearest.key != previous) {
                 out.append(nearest.key)
                 previous = nearest.key
             }
