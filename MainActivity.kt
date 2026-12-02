@@ -188,6 +188,8 @@ class SuperKeyboardService : InputMethodService() {
     private var keyFontScale = 100
     private var keyVibrationEnabled = false
     private var keySoundEnabled = false
+    private var showAccentKey = false
+    private var showLanguageKey = false
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
 
@@ -208,6 +210,8 @@ class SuperKeyboardService : InputMethodService() {
         keyFontScale = prefs.getInt("key_font_scale", 100).coerceIn(85, 200)
         keyVibrationEnabled = prefs.getBoolean("key_vibration", false)
         keySoundEnabled = prefs.getBoolean("key_sound", false)
+        showAccentKey = prefs.getBoolean("show_accent_key", false)
+        showLanguageKey = prefs.getBoolean("show_language_key", false)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
@@ -400,13 +404,13 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("1","2","3","4","5","6","7","8","9","0"),
                 listOf("@","#","$","_","&","-","+","(",")","/"),
                 listOf("=\\<","*","\"","'",":",";","!","?","⌫"),
-                listOf("ABC","áé","🌐","ESPAÇO",".",",","↵")
+                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
             2 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
                 listOf("ú","ü","ç","Á","À","Â","Ã","É","Ê","Í"),
                 listOf("Ó","Ô","Õ","Ú","Ü","Ç","°","º","⌫"),
-                listOf("ABC","?123","🌐","ESPAÇO",".",",","↵")
+                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
             else -> {
                 val upper = shiftState > 0
@@ -426,7 +430,7 @@ class SuperKeyboardService : InputMethodService() {
                 val l2 = l2Base.map { if (upper) it.uppercase() else it }
                 val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
                     letterRows[2].map { if (upper) it.uppercase() else it } + listOf("⌫")
-                val l4 = listOf("?123","áé","🌐","ESPAÇO",".",",","↵")
+                val l4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
                 listOf(l1, l2, l3, l4)
             }
         }
@@ -446,7 +450,7 @@ class SuperKeyboardService : InputMethodService() {
                     "⇧", "⇪", "⌫", "?123", "ABC", "↵" -> 1.45f
                     else -> 1f
                 }
-                val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","↵","=\\<")
+                val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","😀","↵","=\\<")
                 val palette = when (keyboardTheme) {
                     "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
                     "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
@@ -563,6 +567,10 @@ class SuperKeyboardService : InputMethodService() {
             "🌐" -> {
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showInputMethodPicker()
+            }
+            "😀" -> {
+                val emojis = listOf("😀","😂","🥰","😍","😘","😊","😉","😎","😭","😡","👍","👏","🙏","❤️","🔥","✨","🎉","💯")
+                openDropdown(ToolGroup("Emojis", emojis.map { emoji -> emoji to { commitText(emoji) } }))
             }
             "ESPAÇO" -> commitText(" ")
             "↵" -> handleEnterKey()
@@ -806,6 +814,18 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             })
         }
+        options.add("Tecla áé: ${if (showAccentKey) "Visível" else "Oculta"}" to {
+            showAccentKey = !showAccentKey
+            saveKeyboardSetting("show_accent_key", showAccentKey)
+            renderKeyboardKeys()
+            showKeyboardSettings()
+        })
+        options.add("Tecla 🌐: ${if (showLanguageKey) "Visível" else "Oculta"}" to {
+            showLanguageKey = !showLanguageKey
+            saveKeyboardSetting("show_language_key", showLanguageKey)
+            renderKeyboardKeys()
+            showKeyboardSettings()
+        })
         options.add("Vibração: ${if (keyVibrationEnabled) "Ligada" else "Desligada"}" to {
             keyVibrationEnabled = !keyVibrationEnabled
             saveKeyboardSetting("key_vibration", keyVibrationEnabled)
