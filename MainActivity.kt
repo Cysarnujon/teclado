@@ -1916,8 +1916,20 @@ class SuperKeyboardService : InputMethodService() {
         }.joinToString("")
     }
     private fun toUpsideDown(s: String): String {
-        val map = mapOf('a' to 'ɐ','b' to 'q','c' to 'ɔ','d' to 'p','e' to 'ǝ','f' to 'ɟ','g' to 'ƃ','h' to 'ɥ','i' to 'ᴉ','j' to 'ɾ','k' to 'ʞ','l' to 'ן','m' to 'ɯ','n' to 'u','r' to 'ɹ','t' to 'ʇ','v' to 'ʌ','w' to 'ʍ','y' to 'ʎ','A' to '∀','B' to '𐐒','C' to 'Ɔ','D' to '◖','E' to 'Ǝ','F' to 'Ⅎ','G' to 'פ','J' to 'ſ','L' to '˥','M' to 'W','P' to 'Ԁ','R' to 'ᴚ','T' to '┴','U' to '∩','V' to 'ᴧ','Y' to '⅄','1' to 'Ɩ','2' to 'ᄅ','3' to 'Ɛ','4' to 'ㄣ','5' to 'ϛ','6' to '9','7' to 'ㄥ','9' to '6','.' to '˙',',' to '‘','?' to '¿','!' to '¡','(' to ')',')' to '(','[' to ']',']' to '[')
-        return s.reversed().map { map[it] ?: it }.joinToString("").replace("] ", "]")
+        val map = mapOf(
+            'a' to "ɐ", 'b' to "q", 'c' to "ɔ", 'd' to "p", 'e' to "ǝ",
+            'f' to "ɟ", 'g' to "ƃ", 'h' to "ɥ", 'i' to "ᴉ", 'j' to "ɾ",
+            'k' to "ʞ", 'l' to "ן", 'm' to "ɯ", 'n' to "u", 'r' to "ɹ",
+            't' to "ʇ", 'v' to "ʌ", 'w' to "ʍ", 'y' to "ʎ",
+            'A' to "∀", 'B' to "𐐒", 'C' to "Ɔ", 'D' to "◖", 'E' to "Ǝ",
+            'F' to "Ⅎ", 'G' to "פ", 'J' to "ſ", 'L' to "˥", 'M' to "W",
+            'P' to "Ԁ", 'R' to "ᴚ", 'T' to "┴", 'U' to "∩", 'V' to "ᴧ",
+            'Y' to "⅄", '1' to "Ɩ", '2' to "ᄅ", '3' to "Ɛ", '4' to "ㄣ",
+            '5' to "ϛ", '6' to "9", '7' to "ㄥ", '9' to "6", '.' to "˙",
+            ',' to "‘", '?' to "¿", '!' to "¡", '(' to ")", ')' to "(",
+            '[' to "]", ']' to "["
+        )
+        return s.reversed().joinToString("") { map[it] ?: it.toString() }
     }
     private fun toMirror(s: String): String {
         val map = mapOf('A' to 'A','B' to 'ᗺ','C' to 'Ɔ','D' to 'ᗡ','E' to 'Ǝ','H' to 'H','I' to 'I','K' to '⋊','M' to 'M','O' to 'O','T' to 'T','U' to 'U','V' to 'V','W' to 'W','X' to 'X','Y' to 'Y','b' to 'd','d' to 'b','p' to 'q','q' to 'p')
