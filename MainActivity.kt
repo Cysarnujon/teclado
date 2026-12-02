@@ -486,7 +486,7 @@ class SuperKeyboardService : InputMethodService() {
                         stateListAnimator = null
                     }
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                        setMargins(dp(1), 0, dp(1), 0)
+                        setMargins(0, 0, 0, 0)
                     }
                 }
 
