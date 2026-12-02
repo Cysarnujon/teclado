@@ -1,4 +1,4 @@
-name: Gerar APK Complemento do Teclado
+name: Gerar APK Teclado Barra Pro
 
 on:
   push:
@@ -21,19 +21,22 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
 
       - name: Baixar Gradle 8.9
         run: |
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
 
-      - name: Montar Projeto Android Nativo
+      - name: Montar Projeto e Chave Release
         run: |
           mkdir -p app/src/main/java/com/meueditor/app
           mkdir -p app/src/main/res/xml
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
+
+          keytool -genkeypair -v -keystore app/release.keystore -alias barrapro \
+            -keyalg RSA -keysize 2048 -validity 18250 \
+            -storepass BarraPro2026! -keypass BarraPro2026! \
+            -dname "CN=Barra Pro, OU=Mobile, O=BarraPro, L=SaoPaulo, ST=SP, C=BR"
 
           cat << 'EOF' > gradle.properties
           android.useAndroidX=true
@@ -47,7 +50,7 @@ jobs:
           dependencyResolutionManagement {
               repositories { google(); mavenCentral() }
           }
-          rootProject.name = "ComplementoTeclado"
+          rootProject.name = "TecladoBarraPro"
           include(":app")
           EOF
 
@@ -73,6 +76,20 @@ jobs:
                   versionCode = 1
                   versionName = "1.0"
               }
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("release.keystore")
+                      storePassword = "BarraPro2026!"
+                      keyAlias = "barrapro"
+                      keyPassword = "BarraPro2026!"
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      isMinifyEnabled = false
+                      signingConfig = signingConfigs.getByName("release")
+                  }
+              }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
@@ -86,30 +103,16 @@ jobs:
           }
           EOF
 
-          mkdir -p app/src/main/res/values
-
-          cat << 'EOF' > app/src/main/res/xml/accessibility_config.xml
-          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-              android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged|typeViewFocused|typeViewTextSelectionChanged|typeViewClicked|typeWindowContentChanged"
-              android:accessibilityFeedbackType="feedbackGeneric"
-              android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
-              android:canRetrieveWindowContent="true"
-              android:description="@string/accessibility_service_description"
-              android:notificationTimeout="100" />
-          EOF
-
-          cat << 'EOF' > app/src/main/res/values/strings.xml
-          <resources>
-              <string name="accessibility_service_description">Detecta quando o teclado aparece e oferece ferramentas no campo de texto editável ativo. O conteúdo é consultado somente quando você aciona uma ferramenta que precisa dele.</string>
-          </resources>
+          cat << 'EOF' > app/src/main/res/xml/method.xml
+          <input-method xmlns:android="http://schemas.android.com/apk/res/android"
+              android:settingsActivity="com.meueditor.app.MainActivity" />
           EOF
 
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
-                  android:allowBackup="false"
-                  android:usesCleartextTraffic="false"
-                  android:label="Barra Pro (Teclado)"
+                  android:allowBackup="true"
+                  android:label="Teclado Barra Pro"
                   android:theme="@style/Theme.AppCompat.NoActionBar">
                   <activity
                       android:name=".MainActivity"
@@ -122,26 +125,26 @@ jobs:
                   </activity>
 
                   <service
-                      android:name=".KeyboardCompanionService"
+                      android:name=".SuperKeyboardService"
                       android:exported="true"
-                      android:label="Barra Pro (Teclado)"
-                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      android:label="Teclado Barra Pro"
+                      android:permission="android.permission.BIND_INPUT_METHOD">
                       <intent-filter>
-                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                          <action android:name="android.view.InputMethod" />
                       </intent-filter>
                       <meta-data
-                          android:name="android.accessibilityservice"
-                          android:resource="@xml/accessibility_config" />
+                          android:name="android.view.im"
+                          android:resource="@xml/method" />
                   </service>
               </application>
           </manifest>
           EOF
 
-      - name: Compilar APK
-        run: ./gradle-8.9/bin/gradle assembleDebug --no-daemon
+      - name: Compilar APK Release Assinado
+        run: ./gradle-8.9/bin/gradle assembleRelease --no-daemon
 
-      - name: Disponibilizar APK para Download
+      - name: Disponibilizar APK Release para Download
         uses: actions/upload-artifact@v4
         with:
-          name: complemento-teclado-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: teclado-barra-pro-release
+          path: app/build/outputs/apk/release/app-release.apk
