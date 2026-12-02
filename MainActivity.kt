@@ -1886,104 +1886,96 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showKeyboardSettings() {
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
-            options.add("Layout: $option" to {
-                keyboardLayout = option
-                saveKeyboardSetting("layout", option)
-                renderKeyboardKeys()
+        openDropdownTitle = "Configurações"
+        dropdownTitle.text = "⚙ Configurações do teclado"
+        dropdownGrid.removeAllViews()
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        fun section(title: String) {
+            page.addView(TextView(this).apply {
+                text = title
+                setTextColor(Color.parseColor("#60A5FA"))
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(7), dp(10), dp(4), dp(5))
             })
+        }
+        fun setting(label: String, action: () -> Unit) {
+            val button = makeBarBtn(label, "#27272A") {
+                closeDropdown()
+                action()
+            }
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
+                setMargins(dp(3), dp(2), dp(3), dp(2))
+            }
+            page.addView(button)
+        }
+        section("IDIOMA E LAYOUT")
+        listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
+            setting("Layout: " + option + if (keyboardLayout == option) " ✓" else "") {
+                keyboardLayout = option; saveKeyboardSetting("layout", option); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
         listOf("Português", "Espanhol", "Inglês").forEach { option ->
-            options.add("Idioma: $option" to {
-                keyboardLanguage = option
-                saveKeyboardSetting("language", option)
-                renderKeyboardKeys()
-            })
+            setting("Idioma: " + option + if (keyboardLanguage == option) " ✓" else "") {
+                keyboardLanguage = option; saveKeyboardSetting("language", option); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
+        section("DIGITAÇÃO E SUGESTÕES")
+        setting("Sugestões: " + if (suggestionsEnabled) "Ligadas" else "Desligadas") {
+            suggestionsEnabled = !suggestionsEnabled; saveKeyboardSetting("suggestions_enabled", suggestionsEnabled); updateSuggestions(); showKeyboardSettings()
+        }
+        setting("Correção automática: " + if (autoCorrectEnabled) "Ligada" else "Desligada") {
+            autoCorrectEnabled = !autoCorrectEnabled; saveKeyboardSetting("auto_correct", autoCorrectEnabled); showKeyboardSettings()
+        }
+        setting("Linha numérica permanente: " + if (numberRowEnabled) "Ligada" else "Desligada") {
+            numberRowEnabled = !numberRowEnabled; saveKeyboardSetting("number_row_enabled", numberRowEnabled); renderKeyboardKeys(); showKeyboardSettings()
+        }
+        section("APARÊNCIA")
         listOf("Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
-            options.add("Tema: $option" to {
-                keyboardTheme = option
-                saveKeyboardSetting("theme", option)
-                renderKeyboardKeys()
-            })
+            setting("Tema: " + option + if (keyboardTheme == option) " ✓" else "") {
+                keyboardTheme = option; saveKeyboardSetting("theme", option); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
-        options.add("🎨 Paleta universal de cores" to {
-            openUniversalColorPalette()
-        })
+        setting("Paleta universal de cores") { openUniversalColorPalette() }
         listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
-            options.add(("Tamanho das letras: ${scale}%" + if (keyFontScale == scale) " ✓" else "") to {
-                keyFontScale = scale
-                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_font_scale", scale).apply()
-                renderKeyboardKeys()
-                showKeyboardSettings()
-            })
+            setting("Tamanho das letras: " + scale + "%" + if (keyFontScale == scale) " ✓" else "") {
+                keyFontScale = scale; saveKeyboardSetting("key_font_scale", scale); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
         listOf(36, 42, 46, 50, 60).forEach { height ->
-            options.add("Altura: ${height}dp" to {
-                keyHeight = height
-                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_height", height).apply()
-                renderKeyboardKeys()
-            })
-        }
-        options.add("Sugestões: ${if (suggestionsEnabled) "Ligadas" else "Desligadas"}" to {
-            suggestionsEnabled = !suggestionsEnabled
-            saveKeyboardSetting("suggestions_enabled", suggestionsEnabled)
-            updateSuggestions()
-            showKeyboardSettings()
-        })
-        options.add("Correção automática: ${if (autoCorrectEnabled) "Ligada" else "Desligada"}" to {
-            autoCorrectEnabled = !autoCorrectEnabled
-            saveKeyboardSetting("auto_correct", autoCorrectEnabled)
-            showKeyboardSettings()
-        })
-        options.add("Linha numérica permanente: ${if (numberRowEnabled) "Ligada" else "Desligada"}" to {
-            numberRowEnabled = !numberRowEnabled
-            saveKeyboardSetting("number_row_enabled", numberRowEnabled)
-            renderKeyboardKeys()
-            showKeyboardSettings()
-        })
-        options.add("Tecla áé: ${if (showAccentKey) "Visível" else "Oculta"}" to {
-            showAccentKey = !showAccentKey
-            saveKeyboardSetting("show_accent_key", showAccentKey)
-            renderKeyboardKeys()
-            showKeyboardSettings()
-        })
-        options.add("Tecla 🌐: ${if (showLanguageKey) "Visível" else "Oculta"}" to {
-            showLanguageKey = !showLanguageKey
-            saveKeyboardSetting("show_language_key", showLanguageKey)
-            renderKeyboardKeys()
-            showKeyboardSettings()
-        })
-        options.add("Vibração: ${if (keyVibrationEnabled) "Ligada" else "Desligada"}" to {
-            keyVibrationEnabled = !keyVibrationEnabled
-            saveKeyboardSetting("key_vibration", keyVibrationEnabled)
-            showKeyboardSettings()
-        })
-        options.add("Som: ${if (keySoundEnabled) "Ligado" else "Desligado"}" to {
-            keySoundEnabled = !keySoundEnabled
-            saveKeyboardSetting("key_sound", keySoundEnabled)
-            if (keySoundEnabled) playKeyboardSound()
-            showKeyboardSettings()
-        })
-        options.add("🔊 Volume: ${keySoundVolume}%" to { showSoundVolumeDialog() })
-        options.add("▶ Testar som" to {
-            if (!keySoundEnabled) {
-                keySoundEnabled = true
-                saveKeyboardSetting("key_sound", true)
+            setting("Altura das teclas: " + height + "dp" + if (keyHeight == height) " ✓" else "") {
+                keyHeight = height; saveKeyboardSetting("key_height", height); renderKeyboardKeys(); showKeyboardSettings()
             }
-            playKeyboardSound()
-            showKeyboardSettings()
-        })
-        keySoundStyles.forEach { style ->
-            options.add("${if (keySoundStyle == style) "✓ " else "▶ "}$style" to {
-                keySoundStyle = style
-                saveKeyboardSetting("key_sound_style", style)
-                playKeyboardSound()
-                showKeyboardSettings()
-            })
         }
-        openDropdown(ToolGroup("Personalizar teclado", options))
+        section("TECLAS E ACESSO RÁPIDO")
+        setting("Tecla de acentos: " + if (showAccentKey) "Visível" else "Oculta") {
+            showAccentKey = !showAccentKey; saveKeyboardSetting("show_accent_key", showAccentKey); renderKeyboardKeys(); showKeyboardSettings()
+        }
+        setting("Tecla de idiomas: " + if (showLanguageKey) "Visível" else "Oculta") {
+            showLanguageKey = !showLanguageKey; saveKeyboardSetting("show_language_key", showLanguageKey); renderKeyboardKeys(); showKeyboardSettings()
+        }
+        section("SONS E VIBRAÇÃO")
+        setting("Vibração: " + if (keyVibrationEnabled) "Ligada" else "Desligada") {
+            keyVibrationEnabled = !keyVibrationEnabled; saveKeyboardSetting("key_vibration", keyVibrationEnabled); showKeyboardSettings()
+        }
+        setting("Som das teclas: " + if (keySoundEnabled) "Ligado" else "Desligado") {
+            keySoundEnabled = !keySoundEnabled; saveKeyboardSetting("key_sound", keySoundEnabled); showKeyboardSettings()
+        }
+        setting("Volume do som: " + keySoundVolume + "%") { showSoundVolumeDialog() }
+        setting("Testar som") { if (!keySoundEnabled) { keySoundEnabled = true; saveKeyboardSetting("key_sound", true) }; playKeyboardSound(); showKeyboardSettings() }
+        keySoundStyles.forEach { style ->
+            setting((if (keySoundStyle == style) "✓ " else "") + "Som: " + style) {
+                keySoundStyle = style; saveKeyboardSetting("key_sound_style", style); playKeyboardSound(); showKeyboardSettings()
+            }
+        }
+        scroll.addView(page)
+        dropdownGrid.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)))
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
     }
 
     private fun openUniversalColorPalette() {
