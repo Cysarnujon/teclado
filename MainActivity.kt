@@ -194,7 +194,7 @@ class SuperKeyboardService : InputMethodService() {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
-        keyboardTheme = prefs.getString("theme", "Escuro") ?: "Escuro"
+        keyboardTheme = prefs.getString("theme", "Google") ?: "Google"
         keyHeight = prefs.getInt("key_height", 42).coerceIn(36, 50)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
@@ -436,6 +436,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","↵","=\\<")
                 val palette = when (keyboardTheme) {
+                    "Google" -> Triple("#DDE3EA", "#FFFFFF", "#A8C5E8")
                     "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
                     "Azul" -> Triple("#172554", "#1E40AF", "#38BDF8")
                     "Roxo" -> Triple("#2E1065", "#4C1D95", "#A78BFA")
@@ -448,7 +449,7 @@ class SuperKeyboardService : InputMethodService() {
                     isSpecial -> palette.first
                     else -> palette.second
                 }
-                val textColor = if (keyboardTheme == "Claro") Color.parseColor("#111827") else Color.WHITE
+                val textColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE
                 keysContainer.setBackgroundColor(Color.parseColor(palette.first))
 
                 val btn = Button(this).apply {
@@ -460,7 +461,11 @@ class SuperKeyboardService : InputMethodService() {
                     setPadding(0, 0, 0, 0)
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor(bg))
-                        cornerRadius = dp(6).toFloat()
+                        cornerRadius = dp(if (keyboardTheme == "Google") 8 else 6).toFloat()
+                    }
+                    if (keyboardTheme == "Google") {
+                        elevation = dp(1).toFloat()
+                        stateListAnimator = null
                     }
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                         setMargins(dp(2), 0, dp(2), 0)
@@ -707,7 +712,7 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             })
         }
-        listOf("Escuro", "Claro", "Azul", "Roxo").forEach { option ->
+        listOf("Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
             options.add("Tema: $option" to {
                 keyboardTheme = option
                 saveKeyboardSetting("theme", option)
