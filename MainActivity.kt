@@ -188,6 +188,7 @@ class SuperKeyboardService : InputMethodService() {
     private var keyboardLanguage = "Português"
     private var keyboardTheme = "Escuro"
     private val customKeyColors = mutableMapOf<String, String>()
+    private val customPaletteComponents = mutableMapOf<String, String>()
     private var customKeyboardBackground = ""
     private var customKeyboardTextColor = ""
     private var paletteGradientEnabled = false
@@ -265,6 +266,10 @@ class SuperKeyboardService : InputMethodService() {
         prefs.getStringSet("custom_key_colors", emptySet())?.forEach { entry ->
             val split = entry.indexOf('|')
             if (split > 0) customKeyColors[entry.substring(0, split)] = entry.substring(split + 1)
+        }
+        prefs.getStringSet("palette_component_colors", emptySet())?.forEach { entry ->
+            val split = entry.indexOf('|')
+            if (split > 0) customPaletteComponents[entry.substring(0, split)] = entry.substring(split + 1)
         }
         val savedKeyHeight = prefs.getInt("key_height", 46)
         keyHeight = (if (savedKeyHeight == 42) 46 else savedKeyHeight).coerceIn(36, 60)
@@ -420,6 +425,7 @@ class SuperKeyboardService : InputMethodService() {
         if (hasSel == lastHasSelection) return
         lastHasSelection = hasSel
 
+        ctxBar.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra contextual"] ?: "#172554") }.getOrDefault(Color.parseColor("#172554")))
         ctxBar.removeAllViews()
         if (!hasSel) {
             ctxScroll.visibility = View.GONE
@@ -585,7 +591,17 @@ class SuperKeyboardService : InputMethodService() {
                         GradientDrawable().apply { setColor(keyStartColor) }
                     }
                     keyDrawable.cornerRadius = dp(6).toFloat()
-                    background = InsetDrawable(keyDrawable, dp(2))
+                    val outline = customPaletteComponents["Contorno das teclas"]
+                    if (!outline.isNullOrBlank()) runCatching { keyDrawable.setStroke(dp(1), Color.parseColor(outline)) }
+                    val normalDrawable = InsetDrawable(keyDrawable, dp(2))
+                    val pressedHex = customPaletteComponents["Teclas pressionadas"]
+                    background = if (!pressedHex.isNullOrBlank()) {
+                        val states = android.graphics.drawable.StateListDrawable()
+                        val pressed = GradientDrawable().apply { setColor(runCatching { Color.parseColor(pressedHex) }.getOrDefault(Color.BLUE)); cornerRadius = dp(6).toFloat() }
+                        states.addState(intArrayOf(android.R.attr.state_pressed), InsetDrawable(pressed, dp(2)))
+                        states.addState(intArrayOf(), normalDrawable)
+                        states
+                    } else normalDrawable
                     if (keyboardTheme == "Google") {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
@@ -1532,6 +1548,7 @@ class SuperKeyboardService : InputMethodService() {
             when(selectedTarget) {
                 "Fundo do teclado"->customKeyboardBackground=""
                 "Texto das teclas"->customKeyboardTextColor=""
+                "Barra superior","Barra de ferramentas","Barra contextual","Teclas pressionadas","Contorno das teclas"->customPaletteComponents.remove(selectedTarget)
                 "Todas as teclas"->customKeyColors.clear()
                 "Comuns","Especiais"->customKeyColors.remove(selectedTarget)
                 else->if(selectedTarget.startsWith("Tecla: ")) customKeyColors.remove(selectedTarget.removePrefix("Tecla: "))
@@ -1549,6 +1566,7 @@ class SuperKeyboardService : InputMethodService() {
             when(selectedTarget) {
                 "Fundo do teclado"->customKeyboardBackground=applied
                 "Texto das teclas"->customKeyboardTextColor=applied
+                "Barra superior","Barra de ferramentas","Barra contextual","Teclas pressionadas","Contorno das teclas"->customPaletteComponents[selectedTarget]=applied
                 "Todas as teclas"->{customKeyColors["Comuns"]=applied;customKeyColors["Especiais"]=applied}
                 "Comuns","Especiais"->customKeyColors[selectedTarget]=applied
                 else->if(selectedTarget.startsWith("Tecla: ")) customKeyColors[selectedTarget.removePrefix("Tecla: ")]=applied
@@ -1593,10 +1611,12 @@ class SuperKeyboardService : InputMethodService() {
         prefs.putBoolean("palette_gradient_enabled", paletteGradientEnabled)
         prefs.putString("palette_gradient_end", paletteGradientEnd)
         prefs.putStringSet("custom_key_colors", customKeyColors.map { (key, value) -> "$key|$value" }.toSet())
+        prefs.putStringSet("palette_component_colors", customPaletteComponents.map { (key, value) -> "$key|$value" }.toSet())
         prefs.apply()
     }
 
     private fun renderTabs() {
+        tabsBar.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra superior"] ?: "#141417") }.getOrDefault(Color.parseColor("#141417")))
         tabsBar.removeAllViews()
         tabsBar.addView(makeBarBtn(if (viewModeSelects) "📦" else "🔘", "#2563EB") {
             viewModeSelects = !viewModeSelects
@@ -1620,6 +1640,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun renderToolsRow() {
+        toolsRow.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: "#1C1C1F") }.getOrDefault(Color.parseColor("#1C1C1F")))
         toolsRow.removeAllViews()
         val tab = getTabs().find { it.id == activeTabId } ?: return
         tab.quickBtns.forEach { (lbl, fn) -> toolsRow.addView(makeBarBtn(lbl, "#27272A", fn)) }
