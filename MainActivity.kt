@@ -1520,7 +1520,7 @@ class SuperKeyboardService : InputMethodService() {
         val endInput=field(paletteGradientEnd); dropdownGrid.addView(endInput)
         val gradientCheck=CheckBox(this).apply { text="Ativar gradiente nas teclas"; setTextColor(Color.WHITE); isChecked=paletteGradientEnabled }
         dropdownGrid.addView(gradientCheck)
-        val harmonySpinner=Spinner(this).apply { adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Complementares","Análogas","Tríade","Tetrádica","Monocromática")) }
+        val harmonySpinner=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Complementares","Análogas","Tríade","Tetrádica","Monocromática")) }
         dropdownGrid.addView(harmonySpinner)
         val harmonyRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         dropdownGrid.addView(harmonyRow)
@@ -1537,7 +1537,7 @@ class SuperKeyboardService : InputMethodService() {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { selectedHarmony=listOf("Complementares","Análogas","Tríade","Tetrádica","Monocromática")[position]; renderHarmony() }
         }
-        val directionSpinner=Spinner(this).apply { adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Horizontal","Vertical","Diagonal")) }
+        val directionSpinner=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Horizontal","Vertical","Diagonal")) }
         dropdownGrid.addView(directionSpinner)
         directionSpinner.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
