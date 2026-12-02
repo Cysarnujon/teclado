@@ -1375,19 +1375,18 @@ class SuperKeyboardService : InputMethodService() {
                 )
                 groups.forEach { (name, values) ->
                     heading(name)
-                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                    values.split(" ").forEachIndexed { index, emoji ->
-                        row.addView(makeBarBtn(emoji, "#27272A") { commitText(emoji) }.apply {
-                            textSize = 20f; setPadding(dp(5), dp(5), dp(5), dp(5))
-                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                setMargins(dp(1), dp(1), dp(1), dp(1))
-                            }
-                        })
-                        if ((index + 1) % 6 == 0) {
-                            dropdownGrid.addView(row)
+                    values.split(" ").chunked(6).forEach { group ->
+                        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        group.forEach { emoji ->
+                            row.addView(makeBarBtn(emoji, "#27272A") { commitText(emoji) }.apply {
+                                textSize = 20f; setPadding(dp(5), dp(5), dp(5), dp(5))
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    setMargins(dp(1), dp(1), dp(1), dp(1))
+                                }
+                            })
                         }
+                        dropdownGrid.addView(row)
                     }
-                    if (row.parent == null) dropdownGrid.addView(row)
                 }
             }
             "Kaomojis" -> {
@@ -1454,8 +1453,7 @@ class SuperKeyboardService : InputMethodService() {
             }
             else -> {
                 heading("Central de conteúdo")
-                note("Acesse GIFs, figurinhas, emojis, kaomojis, textos prontos e histórico.")
-                sections.forEach { showMediaHub(it) }
+                note("Escolha uma categoria na faixa acima: GIFs, figurinhas, emojis, kaomojis, textos prontos ou copiados.")
             }
         }
         dropdownPanel.visibility = View.VISIBLE
