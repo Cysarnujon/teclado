@@ -1251,30 +1251,84 @@ class SuperKeyboardService : InputMethodService() {
 
     private val commonWords = setOf("a","o","as","os","de","do","da","e","é","em","um","uma","para","por","com","que","não","sim","eu","você","voce","ele","ela","nós","eles","elas","meu","minha","seu","sua","isso","essa","aqui","como","quando","onde","porque","mas","mais","muito","bem","bom","boa","dia","noite","hoje","amanhã","obrigado","obrigada","tudo","casa","trabalho","amor","vida","tempo","fazer","ser","estar","ter","ir","vai","vou","foi","está","estou","quero","quer","pode","posso","favor","mensagem","texto","teclado","celular","água","comida","preciso","ajuda","consegue","agora","depois","antes","também","ainda","sempre","nunca","talvez","certo","errado","gosto","gostei","amo","amigo","amiga","família","filho","filha","mãe","pai","mulher","homem","pessoa","carro","rua","cidade","Brasil","português","inglês","espanhol","dinheiro","conta","comprar","vender","estudar","aprender","trabalhar","completo","projeto","ideia","ferramenta","palavra","palavras","correção","automática","sugestão","digitação")
     private val commonCorrections = mapOf("vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque", "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado")
-    private fun currentWord(): String = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty().takeLastWhile { it.isLetter() }
+    private fun currentWord(): String = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty().takeLastWhile { it.isLetter() }
+
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i + 1
+            for (j in b.indices) cur[j + 1] = minOf(cur[j] + 1, prev[j + 1] + 1, prev[j] + if (a[i] == b[j]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    private val phraseCorrections = mapOf(
+        "derrepente" to "de repente", "concerteza" to "com certeza",
+        "porisso" to "por isso", "apartir" to "a partir",
+        "nada haver" to "nada a ver", "mais melhor" to "melhor",
+        "a gente vamos" to "a gente vai", "a gente fomos" to "a gente foi"
+    )
+
+    private fun bestCorrection(word: String): String? {
+        val w = word.lowercase(Locale("pt", "BR"))
+        commonCorrections[w]?.let { return it }
+        if (w.length < 4) return null
+        return commonWords.asSequence()
+            .filter { kotlin.math.abs(it.length - w.length) <= 1 }
+            .map { it to editDistance(w, it) }
+            .filter { it.second == 1 && it.first != w }
+            .sortedBy { it.second }
+            .firstOrNull()?.first
+    }
+
     private fun updateSuggestions() {
         if (!::candidateRow.isInitialized) return
         candidateRow.removeAllViews()
         if (!suggestionsEnabled || emojiPanelActive) return
-        val word = currentWord().lowercase()
-        if (word.isBlank()) return
+        val word = currentWord().lowercase(Locale("pt", "BR"))
         val choices = linkedSetOf<String>()
-        commonCorrections[word]?.let { choices.add(it) }
-        commonWords.filter { it.startsWith(word) && it != word }.take(2).forEach { choices.add(it) }
-        choices.take(3).forEach { candidate -> candidateRow.addView(makeBarBtn(candidate, "#27272A") {
-            val ic = currentInputConnection ?: return@makeBarBtn
-            ic.deleteSurroundingText(word.length, 0)
-            commitTypedText(candidate)
-            updateSuggestions()
-        }) }
+        if (word.isNotBlank()) {
+            commonCorrections[word]?.let { choices.add(it) }
+            commonWords.filter { it.startsWith(word) && it != word }
+                .sortedBy { it.length }.take(5).forEach { choices.add(it) }
+            commonWords.asSequence()
+                .filter { kotlin.math.abs(it.length - word.length) <= 1 }
+                .map { it to editDistance(word, it) }
+                .filter { it.second == 1 && it.first != word }
+                .sortedBy { it.second }.take(3).forEach { choices.add(it.first) }
+        }
+        choices.take(3).forEach { candidate ->
+            candidateRow.addView(makeBarBtn(candidate, if (candidate == bestCorrection(word)) "#1D4ED8" else "#27272A") {
+                val ic = currentInputConnection ?: return@makeBarBtn
+                if (word.isNotBlank()) ic.deleteSurroundingText(word.length, 0)
+                commitTypedText(candidate)
+                updateSuggestions()
+            })
+        }
     }
+
     private fun commitSpaceWithCorrection() {
+        val ic = currentInputConnection
         val word = currentWord()
-        val corrected = if (autoCorrectEnabled) commonCorrections[word.lowercase()] else null
-        if (corrected != null) { currentInputConnection?.deleteSurroundingText(word.length, 0); commitTypedText(corrected) }
+        val before = ic?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+        val lower = before.lowercase(Locale("pt", "BR"))
+        val phrase = phraseCorrections.entries.firstOrNull { lower.endsWith(it.key) }
+        if (phrase != null) {
+            ic?.deleteSurroundingText(phrase.key.length, 0)
+            commitTypedText(phrase.value)
+        } else if (autoCorrectEnabled && word.isNotBlank()) {
+            val corrected = bestCorrection(word)
+            if (corrected != null && corrected != word.lowercase(Locale("pt", "BR"))) {
+                ic?.deleteSurroundingText(word.length, 0)
+                commitTypedText(corrected)
+            }
+        }
         commitText(" ")
         updateSuggestions()
     }
+
     private fun launchVoiceInput() {
         runCatching { startActivity(Intent(this, SpeechCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { Toast.makeText(this, "Não foi possível abrir o reconhecimento de voz.", Toast.LENGTH_SHORT).show() }
@@ -1359,7 +1413,15 @@ class SuperKeyboardService : InputMethodService() {
                 previous = nearest.key
             }
         }
-        return out.toString()
+        val raw = out.toString().lowercase(Locale("pt", "BR"))
+        if (raw.length < 2) return raw
+        val match = commonWords.asSequence()
+            .filter { kotlin.math.abs(it.length - raw.length) <= 2 }
+            .map { it to editDistance(raw, it) }
+            .filter { it.second <= maxOf(1, raw.length / 3) }
+            .sortedWith(compareBy<Pair<String, Int>> { it.second }.thenBy { kotlin.math.abs(it.first.length - raw.length) })
+            .firstOrNull()
+        return match?.first ?: raw
     }
 
     private fun handleEnterKey() {
