@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.max
+import kotlin.math.pow
 
 // ==================== TELA DE ATIVAÇÃO E TESTE ====================
 class MainActivity : AppCompatActivity() {
