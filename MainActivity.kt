@@ -790,7 +790,7 @@ class SuperKeyboardService : InputMethodService() {
             })
         }
         listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
-            options.add("Tamanho das letras: ${scale}%" + if (keyFontScale == scale) " ✓" else "" to {
+            options.add(("Tamanho das letras: ${scale}%" + if (keyFontScale == scale) " ✓" else "") to {
                 keyFontScale = scale
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_font_scale", scale).apply()
                 renderKeyboardKeys()
