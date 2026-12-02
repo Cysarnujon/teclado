@@ -1243,6 +1243,20 @@ class SuperKeyboardService : InputMethodService() {
                 "+ {{Empresa}}" to { commitText("{{Empresa}} ") }
             ))
         )),
+        FuncTab("midia", "Mídia", listOf(
+            "GIFs" to { showMediaHub("GIFs") },
+            "Figurinhas" to { showMediaHub("Figurinhas") },
+            "😀" to { showMediaHub("Emojis") }
+        ), listOf(
+            ToolGroup("Central de conteúdo ▾", listOf(
+                "🎞 GIFs" to { showMediaHub("GIFs") },
+                "🧩 Figurinhas" to { showMediaHub("Figurinhas") },
+                "😀 Emojis" to { showMediaHub("Emojis") },
+                "😊 Kaomojis" to { showMediaHub("Kaomojis") },
+                "💬 Textos prontos" to { showMediaHub("Textos") },
+                "📋 Copiados" to { showMediaHub("Copiados") }
+            ))
+        )),
         FuncTab("revisao", "Revisão", emptyList(), listOf(
             ToolGroup("Voz & Contagem ▾", listOf(
                 "🔊 Ler Texto" to { speakActiveText() },
@@ -1256,6 +1270,217 @@ class SuperKeyboardService : InputMethodService() {
             ))
         ))
     )
+
+    // ==================== CENTRAL DE CONTEÚDO ====================
+    private fun showMediaHub(section: String = "Início") {
+        openDropdownTitle = "Central de conteúdo"
+        dropdownTitle.text = "Central de conteúdo · $section"
+        dropdownGrid.removeAllViews()
+        (dropdownGrid.parent as? ScrollView)?.let { scroller ->
+            scroller.layoutParams = scroller.layoutParams.apply { height = dp(190) }
+            scroller.requestLayout()
+        }
+        fun heading(value: String) {
+            dropdownGrid.addView(TextView(this).apply {
+                text = value; setTextColor(Color.WHITE); textSize = 12f
+                setTypeface(null, Typeface.BOLD); setPadding(dp(7), dp(8), dp(7), dp(4))
+            })
+        }
+        fun note(value: String) {
+            dropdownGrid.addView(TextView(this).apply {
+                text = value; setTextColor(Color.LTGRAY); textSize = 10.5f
+                setPadding(dp(7), 0, dp(7), dp(6))
+            })
+        }
+        fun action(label: String, color: String = "#27272A", fn: () -> Unit) {
+            dropdownGrid.addView(makeBarBtn(label, color, fn).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(dp(4), dp(2), dp(4), dp(2))
+                }
+            })
+        }
+        val sections = listOf("GIFs", "Figurinhas", "Emojis", "Kaomojis", "Textos", "Copiados")
+        val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sections.forEach { item ->
+            navRow.addView(makeBarBtn(if (item == section) "✓ $item" else item, if (item == section) "#1D4ED8" else "#27272A") {
+                showMediaHub(item)
+            })
+        }
+        navScroll.addView(navRow)
+        dropdownGrid.addView(navScroll)
+
+        when (section) {
+            "GIFs" -> {
+                heading("🎞 Encontre GIFs para compartilhar")
+                note("A busca abre o catálogo externo. Escolha um GIF e use Compartilhar no aplicativo desejado.")
+                val query = EditText(this).apply {
+                    hint = "Pesquisar GIF: feliz, amor, reação..."
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; singleLine = true
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                    }
+                }
+                dropdownGrid.addView(query)
+                val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                buttons.addView(makeBarBtn("Buscar no Tenor", "#2563EB") {
+                    openMediaUrl("https://tenor.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "reactions" }) + "-gifs")
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                buttons.addView(makeBarBtn("Buscar no GIPHY", "#7C3AED") {
+                    openMediaUrl("https://giphy.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "reactions" }))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                dropdownGrid.addView(buttons)
+                heading("Pesquisas rápidas")
+                val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                listOf("Bom dia", "Obrigado", "Rindo", "Amor", "Parabéns", "Surpreso").forEach { value ->
+                    quick.addView(makeBarBtn(value, "#27272A") { query.setText(value) })
+                }
+                dropdownGrid.addView(quick)
+            }
+            "Figurinhas" -> {
+                heading("🧩 Figurinhas e stickers")
+                note("Pesquise coleções externas. O envio de imagem depende do suporte do aplicativo de destino.")
+                val query = EditText(this).apply {
+                    hint = "Pesquisar figurinha: amor, engraçada..."
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; singleLine = true
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                    }
+                }
+                dropdownGrid.addView(query)
+                action("🔎 Buscar stickers no Tenor", "#2563EB") {
+                    openMediaUrl("https://tenor.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "funny" }) + "-stickers")
+                }
+                action("🔎 Buscar stickers no GIPHY", "#7C3AED") {
+                    openMediaUrl("https://giphy.com/stickers/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "funny" }))
+                }
+                heading("Figurinhas de texto para inserir")
+                listOf("😂 EU NÃO AGUENTO 😂", "❤️ TE ADORO ❤️", "🔥 FICOU INCRÍVEL 🔥", "👏 BOA!", "🥹 QUE FOFO!", "🚀 PARTIU!", "💯 É ISSO!", "🤝 FECHOU!").forEach { sticker ->
+                    action(sticker) { commitText(sticker + " ") }
+                }
+            }
+            "Emojis" -> {
+                heading("😀 Biblioteca de emojis")
+                val groups = linkedMapOf(
+                    "Rostos" to "😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️",
+                    "Corações" to "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟",
+                    "Gestos" to "👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 👏 🙌 👐 🤲 🙏",
+                    "Animais" to "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦄 🐝 🦋 🐢 🐬 🐳",
+                    "Comida" to "🍎 🍊 🍋 🍉 🍇 🍓 🫐 🍒 🍍 🥭 🍌 🍕 🍔 🍟 🌭 🍿 🥐 🥖 🧀 🍰 🎂 🍫 ☕ 🧋",
+                    "Símbolos" to "✨ ⭐ 🌟 💫 🔥 💥 💯 🎉 🎊 🎁 🏆 ✅ ☑️ ❌ ⚠️ 💡 ❤️‍🔥 ♻️ 🔔"
+                )
+                groups.forEach { (name, values) ->
+                    heading(name)
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    values.split(" ").forEachIndexed { index, emoji ->
+                        row.addView(makeBarBtn(emoji, "#27272A") { commitText(emoji) }.apply {
+                            textSize = 20f; setPadding(dp(5), dp(5), dp(5), dp(5))
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                setMargins(dp(1), dp(1), dp(1), dp(1))
+                            }
+                        })
+                        if ((index + 1) % 6 == 0) {
+                            dropdownGrid.addView(row)
+                        }
+                    }
+                    if (row.parent == null) dropdownGrid.addView(row)
+                }
+            }
+            "Kaomojis" -> {
+                heading("😊 Expressões japonesas")
+                note("Toque para inserir. São caracteres de texto compatíveis com a maioria dos aplicativos.")
+                listOf(
+                    "(｡♥‿♥｡)", "(づ｡◕‿‿◕｡)づ", "¯\\_(ツ)_/¯", "(╥﹏╥)", "(ง'̀-'́)ง",
+                    "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "(¬‿¬)", "(ಥ﹏ಥ)", "(☞ﾟヮﾟ)☞", "ᕕ( ᐛ )ᕗ",
+                    "(づ￣ ³￣)づ", "(っ˘з(˘⌣˘ )", "(•̀ᴗ•́)و", "(๑˃ᴗ˂)ﻭ", "(ಥ_ಥ)",
+                    "٩(◕‿◕｡)۶", "(ﾉಥ益ಥ)ﾉ", "ʕ•ᴥ•ʔ", "(=^･ω･^=)", "ヽ(・∀・)ﾉ",
+                    "(☞ ͡° ͜ʖ ͡°)☞", "(｡•̀ᴗ-)✧", "(￣▽￣)"
+                ).forEach { face -> action(face) { commitText(face + " ") } }
+            }
+            "Textos" -> {
+                heading("💬 Respostas rápidas e textos prontos")
+                note("Toque em uma frase para inserir no campo em que está digitando.")
+                listOf(
+                    "Bom dia! Que seu dia seja incrível. ☀️", "Boa tarde! Tudo bem por aí? 😊",
+                    "Boa noite! Descanse bem. 🌙", "Obrigado pela atenção! 🙏",
+                    "Perfeito, combinado! 🤝", "Já estou verificando e te retorno.",
+                    "Pode deixar, vou resolver isso.", "Parabéns! Muitas felicidades! 🎉",
+                    "Fiquei muito feliz com a notícia! ❤️", "Desculpe pela demora em responder.",
+                    "Estou a caminho! 🚗", "Até mais! Tenha um ótimo dia!"
+                ).forEach { phrase -> action(phrase) { commitText(phrase) } }
+                val custom = EditText(this).apply {
+                    hint = "Escreva uma frase personalizada..."
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                    }
+                }
+                dropdownGrid.addView(custom)
+                action("Inserir meu texto") { if (custom.text.isNotBlank()) commitText(custom.text.toString()) }
+            }
+            "Copiados" -> {
+                heading("📋 Histórico local de textos")
+                note("O histórico só guarda conteúdo quando você toca em Salvar seleção ou Importar área de transferência.")
+                val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                action("＋ Salvar texto selecionado", "#2563EB") {
+                    if (selected.isBlank()) Toast.makeText(this, "Selecione um texto primeiro.", Toast.LENGTH_SHORT).show()
+                    else { saveMediaHistory(selected); showMediaHub("Copiados") }
+                }
+                action("📥 Importar área de transferência", "#374151") {
+                    val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val clip = manager.primaryClip
+                    val value = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
+                    if (value.isBlank()) Toast.makeText(this, "A área de transferência está vazia.", Toast.LENGTH_SHORT).show()
+                    else { saveMediaHistory(value); showMediaHub("Copiados") }
+                }
+                val prefs = getSharedPreferences("teclado_midia", Context.MODE_PRIVATE)
+                val history = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
+                if (history.isEmpty()) note("Ainda não há textos salvos.")
+                history.forEachIndexed { index, value ->
+                    action("\${index + 1}. " + value.replace("\n", " ").take(58)) { commitText(value) }
+                }
+                if (history.isNotEmpty()) action("🗑 Limpar histórico", "#7F1D1D") {
+                    val edit = prefs.edit()
+                    (0 until 20).forEach { edit.remove("clip_$it") }
+                    edit.apply()
+                    showMediaHub("Copiados")
+                }
+            }
+            else -> {
+                heading("Central de conteúdo")
+                note("Acesse GIFs, figurinhas, emojis, kaomojis, textos prontos e histórico.")
+                sections.forEach { showMediaHub(it) }
+            }
+        }
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
+    }
+
+    private fun saveMediaHistory(value: String) {
+        val clean = value.trim()
+        if (clean.isBlank()) return
+        val prefs = getSharedPreferences("teclado_midia", Context.MODE_PRIVATE)
+        val old = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
+        val updated = (listOf(clean) + old.filter { it != clean }).take(20)
+        val edit = prefs.edit()
+        (0 until 20).forEach { edit.remove("clip_$it") }
+        updated.forEachIndexed { index, text -> edit.putString("clip_$index", text) }
+        edit.apply()
+    }
+
+    private fun openMediaUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível abrir o catálogo. Verifique sua conexão.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun saveKeyboardSetting(key: String, value: String) {
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString(key, value).apply()
