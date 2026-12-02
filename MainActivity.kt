@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
@@ -471,16 +472,17 @@ class SuperKeyboardService : InputMethodService() {
                     textSize = baseFontSize * keyFontScale / 100f
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
-                    background = GradientDrawable().apply {
+                    // Aumenta a área real de toque sem alterar o tamanho visual da tecla.
+                    background = InsetDrawable(GradientDrawable().apply {
                         setColor(Color.parseColor(bg))
-                        cornerRadius = dp(if (keyboardTheme == "Google") 6 else 6).toFloat()
-                    }
+                        cornerRadius = dp(6).toFloat()
+                    }, dp(2))
                     if (keyboardTheme == "Google") {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
                     }
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
-                        setMargins(dp(3), 0, dp(3), 0)
+                        setMargins(dp(1), 0, dp(1), 0)
                     }
                 }
 
