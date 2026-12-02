@@ -29,6 +29,18 @@ jobs:
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
 
+      - name: Gerar biblioteca de 100 fontes TTF
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core
+          python3 -m pip install --user fonttools
+          mkdir -p app/src/main/assets/fonts
+          python3 tools/generate_fonts.py app/src/main/assets/fonts
+          test "$(find app/src/main/assets/fonts -maxdepth 1 -type f -name '*.ttf' | wc -l)" -eq 100
+          cd app/src/main/assets
+          zip -qr "$GITHUB_WORKSPACE/fontes-100-ttf.zip" fonts
+          cd "$GITHUB_WORKSPACE"
+
       - name: Montar Projeto e Chave Release
         run: |
           mkdir -p app/src/main/java/com/meueditor/app
@@ -150,3 +162,9 @@ jobs:
         with:
           name: teclado-barra-pro-release
           path: app/build/outputs/apk/release/app-release.apk
+ 
+      - name: Disponibilizar coleção de fontes TTF
+        uses: actions/upload-artifact@v4
+        with:
+          name: teclado-barra-pro-100-fontes-ttf
+          path: fontes-100-ttf.zip
