@@ -199,16 +199,30 @@ class SuperKeyboardService : InputMethodService() {
     private var activeFontStyleName = ""
     private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
-    data class OpenFontFamily(val name: String, val asset: String)
+    data class OpenFontFamily(val name: String, val asset: String, val category: String)
+    // Arquivos TTF originais, baixados do repositório oficial Google Fonts pelo workflow.
+    // As fontes do sistema Android continuam disponíveis como fallback separado.
     private val openFontFamilies = listOf(
-        OpenFontFamily("Sans Serif do Android", "sans-serif"),
-        OpenFontFamily("Sans Serif Condensada", "sans-serif-condensed"),
-        OpenFontFamily("Sans Serif Light", "sans-serif-light"),
-        OpenFontFamily("Sans Serif Black", "sans-serif-black"),
-        OpenFontFamily("Serif do Android", "serif"),
-        OpenFontFamily("Monoespaçada do Android", "monospace"),
-        OpenFontFamily("Cursiva do Android", "cursive"),
-        OpenFontFamily("Casual do Android", "casual")
+        OpenFontFamily("Roboto", "fonts/roboto.ttf", "Sans-serif"),
+        OpenFontFamily("Open Sans", "fonts/opensans.ttf", "Sans-serif"),
+        OpenFontFamily("Lato", "fonts/lato.ttf", "Sans-serif"),
+        OpenFontFamily("Montserrat", "fonts/montserrat.ttf", "Sans-serif"),
+        OpenFontFamily("Oswald", "fonts/oswald.ttf", "Condensadas"),
+        OpenFontFamily("Raleway", "fonts/raleway.ttf", "Sans-serif"),
+        OpenFontFamily("Playfair Display", "fonts/playfairdisplay.ttf", "Serifadas"),
+        OpenFontFamily("Merriweather", "fonts/merriweather.ttf", "Serifadas"),
+        OpenFontFamily("Poppins", "fonts/poppins.ttf", "Sans-serif"),
+        OpenFontFamily("Nunito", "fonts/nunito.ttf", "Sans-serif"),
+        OpenFontFamily("Ubuntu", "fonts/ubuntu.ttf", "Sans-serif"),
+        OpenFontFamily("Rubik", "fonts/rubik.ttf", "Sans-serif"),
+        OpenFontFamily("Lora", "fonts/lora.ttf", "Serifadas"),
+        OpenFontFamily("Fira Sans", "fonts/firasans.ttf", "Sans-serif"),
+        OpenFontFamily("Dancing Script", "fonts/dancingscript.ttf", "Manuscritas"),
+        OpenFontFamily("Pacifico", "fonts/pacifico.ttf", "Manuscritas"),
+        OpenFontFamily("Lobster", "fonts/lobster.ttf", "Decorativas"),
+        OpenFontFamily("Caveat", "fonts/caveat.ttf", "Manuscritas"),
+        OpenFontFamily("IBM Plex Mono", "fonts/ibmplexmono.ttf", "Monoespaçadas"),
+        OpenFontFamily("Inconsolata", "fonts/inconsolata.ttf", "Monoespaçadas")
     )
     private val fontStyles: List<FontStyle> by lazy { buildFontStyles() }
     private var showAccentKey = false
@@ -1423,20 +1437,20 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showOpenFontLibraryContent() {
         dropdownGrid.addView(TextView(this).apply {
-            text = "Fontes tipográficas reais disponíveis no aparelho"
+            text = "Fontes tipográficas reais · arquivos TTF"
             setTextColor(Color.WHITE)
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(8), dp(8), dp(8), dp(4))
         })
         dropdownGrid.addView(TextView(this).apply {
-            text = "Pré-visualize famílias tipográficas do Android neste painel. Em outros aplicativos, o teclado continua enviando texto normal ou os estilos Unicode."
+            text = "Famílias incorporadas ao APK a partir do Google Fonts. Estas são fontes reais para pré-visualização; os estilos Unicode continuam disponíveis para digitação em outros aplicativos."
             setTextColor(Color.LTGRAY)
             textSize = 11f
             setPadding(dp(8), 0, dp(8), dp(8))
         })
         val search = EditText(this).apply {
-            hint = "Pesquisar fonte..."
+            hint = "Pesquisar família tipográfica..."
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 13f
@@ -1450,11 +1464,11 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid.addView(search)
         val preview = TextView(this).apply {
-            text = "Aa Bb Cc 123 — Prévia da fonte"
+            text = "ABCÇDEFGHIJKLMN\nabcdefghijklmn\n0123456789 @&!?%#"
             setTextColor(Color.WHITE)
-            textSize = 23f
+            textSize = 22f
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(12), dp(8), dp(12))
+            setPadding(dp(8), dp(14), dp(8), dp(14))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#18181B"))
                 cornerRadius = dp(8).toFloat()
@@ -1462,7 +1476,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid.addView(preview)
         val selected = TextView(this).apply {
-            text = "Selecione uma família abaixo"
+            text = "Selecione uma fonte para visualizar o arquivo tipográfico real"
             setTextColor(Color.LTGRAY)
             textSize = 11f
             setPadding(dp(8), dp(5), dp(8), dp(5))
@@ -1472,26 +1486,41 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.addView(results)
         fun render(query: String) {
             results.removeAllViews()
-            openFontFamilies.filter { it.name.contains(query, ignoreCase = true) }.forEach { family ->
-                val button = makeBarBtn(family.name + "   Aa Bb 123", "#27272A") {
-                    try {
-                        preview.typeface = Typeface.create(family.asset, Typeface.NORMAL)
-                        selected.text = family.name + " · fonte do sistema selecionada"
-                    } catch (_: Exception) {
-                        selected.text = "Não foi possível carregar " + family.name
+            val matches = openFontFamilies.filter {
+                it.name.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true)
+            }
+            matches.forEach { family ->
+                val face = try {
+                    Typeface.createFromAsset(assets, family.asset)
+                } catch (_: Exception) {
+                    null
+                }
+                val button = makeBarBtn(
+                    family.name + "  ·  " + family.category + "   Aa 123",
+                    "#27272A"
+                ) {
+                    if (face != null) {
+                        preview.typeface = face
+                        selected.text = family.name + " · arquivo TTF real carregado"
+                    } else {
+                        selected.text = "Arquivo não encontrado: " + family.asset
                     }
                 }
-                try {
-                    button.typeface = Typeface.create(family.asset, Typeface.NORMAL)
-                } catch (_: Exception) {
-                    button.typeface = Typeface.DEFAULT
-                }
+                button.typeface = face ?: Typeface.DEFAULT
                 button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 button.layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(4) }
                 results.addView(button)
+            }
+            if (matches.isEmpty()) {
+                results.addView(TextView(this).apply {
+                    text = "Nenhuma família encontrada."
+                    setTextColor(Color.LTGRAY)
+                    textSize = 12f
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                })
             }
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
