@@ -184,6 +184,7 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var toolsRow: LinearLayout
     private lateinit var keysContainer: LinearLayout
     private lateinit var candidateRow: LinearLayout
+    private lateinit var candidateScroll: HorizontalScrollView
     private val swipeKeyRects = mutableMapOf<String, RectF>()
     private val swipePath = mutableListOf<PointF>()
     private var swipeDeleteTriggered = false
@@ -497,13 +498,19 @@ class SuperKeyboardService : InputMethodService() {
         toolsScroll.addView(toolsRow)
         root.addView(toolsScroll)
 
+        candidateScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#141417"))
+        }
         candidateRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-            minimumHeight = dp(30)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(2), dp(5), dp(2))
         }
-        root.addView(candidateRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
+        candidateScroll.addView(candidateRow, HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
 
         // 5. Corpo do Teclado QWERTY Nativo
         keysContainer = LinearLayout(this).apply {
@@ -1283,29 +1290,74 @@ class SuperKeyboardService : InputMethodService() {
             .firstOrNull()?.first
     }
 
+    private val nextWordPredictions = mapOf(
+        "bom" to listOf("dia", "trabalho", "demais"),
+        "boa" to listOf("noite", "tarde", "sorte"),
+        "muito" to listOf("obrigado", "bem", "bom"),
+        "por" to listOf("favor", "isso", "que"),
+        "quero" to listOf("saber", "aprender", "fazer"),
+        "preciso" to listOf("de", "ajuda", "saber"),
+        "estou" to listOf("aqui", "tentando", "fazendo"),
+        "como" to listOf("fazer", "funciona", "você"),
+        "voce" to listOf("pode", "quer", "consegue"),
+        "você" to listOf("pode", "quer", "consegue"),
+        "a" to listOf("gente", "casa", "qui"),
+        "até" to listOf("mais", "amanhã", "logo"),
+        "obrigado" to listOf("pela", "ajuda", "mesmo"),
+        "está" to listOf("tudo", "bem", "certo"),
+        "tudo" to listOf("bem", "certo", "bom")
+    )
+
     private fun updateSuggestions() {
-        if (!::candidateRow.isInitialized) return
+        if (!::candidateRow.isInitialized || !::candidateScroll.isInitialized) return
         candidateRow.removeAllViews()
-        if (!suggestionsEnabled || emojiPanelActive) return
+        if (!suggestionsEnabled || emojiPanelActive) {
+            candidateScroll.visibility = View.GONE
+            return
+        }
+        val ic = currentInputConnection
+        val before = ic?.getTextBeforeCursor(180, 0)?.toString().orEmpty()
         val word = currentWord().lowercase(Locale("pt", "BR"))
         val choices = linkedSetOf<String>()
-        if (word.isNotBlank()) {
+        val previous = before.trimEnd().lowercase(Locale("pt", "BR")).split(Regex("\\s+")).takeLast(2)
+        val key = previous.joinToString(" ")
+        if (word.isBlank()) {
+            nextWordPredictions[key]?.forEach { choices.add(it) }
+            if (choices.isEmpty()) previous.lastOrNull()?.let { nextWordPredictions[it]?.forEach { p -> choices.add(p) } }
+            if (choices.isEmpty()) listOf("que", "você", "e").forEach { choices.add(it) }
+        } else {
             commonCorrections[word]?.let { choices.add(it) }
-            commonWords.filter { it.startsWith(word) && it != word }
-                .sortedBy { it.length }.take(5).forEach { choices.add(it) }
+            bestCorrection(word)?.let { if (it != word) choices.add(it) }
+            commonWords.filter { it.startsWith(word) && it != word }.sortedBy { it.length }.forEach { choices.add(it) }
             commonWords.asSequence()
                 .filter { kotlin.math.abs(it.length - word.length) <= 1 }
                 .map { it to editDistance(word, it) }
                 .filter { it.second == 1 && it.first != word }
-                .sortedBy { it.second }.take(3).forEach { choices.add(it.first) }
+                .sortedBy { it.second }.forEach { choices.add(it.first) }
         }
-        choices.take(3).forEach { candidate ->
-            candidateRow.addView(makeBarBtn(candidate, if (candidate == bestCorrection(word)) "#1D4ED8" else "#27272A") {
-                val ic = currentInputConnection ?: return@makeBarBtn
-                if (word.isNotBlank()) ic.deleteSurroundingText(word.length, 0)
-                commitTypedText(candidate)
+        val shown = choices.take(18).toList()
+        if (shown.isEmpty()) {
+            candidateScroll.visibility = View.GONE
+            return
+        }
+        candidateScroll.visibility = View.VISIBLE
+        shown.forEach { candidate ->
+            val correction = word.isNotBlank() && (commonCorrections[word] == candidate || bestCorrection(word) == candidate)
+            val button = makeBarBtn(candidate, if (correction) "#1D4ED8" else "#27272A") {
+                val connection = currentInputConnection ?: return@makeBarBtn
+                if (word.isNotBlank()) {
+                    connection.deleteSurroundingText(word.length, 0)
+                    commitTypedText(candidate)
+                } else {
+                    commitTypedText(candidate)
+                    commitText(" ")
+                }
                 updateSuggestions()
-            })
+            }
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+            candidateRow.addView(button)
         }
     }
 
