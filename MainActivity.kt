@@ -1824,10 +1824,10 @@ class SuperKeyboardService : InputMethodService() {
         FontStyle("Maiúsculas alternadas", "Espaçadas", ::toAlternatingCase),
         FontStyle("Texto invertido", "Invertidas", ::toUpsideDown),
         FontStyle("Texto espelhado aproximado", "Invertidas", ::toMirror),
-        FontStyle("Texto com pontos", "Símbolos", { addCombining(it, '\\u0307') }),
-        FontStyle("Texto com til", "Símbolos", { addCombining(it, '\\u0303') }),
-        FontStyle("Texto com anel", "Símbolos", { addCombining(it, '\\u030A') }),
-        FontStyle("Texto com traço superior", "Símbolos", { addCombining(it, '\\u0305') }),
+        FontStyle("Texto com pontos", "Símbolos", { addCombining(it, '\u0307') }),
+        FontStyle("Texto com til", "Símbolos", { addCombining(it, '\u0303') }),
+        FontStyle("Texto com anel", "Símbolos", { addCombining(it, '\u030A') }),
+        FontStyle("Texto com traço superior", "Símbolos", { addCombining(it, '\u0305') }),
         FontStyle("Texto com barras", "Símbolos", ::toSlashed),
         FontStyle("Texto glitch leve", "Símbolos", ::toGlitch),
         FontStyle("Texto em colchetes", "Símbolos", ::toBracketed),
@@ -1904,7 +1904,7 @@ class SuperKeyboardService : InputMethodService() {
         }
     }.joinToString("")
     private fun toSpaced(s: String, spaces: Int = 1): String =
-        s.filterNot { it == '\\u2009' || it == '\\u200A' }.toList().joinToString("\\u2009".repeat(spaces))
+        s.filterNot { it == '\u2009' || it == '\u200A' }.toList().joinToString("\u2009".repeat(spaces))
     private fun toAlternatingCase(s: String): String {
         var upper = true
         return s.map { ch ->
@@ -1923,9 +1923,9 @@ class SuperKeyboardService : InputMethodService() {
         val map = mapOf('A' to 'A','B' to 'ᗺ','C' to 'Ɔ','D' to 'ᗡ','E' to 'Ǝ','H' to 'H','I' to 'I','K' to '⋊','M' to 'M','O' to 'O','T' to 'T','U' to 'U','V' to 'V','W' to 'W','X' to 'X','Y' to 'Y','b' to 'd','d' to 'b','p' to 'q','q' to 'p')
         return s.reversed().map { map[it] ?: it }.joinToString("")
     }
-    private fun toSlashed(s: String): String = addCombining(s, '\\u0338')
+    private fun toSlashed(s: String): String = addCombining(s, '\u0338')
     private fun toGlitch(s: String): String {
-        val marks = listOf('\\u0307','\\u0334','\\u0323')
+        val marks = listOf('\u0307','\u0334','\u0323')
         return s.mapIndexed { index, ch ->
             if (ch.isWhitespace()) ch.toString() else ch.toString() + marks[index % marks.size]
         }.joinToString("")
