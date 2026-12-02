@@ -176,6 +176,12 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var toolsScroll: HorizontalScrollView
     private lateinit var toolsRow: LinearLayout
     private lateinit var keysContainer: LinearLayout
+    private lateinit var candidateRow: LinearLayout
+    private var autoCorrectEnabled = true
+    private var suggestionsEnabled = true
+    private var numberRowEnabled = true
+    private var clipboardManager: android.content.ClipboardManager? = null
+    private val clipboardListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     private var activeTabId = "texto"
     private var openDropdownTitle = ""
@@ -376,10 +382,14 @@ class SuperKeyboardService : InputMethodService() {
             if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
         }
         showAccentKey = prefs.getBoolean("show_accent_key", false)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
+        suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
+        numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
+        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     }
 
     override fun onDestroy() {
@@ -470,6 +480,14 @@ class SuperKeyboardService : InputMethodService() {
         toolsScroll.addView(toolsRow)
         root.addView(toolsScroll)
 
+        candidateRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            minimumHeight = dp(30)
+        }
+        root.addView(candidateRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
+
         // 5. Corpo do Teclado QWERTY Nativo
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -481,6 +499,7 @@ class SuperKeyboardService : InputMethodService() {
         renderTabs()
         renderToolsRow()
         renderKeyboardKeys()
+        updateSuggestions()
         return root
     }
 
@@ -491,11 +510,20 @@ class SuperKeyboardService : InputMethodService() {
         shiftState = if (currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0) != 0) 1 else 0
         renderKeyboardKeys()
         updateSelectionContext()
+        clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
+        updateSuggestions()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        super.onFinishInputView(finishingInput)
     }
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         updateSelectionContext()
+        updateSuggestions()
         if (keyLayer == 0 && shiftState == 0 && newSelStart == newSelEnd) {
             val caps = currentInputConnection?.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) ?: 0
             if (caps != 0) {
@@ -608,7 +636,8 @@ class SuperKeyboardService : InputMethodService() {
                 val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
                     letterRows[2].map { if (upper) it.uppercase() else it } + listOf("⌫")
                 val l4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
-                listOf(l1, l2, l3, l4)
+                val numberRow = if (numberRowEnabled) listOf("1","2","3","4","5","6","7","8","9","0") else emptyList()
+                listOfNotNull(numberRow.takeIf { it.isNotEmpty() }, l1, l2, l3, l4)
             }
         }
 
@@ -1176,16 +1205,49 @@ class SuperKeyboardService : InputMethodService() {
                 selectedCharacterCategory = "Rostos e emoções"
                 renderKeyboardKeys()
             }
-            "ESPAÇO" -> commitText(" ")
+            "ESPAÇO" -> commitSpaceWithCorrection()
             "↵" -> handleEnterKey()
             else -> {
                 commitTypedText(key)
+                updateSuggestions()
                 if (keyLayer == 0 && shiftState == 1) {
                     shiftState = 0
                     renderKeyboardKeys()
                 }
             }
         }
+    }
+
+    private val commonWords = setOf("a","o","as","os","de","do","da","e","é","em","um","uma","para","por","com","que","não","sim","eu","você","voce","ele","ela","nós","eles","elas","meu","minha","seu","sua","isso","essa","aqui","como","quando","onde","porque","mas","mais","muito","bem","bom","boa","dia","noite","hoje","amanhã","obrigado","obrigada","tudo","casa","trabalho","amor","vida","tempo","fazer","ser","estar","ter","ir","vai","vou","foi","está","estou","quero","quer","pode","posso","favor","mensagem","texto","teclado","celular","água","comida","preciso","ajuda","consegue","agora","depois","antes","também","ainda","sempre","nunca","talvez","certo","errado","gosto","gostei","amo","amigo","amiga","família","filho","filha","mãe","pai","mulher","homem","pessoa","carro","rua","cidade","Brasil","português","inglês","espanhol","dinheiro","conta","comprar","vender","estudar","aprender","trabalhar","completo","projeto","ideia","ferramenta","palavra","palavras","correção","automática","sugestão","digitação")
+    private val commonCorrections = mapOf("vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque", "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado")
+    private fun currentWord(): String = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty().takeLastWhile { it.isLetter() }
+    private fun updateSuggestions() {
+        if (!::candidateRow.isInitialized) return
+        candidateRow.removeAllViews()
+        if (!suggestionsEnabled || emojiPanelActive) return
+        val word = currentWord().lowercase()
+        if (word.isBlank()) return
+        val choices = linkedSetOf<String>()
+        commonCorrections[word]?.let { choices.add(it) }
+        commonWords.filter { it.startsWith(word) && it != word }.take(2).forEach { choices.add(it) }
+        choices.take(3).forEach { candidate -> candidateRow.addView(makeBarBtn(candidate, "#27272A") {
+            val ic = currentInputConnection ?: return@makeBarBtn
+            ic.deleteSurroundingText(word.length, 0)
+            commitTypedText(candidate)
+            updateSuggestions()
+        }) }
+    }
+    private fun commitSpaceWithCorrection() {
+        val word = currentWord()
+        val corrected = if (autoCorrectEnabled) commonCorrections[word.lowercase()] else null
+        if (corrected != null) { currentInputConnection?.deleteSurroundingText(word.length, 0); commitTypedText(corrected) }
+        commitText(" ")
+        updateSuggestions()
+    }
+    private fun captureClipboardText() {
+        val manager = clipboardManager ?: return
+        val value = runCatching { if (manager.hasPrimaryClip() && manager.primaryClip!!.itemCount > 0) manager.primaryClip!!.getItemAt(0).coerceToText(this).toString() else "" }.getOrDefault("")
+        if (value.isNotBlank() && getSharedPreferences("teclado_midia", Context.MODE_PRIVATE).getString("clip_0", null) != value) saveMediaHistory(value)
     }
 
     private fun handleEnterKey() {
@@ -1630,6 +1692,23 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             })
         }
+        options.add("Sugestões: ${if (suggestionsEnabled) "Ligadas" else "Desligadas"}" to {
+            suggestionsEnabled = !suggestionsEnabled
+            saveKeyboardSetting("suggestions_enabled", suggestionsEnabled)
+            updateSuggestions()
+            showKeyboardSettings()
+        })
+        options.add("Correção automática: ${if (autoCorrectEnabled) "Ligada" else "Desligada"}" to {
+            autoCorrectEnabled = !autoCorrectEnabled
+            saveKeyboardSetting("auto_correct", autoCorrectEnabled)
+            showKeyboardSettings()
+        })
+        options.add("Linha numérica permanente: ${if (numberRowEnabled) "Ligada" else "Desligada"}" to {
+            numberRowEnabled = !numberRowEnabled
+            saveKeyboardSetting("number_row_enabled", numberRowEnabled)
+            renderKeyboardKeys()
+            showKeyboardSettings()
+        })
         options.add("Tecla áé: ${if (showAccentKey) "Visível" else "Oculta"}" to {
             showAccentKey = !showAccentKey
             saveKeyboardSetting("show_accent_key", showAccentKey)
