@@ -1,6 +1,11 @@
 package com.meueditor.app
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.speech.RecognizerIntent
+import android.app.Activity
+import android.content.pm.PackageManager
 import android.graphics.RectF
 import android.graphics.PointF
 import android.content.Intent
@@ -186,6 +191,12 @@ class SuperKeyboardService : InputMethodService() {
     private var suggestionsEnabled = true
     private var numberRowEnabled = true
     private var clipboardManager: android.content.ClipboardManager? = null
+    private val voiceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val spoken = intent?.getStringExtra("spoken_text").orEmpty()
+            if (spoken.isNotBlank()) { commitTypedText(spoken); commitText(" "); updateSuggestions() }
+        }
+    }
     private val clipboardListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     private var activeTabId = "texto"
@@ -395,6 +406,7 @@ class SuperKeyboardService : InputMethodService() {
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        androidx.core.content.ContextCompat.registerReceiver(this, voiceReceiver, IntentFilter("com.meueditor.app.VOICE_TEXT"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onDestroy() {
@@ -1263,6 +1275,39 @@ class SuperKeyboardService : InputMethodService() {
         commitText(" ")
         updateSuggestions()
     }
+    private fun launchVoiceInput() {
+        runCatching { startActivity(Intent(this, SpeechCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { Toast.makeText(this, "Não foi possível abrir o reconhecimento de voz.", Toast.LENGTH_SHORT).show() }
+    }
+    private fun translateCurrentText() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString()
+        val source = selected?.takeIf { it.isNotBlank() } ?: ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+        if (source.isBlank()) { Toast.makeText(this, "Digite ou selecione um texto para traduzir.", Toast.LENGTH_SHORT).show(); return }
+        val languages = arrayOf("Inglês", "Espanhol", "Português")
+        val codes = arrayOf("en", "es", "pt")
+        android.app.AlertDialog.Builder(this).setTitle("Traduzir texto")
+            .setMessage("O texto será enviado ao serviço MyMemory para tradução. Escolha o idioma de destino.")
+            .setItems(languages) { _, index ->
+                Thread {
+                    try {
+                        val encoded = java.net.URLEncoder.encode(source, "UTF-8")
+                        val url = java.net.URL("https://api.mymemory.translated.net/get?q=" + encoded + "&langpair=pt%7C" + codes[index])
+                        val conn = url.openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 10000
+                        conn.readTimeout = 10000
+                        val translated = org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getJSONObject("responseData").getString("translatedText")
+                        conn.disconnect()
+                        Handler(Looper.getMainLooper()).post {
+                            android.app.AlertDialog.Builder(this).setTitle("Tradução · " + languages[index]).setMessage(translated)
+                                .setPositiveButton("Inserir") { _, _ -> if (!selected.isNullOrBlank()) ic.commitText(translated, 1) else commitTypedText(translated) }
+                                .setNegativeButton("Fechar", null).show()
+                        }
+                    } catch (_: Exception) { Handler(Looper.getMainLooper()).post { Toast.makeText(this, "Falha na tradução. Verifique a conexão.", Toast.LENGTH_LONG).show() } }
+                }.start()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
     private fun captureClipboardText() {
         val manager = clipboardManager ?: return
         val value = runCatching { if (manager.hasPrimaryClip() && manager.primaryClip!!.itemCount > 0) manager.primaryClip!!.getItemAt(0).coerceToText(this).toString() else "" }.getOrDefault("")
@@ -2195,6 +2240,9 @@ class SuperKeyboardService : InputMethodService() {
                 grp.items.forEach { (lbl, fn) -> toolsRow.addView(makeBarBtn(lbl, "#27272A", fn)) }
             }
         }
+        toolsRow.addView(makeBarBtn("🎙 Voz", "#334155") { launchVoiceInput() })
+        toolsRow.addView(makeBarBtn("🌐 Traduzir", "#334155") { translateCurrentText() })
+        toolsRow.addView(makeBarBtn("📋 Copiados", "#334155") { showMediaHub("Copiados") })
     }
 
     private fun openDropdown(grp: ToolGroup) {
@@ -2738,4 +2786,38 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+}
+
+class SpeechCaptureActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(android.widget.TextView(this).apply {
+            text = "Reconhecimento de voz\\n\\nAutorize o microfone para ditar no Teclado Barra Pro."
+            textSize = 18f
+            gravity = android.view.Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+        })
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 91)
+        else startRecognition()
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 91 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startRecognition() else finish()
+    }
+    private fun startRecognition() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale para digitar")
+        }
+        try { startActivityForResult(intent, 92) } catch (_: Exception) { finish() }
+    }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 92 && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) sendBroadcast(Intent("com.meueditor.app.VOICE_TEXT").setPackage(packageName).putExtra("spoken_text", spoken))
+        }
+        finish()
+    }
 }
