@@ -29,6 +29,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
+import java.text.Normalizer
 import java.util.*
 import kotlin.math.max
 import kotlin.math.pow
@@ -1782,6 +1783,12 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun buildFontStyles(): List<FontStyle> = listOf(
         FontStyle("Negrito", "Negrito", ::toUnicodeBold),
+        FontStyle("Sans-serif", "Modernas", { mapUnicode(it, 0x1D5A0, 0x1D5BA, null) }),
+        FontStyle("Sans-serif negrito", "Negrito", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
+        FontStyle("Sans-serif itálico", "Itálico", { mapUnicode(it, 0x1D608, 0x1D622, null) }),
+        FontStyle("Sans-serif negrito itálico", "Itálico", { mapUnicode(it, 0x1D63C, 0x1D656, null) }),
+        FontStyle("Fraktur negrito", "Decorativas", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
+        FontStyle("Duplo traço negrito", "Decorativas", { mapUnicode(it, 0x1D538, 0x1D552, 0x1D7D8) }),
         FontStyle("Negrito sem serifa", "Negrito", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
         FontStyle("Negrito fraktur", "Negrito", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
         FontStyle("Itálico", "Itálico", ::toUnicodeItalic),
@@ -2066,15 +2073,23 @@ class SuperKeyboardService : InputMethodService() {
     private fun toUnicodeMono(s: String) = mapUnicode(s, 0x1D670, 0x1D68A, 0x1D7F6)
     private fun toUnicodeScript(s: String) = mapUnicode(s, 0x1D4D0, 0x1D4EA, null)
 
+    // Normaliza letras acentuadas em base + marca combinante antes de mapear
+    // o alfabeto matemático. Assim á, ã, ç, é, ô etc. acompanham o estilo
+    // Unicode sempre que o caractere-base possui equivalente nesse alfabeto.
     private fun mapUnicode(s: String, upperStart: Int, lowerStart: Int, digitStart: Int?, special: Map<Char, Int> = emptyMap()): String {
         val sb = StringBuilder()
-        for (c in s) {
+        val normalized = Normalizer.normalize(s, Normalizer.Form.NFD)
+        var index = 0
+        while (index < normalized.length) {
+            val cp = normalized.codePointAt(index)
+            index += Character.charCount(cp)
+            val c = cp.toChar()
             when {
-                special.containsKey(c) -> sb.appendCodePoint(special[c]!!)
+                cp <= Char.MAX_VALUE.code && special.containsKey(c) -> sb.appendCodePoint(special[c]!!)
                 c in 'A'..'Z' -> sb.appendCodePoint(upperStart + (c - 'A'))
                 c in 'a'..'z' -> sb.appendCodePoint(lowerStart + (c - 'a'))
                 digitStart != null && c in '0'..'9' -> sb.appendCodePoint(digitStart + (c - '0'))
-                else -> sb.append(c)
+                else -> sb.appendCodePoint(cp)
             }
         }
         return sb.toString()
