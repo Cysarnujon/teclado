@@ -196,8 +196,21 @@ class SuperKeyboardService : InputMethodService() {
     private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
     private val favoriteFontStyles = linkedSetOf<String>()
     private val fontStyleUsage = mutableMapOf<String, Int>()
-    private val fontCategories = listOf("Mais usados", "Favoritos", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
+    private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
+    data class OpenFontFamily(val name: String, val asset: String)
+    private val openFontFamilies = listOf(
+        OpenFontFamily("Roboto", "fonts/Roboto[wdth,wght].ttf"),
+        OpenFontFamily("Montserrat", "fonts/Montserrat[wght].ttf"),
+        OpenFontFamily("Lato", "fonts/Lato-Regular.ttf"),
+        OpenFontFamily("Oswald", "fonts/Oswald[wght].ttf"),
+        OpenFontFamily("Playfair Display", "fonts/PlayfairDisplay[wght].ttf"),
+        OpenFontFamily("Dancing Script", "fonts/DancingScript[wght].ttf"),
+        OpenFontFamily("Pacifico", "fonts/Pacifico-Regular.ttf"),
+        OpenFontFamily("Source Code Pro", "fonts/SourceCodePro[wght].ttf"),
+        OpenFontFamily("Nunito", "fonts/Nunito[wght].ttf"),
+        OpenFontFamily("Merriweather", "fonts/Merriweather[opsz,wdth,wght].ttf")
+    )
     private val fontStyles: List<FontStyle> by lazy { buildFontStyles() }
     private var showAccentKey = false
     private var showLanguageKey = false
@@ -1329,6 +1342,13 @@ class SuperKeyboardService : InputMethodService() {
         categoryScroll.addView(categoryRow)
         dropdownGrid.addView(categoryScroll)
 
+        if (category == "Fontes reais") {
+            showOpenFontLibraryContent()
+            dropdownPanel.visibility = View.VISIBLE
+            renderToolsRow()
+            return
+        }
+
         val filtered = when (category) {
             "Mais usados" -> fontStyles.sortedByDescending { fontStyleUsage[it.name] ?: 0 }.filter { (fontStyleUsage[it.name] ?: 0) > 0 }.ifEmpty { fontStyles.take(8) }
             "Favoritos" -> fontStyles.filter { favoriteFontStyles.contains(it.name) }
@@ -1362,6 +1382,89 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownPanel.visibility = View.VISIBLE
         renderToolsRow()
+    }
+
+    private fun showOpenFontLibraryContent() {
+        dropdownGrid.addView(TextView(this).apply {
+            text = "Fontes tipográficas reais · coleção aberta"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        })
+        dropdownGrid.addView(TextView(this).apply {
+            text = "Pré-visualize fontes incorporadas ao teclado. Elas mudam a aparência nesta biblioteca; em outros aplicativos, o teclado continua enviando texto normal ou os estilos Unicode."
+            setTextColor(Color.LTGRAY)
+            textSize = 11f
+            setPadding(dp(8), 0, dp(8), dp(8))
+        })
+        val search = EditText(this).apply {
+            hint = "Pesquisar fonte..."
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            singleLine = true
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18181B"))
+                cornerRadius = dp(7).toFloat()
+                setStroke(dp(1), Color.parseColor("#3F3F46"))
+            }
+        }
+        dropdownGrid.addView(search)
+        val preview = TextView(this).apply {
+            text = "Aa Bb Cc 123 — Prévia da fonte"
+            setTextColor(Color.WHITE)
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18181B"))
+                cornerRadius = dp(8).toFloat()
+            }
+        }
+        dropdownGrid.addView(preview)
+        val selected = TextView(this).apply {
+            text = "Selecione uma família abaixo"
+            setTextColor(Color.LTGRAY)
+            textSize = 11f
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+        }
+        dropdownGrid.addView(selected)
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dropdownGrid.addView(results)
+        fun render(query: String) {
+            results.removeAllViews()
+            openFontFamilies.filter { it.name.contains(query, ignoreCase = true) }.forEach { family ->
+                val button = makeBarBtn(family.name + "   Aa Bb 123", "#27272A") {
+                    try {
+                        preview.typeface = Typeface.createFromAsset(assets, family.asset)
+                        selected.text = family.name + " · fonte real selecionada"
+                    } catch (_: Exception) {
+                        selected.text = "Não foi possível carregar " + family.name
+                    }
+                }
+                try {
+                    button.typeface = Typeface.createFromAsset(assets, family.asset)
+                } catch (_: Exception) {
+                    button.typeface = Typeface.DEFAULT
+                }
+                button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                button.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(4) }
+                results.addView(button)
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                render(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        render("")
     }
 
     private fun toUnicodeBold(s: String) = mapUnicode(s, 0x1D400, 0x1D41A, 0x1D7CE)
