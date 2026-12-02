@@ -1929,7 +1929,7 @@ class SuperKeyboardService : InputMethodService() {
             ',' to "‘", '?' to "¿", '!' to "¡", '(' to ")", ')' to "(",
             '[' to "]", ']' to "["
         )
-        return s.reversed().joinToString("") { map[it] ?: it.toString() }
+        return s.reversed().map { map[it] ?: it.toString() }.joinToString("")
     }
     private fun toMirror(s: String): String {
         val map = mapOf('A' to 'A','B' to 'ᗺ','C' to 'Ɔ','D' to 'ᗡ','E' to 'Ǝ','H' to 'H','I' to 'I','K' to '⋊','M' to 'M','O' to 'O','T' to 'T','U' to 'U','V' to 'V','W' to 'W','X' to 'X','Y' to 'Y','b' to 'd','d' to 'b','p' to 'q','q' to 'p')
