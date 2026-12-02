@@ -725,19 +725,8 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun playKeyFeedback(view: View) {
         if (keyVibrationEnabled) {
-            // Pulso físico mais perceptível que o feedback leve padrão de teclado.
-            try {
-                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(38, 190))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator.vibrate(38)
-                }
-            } catch (_: Exception) {
-                // Alguns aparelhos bloqueiam vibração por configuração do sistema.
-                view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-            }
+            // LONG_PRESS gera um retorno tátil mais perceptível que KEYBOARD_TAP.
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         }
         if (keySoundEnabled) {
             try {
