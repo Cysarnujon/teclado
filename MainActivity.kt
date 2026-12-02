@@ -196,6 +196,7 @@ class SuperKeyboardService : InputMethodService() {
     private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
     private val favoriteFontStyles = linkedSetOf<String>()
     private val fontStyleUsage = mutableMapOf<String, Int>()
+    private var activeFontStyleName = ""
     private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     data class OpenFontFamily(val name: String, val asset: String)
@@ -250,6 +251,7 @@ class SuperKeyboardService : InputMethodService() {
         if (keySoundStyle !in keySoundStyles) keySoundStyle = "Suave"
         keySoundVolume = prefs.getInt("key_sound_volume", 65).coerceIn(0, 100)
         favoriteFontStyles.addAll(prefs.getStringSet("font_favorites", emptySet()) ?: emptySet())
+        activeFontStyleName = prefs.getString("active_font_style", "") ?: ""
         getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).getStringSet("usage", emptySet())?.forEach { entry ->
             val parts = entry.split("|")
             if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
@@ -426,6 +428,13 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun commitText(txt: String) {
         currentInputConnection?.commitText(txt, 1)
+    }
+
+    // Aplica o estilo ativo somente às teclas digitadas; outras ferramentas
+    // continuam inserindo texto normalmente.
+    private fun commitTypedText(txt: String) {
+        val transform = fontStyles.firstOrNull { it.name == activeFontStyleName }?.transform
+        commitText(if (transform != null) transform(txt) else txt)
     }
 
     private fun getFullFieldText(): String {
@@ -908,7 +917,7 @@ class SuperKeyboardService : InputMethodService() {
             "ESPAÇO" -> commitText(" ")
             "↵" -> handleEnterKey()
             else -> {
-                commitText(key)
+                commitTypedText(key)
                 if (keyLayer == 0 && shiftState == 1) {
                     shiftState = 0
                     renderKeyboardKeys()
@@ -1347,9 +1356,23 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
 
+        val activeLabel = if (activeFontStyleName.isBlank()) "Digitação: Normal" else "Digitação: $activeFontStyleName"
+        dropdownGrid.addView(TextView(this).apply {
+            text = activeLabel
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 12f
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        })
+        dropdownGrid.addView(makeBarBtn("Usar texto normal", "#7F1D1D") {
+            activeFontStyleName = ""
+            getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString("active_font_style", "").apply()
+            showFontLibrary(category)
+        })
+
         val filtered = when (category) {
             "Mais usados" -> fontStyles.sortedByDescending { fontStyleUsage[it.name] ?: 0 }.filter { (fontStyleUsage[it.name] ?: 0) > 0 }.ifEmpty { fontStyles.take(8) }
             "Favoritos" -> fontStyles.filter { favoriteFontStyles.contains(it.name) }
+            "Fontes do Word" -> fontStyles.filter { it.name.endsWith("(aproximação)") }
             else -> fontStyles.filter { it.category == category }
         }
         if (filtered.isEmpty()) {
@@ -1361,12 +1384,24 @@ class SuperKeyboardService : InputMethodService() {
             })
         }
         filtered.forEach { style ->
-            val button = makeBarBtn((if (favoriteFontStyles.contains(style.name)) "★ " else "") + style.name + "  Aa", "#27272A") {
-                transformSel(style.transform)
+            val isActive = activeFontStyleName == style.name
+            val button = makeBarBtn(
+                (if (favoriteFontStyles.contains(style.name)) "★ " else "") +
+                    (if (isActive) "✓ " else "") + style.name + "  " + style.transform("Aa Bb 123"),
+                if (isActive) "#1D4ED8" else "#27272A"
+            ) {
+                activeFontStyleName = style.name
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                    .putString("active_font_style", activeFontStyleName).apply()
                 fontStyleUsage[style.name] = (fontStyleUsage[style.name] ?: 0) + 1
                 getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).edit()
                     .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
                 showFontLibrary(category)
+            }
+            button.setOnLongClickListener {
+                transformSel(style.transform)
+                android.widget.Toast.makeText(this@SuperKeyboardService, "Estilo aplicado ao texto selecionado", android.widget.Toast.LENGTH_SHORT).show()
+                true
             }
             button.setOnLongClickListener {
                 if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name) else favoriteFontStyles.add(style.name)
