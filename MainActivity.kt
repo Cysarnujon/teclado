@@ -190,6 +190,9 @@ class SuperKeyboardService : InputMethodService() {
     private var keyFontScale = 100
     private var keyVibrationEnabled = false
     private var keySoundEnabled = false
+    private var keySoundStyle = "Suave"
+    private var keySoundVolume = 65
+    private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
     private var showAccentKey = false
     private var showLanguageKey = false
     private var emojiPanelActive = false
@@ -226,6 +229,9 @@ class SuperKeyboardService : InputMethodService() {
         keyFontScale = prefs.getInt("key_font_scale", 100).coerceIn(85, 200)
         keyVibrationEnabled = prefs.getBoolean("key_vibration", false)
         keySoundEnabled = prefs.getBoolean("key_sound", false)
+        keySoundStyle = prefs.getString("key_sound_style", "Suave") ?: "Suave"
+        if (keySoundStyle !in keySoundStyles) keySoundStyle = "Suave"
+        keySoundVolume = prefs.getInt("key_sound_volume", 65).coerceIn(0, 100)
         showAccentKey = prefs.getBoolean("show_accent_key", false)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         tts = TextToSpeech(this) { status ->
@@ -750,14 +756,85 @@ class SuperKeyboardService : InputMethodService() {
             // LONG_PRESS gera um retorno tátil mais perceptível que KEYBOARD_TAP.
             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         }
-        if (keySoundEnabled) {
-            try {
-                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                audio.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
-            } catch (_: Exception) {
-                // O som depende das configurações de áudio do Android.
+        if (keySoundEnabled) playKeyboardSound()
+    }
+
+    // Sons curtos sintetizados localmente: sem internet, permissões ou arquivos externos.
+    private fun playKeyboardSound() {
+        if (keySoundVolume <= 0) return
+        val styleIndex = keySoundStyles.indexOf(keySoundStyle).coerceAtLeast(0)
+        val sampleRate = 22050
+        val duration = if (styleIndex == 4) 0.055 else 0.032
+        val count = (sampleRate * duration).toInt()
+        val samples = ShortArray(count)
+        val frequencies = doubleArrayOf(1150.0, 760.0, 260.0, 520.0, 980.0, 1650.0, 430.0, 620.0, 700.0, 1900.0, 340.0, 880.0, 1250.0, 1450.0, 980.0, 500.0, 1050.0, 390.0, 1350.0, 820.0)
+        val frequency = frequencies[styleIndex]
+        val random = java.util.Random()
+        for (i in samples.indices) {
+            val t = i.toDouble() / sampleRate
+            val progress = i.toDouble() / count
+            val envelope = (1.0 - progress).pow(2.0)
+            val wave = when (styleIndex) {
+                1, 5, 16 -> if (kotlin.math.sin(2.0 * Math.PI * frequency * t) >= 0) 1.0 else -1.0
+                3, 12, 13, 14, 18 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.65 + kotlin.math.sin(2.0 * Math.PI * frequency * 2.4 * t) * 0.25
+                9, 11 -> (random.nextDouble() * 2.0 - 1.0) * 0.65 + kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.35
+                10, 17 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.45 + kotlin.math.sin(2.0 * Math.PI * frequency * 0.48 * t) * 0.35
+                else -> kotlin.math.sin(2.0 * Math.PI * frequency * t)
             }
+            val amplitude = (if (styleIndex == 15) 0.12 else 0.42) * (keySoundVolume / 100.0)
+            samples[i] = (wave * envelope * amplitude * Short.MAX_VALUE).toInt().toShort()
         }
+        try {
+            val track = android.media.AudioTrack(
+                AudioManager.STREAM_SYSTEM, sampleRate, android.media.AudioFormat.CHANNEL_OUT_MONO,
+                android.media.AudioFormat.ENCODING_PCM_16BIT, samples.size * 2, android.media.AudioTrack.MODE_STATIC
+            )
+            track.write(samples, 0, samples.size)
+            track.setVolume(1.0f)
+            Thread {
+                try {
+                    track.play()
+                    Thread.sleep((duration * 1000).toLong() + 25L)
+                } catch (_: Exception) {
+                } finally {
+                    try { track.release() } catch (_: Exception) { }
+                }
+            }.start()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showSoundVolumeDialog() {
+        val bar = SeekBar(this).apply { max = 100; progress = keySoundVolume }
+        val label = TextView(this).apply {
+            text = "Volume: $keySoundVolume%"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                keySoundVolume = progress
+                label.text = "Volume: $progress%"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(label)
+            addView(bar)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Volume dos sons")
+            .setView(content)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar") { _, _ ->
+                saveKeyboardSetting("key_sound_volume", keySoundVolume)
+                if (keySoundEnabled) playKeyboardSound()
+                showKeyboardSettings()
+            }.show()
     }
 
     private fun onKeyTap(key: String) {
@@ -1043,8 +1120,18 @@ class SuperKeyboardService : InputMethodService() {
         options.add("Som: ${if (keySoundEnabled) "Ligado" else "Desligado"}" to {
             keySoundEnabled = !keySoundEnabled
             saveKeyboardSetting("key_sound", keySoundEnabled)
+            if (keySoundEnabled) playKeyboardSound()
             showKeyboardSettings()
         })
+        options.add("🔊 Volume: ${keySoundVolume}%" to { showSoundVolumeDialog() })
+        keySoundStyles.forEach { style ->
+            options.add("${if (keySoundStyle == style) "✓ " else "▶ "}$style" to {
+                keySoundStyle = style
+                saveKeyboardSetting("key_sound_style", style)
+                playKeyboardSound()
+                showKeyboardSettings()
+            })
+        }
         openDropdown(ToolGroup("Personalizar teclado", options))
     }
 
