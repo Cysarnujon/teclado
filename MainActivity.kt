@@ -202,8 +202,19 @@ class SuperKeyboardService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#121215"))
+            // Mantém o teclado dentro da área útil da janela, acima da barra de navegação.
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+
+        // Em aparelhos com navegação por três botões, o IME pode receber a área
+        // da navigation bar como parte da janela. Reservamos esse espaço no rodapé
+        // para que a última fileira de teclas nunca fique atrás dos botões do Android.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val navInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, navInsets.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
 
         // 1. Sub-painel expansível das caixas de seleção
         dropdownPanel = LinearLayout(this).apply {
