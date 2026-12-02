@@ -201,6 +201,10 @@ class SuperKeyboardService : InputMethodService() {
     private var keySoundVolume = 65
     private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
     private val favoriteFontStyles = linkedSetOf<String>()
+    private val favoriteOpenFonts = linkedSetOf<String>()
+    private var activeOpenFontName = ""
+    private var activeOpenFontAsset = ""
+    private var showOnlyFavoriteOpenFonts = false
     private val fontStyleUsage = mutableMapOf<String, Int>()
     private var activeFontStyleName = ""
     private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
@@ -362,6 +366,9 @@ class SuperKeyboardService : InputMethodService() {
         if (keySoundStyle !in keySoundStyles) keySoundStyle = "Suave"
         keySoundVolume = prefs.getInt("key_sound_volume", 65).coerceIn(0, 100)
         favoriteFontStyles.addAll(prefs.getStringSet("font_favorites", emptySet()) ?: emptySet())
+        favoriteOpenFonts.addAll(prefs.getStringSet("open_font_favorites", emptySet()) ?: emptySet())
+        activeOpenFontName = prefs.getString("active_open_font_name", "") ?: ""
+        activeOpenFontAsset = prefs.getString("active_open_font_asset", "") ?: ""
         activeFontStyleName = prefs.getString("active_font_style", "") ?: ""
         getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).getStringSet("usage", emptySet())?.forEach { entry ->
             val parts = entry.split("|")
@@ -1896,11 +1903,6 @@ class SuperKeyboardService : InputMethodService() {
                 showFontLibrary(category)
             }
             button.setOnLongClickListener {
-                transformSel(style.transform)
-                android.widget.Toast.makeText(this@SuperKeyboardService, "Estilo aplicado ao texto selecionado", android.widget.Toast.LENGTH_SHORT).show()
-                true
-            }
-            button.setOnLongClickListener {
                 if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name) else favoriteFontStyles.add(style.name)
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
                     .putStringSet("font_favorites", favoriteFontStyles.toSet()).apply()
@@ -1919,6 +1921,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showOpenFontLibraryContent() {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         dropdownGrid.addView(TextView(this).apply {
             text = "100 fontes exclusivas · arquivos TTF"
             setTextColor(Color.WHITE)
@@ -1946,6 +1949,22 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         dropdownGrid.addView(search)
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        filterRow.addView(makeBarBtn(if (showOnlyFavoriteOpenFonts) "Todas as fontes" else "Todas ✓", "#27272A") {
+            showOnlyFavoriteOpenFonts = false
+            showFontLibrary("Fontes reais")
+        })
+        filterRow.addView(makeBarBtn(if (showOnlyFavoriteOpenFonts) "Favoritas ✓" else "Favoritas", "#27272A") {
+            showOnlyFavoriteOpenFonts = true
+            showFontLibrary("Fontes reais")
+        })
+        filterRow.addView(makeBarBtn("Limpar seleção", "#7F1D1D") {
+            activeOpenFontName = ""
+            activeOpenFontAsset = ""
+            prefs.edit().remove("active_open_font_name").remove("active_open_font_asset").apply()
+            showFontLibrary("Fontes reais")
+        })
+        dropdownGrid.addView(filterRow)
         val preview = TextView(this).apply {
             text = "ABCÇDEFGHIJKLMN\nabcdefghijklmn\n0123456789 @&!?%#"
             setTextColor(Color.WHITE)
@@ -1959,7 +1978,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid.addView(preview)
         val selected = TextView(this).apply {
-            text = "Selecione uma fonte para visualizar o arquivo tipográfico real"
+            text = if (activeOpenFontName.isBlank()) "Selecione uma fonte para visualizar o arquivo tipográfico real" else "Selecionada: $activeOpenFontName · prévia TTF"
             setTextColor(Color.LTGRAY)
             textSize = 11f
             setPadding(dp(8), dp(5), dp(8), dp(5))
@@ -1969,8 +1988,9 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.addView(results)
         fun render(query: String) {
             results.removeAllViews()
-            val matches = openFontFamilies.filter {
-                it.name.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true)
+            val matches = openFontFamilies.filter { family ->
+                (family.name.contains(query, ignoreCase = true) || family.category.contains(query, ignoreCase = true)) &&
+                    (!showOnlyFavoriteOpenFonts || favoriteOpenFonts.contains(family.name))
             }
             matches.forEach { family ->
                 val face = try {
@@ -1978,28 +1998,45 @@ class SuperKeyboardService : InputMethodService() {
                 } catch (_: Exception) {
                     null
                 }
+                val isSelected = activeOpenFontName == family.name
+                val itemRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
                 val button = makeBarBtn(
-                    family.name + "  ·  " + family.category + "   Aa 123",
-                    "#27272A"
+                    (if (isSelected) "✓ " else "") + family.name + "  ·  " + family.category + "   Aa 123",
+                    if (isSelected) "#1D4ED8" else "#27272A"
                 ) {
                     if (face != null) {
+                        activeOpenFontName = family.name
+                        activeOpenFontAsset = family.asset
+                        prefs.edit().putString("active_open_font_name", family.name)
+                            .putString("active_open_font_asset", family.asset).apply()
                         preview.typeface = face
-                        selected.text = family.name + " · arquivo TTF real carregado"
+                        selected.text = "Selecionada: " + family.name + " · prévia TTF real. Disponível nesta biblioteca."
+                        render(search.text?.toString().orEmpty())
                     } else {
                         selected.text = "Arquivo não encontrado: " + family.asset
                     }
                 }
                 button.typeface = face ?: Typeface.DEFAULT
                 button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                button.layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(4) }
-                results.addView(button)
+                button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = dp(4)
+                    bottomMargin = dp(4)
+                }
+                itemRow.addView(button)
+                itemRow.addView(makeBarBtn(if (favoriteOpenFonts.contains(family.name)) "★" else "☆", "#374151") {
+                    if (favoriteOpenFonts.contains(family.name)) favoriteOpenFonts.remove(family.name) else favoriteOpenFonts.add(family.name)
+                    prefs.edit().putStringSet("open_font_favorites", favoriteOpenFonts.toSet()).apply()
+                    render(search.text?.toString().orEmpty())
+                })
+                results.addView(itemRow)
+                if (isSelected && face != null) preview.typeface = face
             }
             if (matches.isEmpty()) {
                 results.addView(TextView(this).apply {
-                    text = "Nenhuma família encontrada."
+                    text = if (showOnlyFavoriteOpenFonts) "Nenhuma fonte TTF favoritada ainda." else "Nenhuma família encontrada."
                     setTextColor(Color.LTGRAY)
                     textSize = 12f
                     setPadding(dp(8), dp(10), dp(8), dp(10))
@@ -2014,6 +2051,13 @@ class SuperKeyboardService : InputMethodService() {
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
         render("")
+        if (activeOpenFontName.isNotBlank() && activeOpenFontAsset.isNotBlank()) {
+            try {
+                preview.typeface = Typeface.createFromAsset(assets, activeOpenFontAsset)
+            } catch (_: Exception) {
+                selected.text = "A fonte selecionada não foi encontrada nos assets: $activeOpenFontName"
+            }
+        }
     }
 
     private fun toUnicodeBold(s: String) = mapUnicode(s, 0x1D400, 0x1D41A, 0x1D7CE)
