@@ -484,24 +484,43 @@ class SuperKeyboardService : InputMethodService() {
                 if (key == "⌫") {
                     setupBackspaceRepeat(btn)
                 } else {
-                    // Responde no ACTION_DOWN para reduzir a latência percebida:
-                    // não espera o Android concluir o clique no ACTION_UP.
+                    // Confirma a tecla somente ao soltar, se o dedo permaneceu
+                    // dentro da área de toque. Isso evita letras acidentais ao
+                    // deslizar para uma tecla vizinha ou retirar o dedo.
                     btn.isClickable = true
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
                     btn.setOnTouchListener { v, event ->
+                        val slop = dp(10).toFloat()
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN -> {
                                 v.isPressed = true
                                 playKeyFeedback(v)
-                                onKeyTap(key)
+                                v.setTag(R.id.keyboard_touch_cancelled, false)
                                 true
                             }
-                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            MotionEvent.ACTION_MOVE -> {
+                                val inside = event.x >= -slop && event.x <= v.width + slop &&
+                                    event.y >= -slop && event.y <= v.height + slop
+                                if (!inside) {
+                                    v.isPressed = false
+                                    v.setTag(R.id.keyboard_touch_cancelled, true)
+                                }
+                                true
+                            }
+                            MotionEvent.ACTION_UP -> {
+                                val cancelled = v.getTag(R.id.keyboard_touch_cancelled) as? Boolean ?: false
+                                val inside = event.x >= -slop && event.x <= v.width + slop &&
+                                    event.y >= -slop && event.y <= v.height + slop
                                 v.isPressed = false
+                                if (!cancelled && inside) onKeyTap(key)
                                 true
                             }
-                            MotionEvent.ACTION_MOVE -> true
+                            MotionEvent.ACTION_CANCEL -> {
+                                v.isPressed = false
+                                v.setTag(R.id.keyboard_touch_cancelled, true)
+                                true
+                            }
                             else -> true
                         }
                     }
