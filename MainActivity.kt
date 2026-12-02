@@ -198,7 +198,11 @@ class SuperKeyboardService : InputMethodService() {
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
         keyboardTheme = prefs.getString("theme", "Google") ?: "Google"
-        keyHeight = prefs.getInt("key_height", 42).coerceIn(36, 50)
+        val savedKeyHeight = prefs.getInt("key_height", 46)
+        keyHeight = (if (savedKeyHeight == 42) 46 else savedKeyHeight).coerceIn(36, 50)
+        if (savedKeyHeight == 42 || !prefs.contains("key_height")) {
+            prefs.edit().putInt("key_height", keyHeight).apply()
+        }
         keyVibrationEnabled = prefs.getBoolean("key_vibration", false)
         keySoundEnabled = prefs.getBoolean("key_sound", false)
         tts = TextToSpeech(this) { status ->
@@ -763,7 +767,7 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             })
         }
-        listOf(36, 42, 50).forEach { height ->
+        listOf(36, 42, 46, 50).forEach { height ->
             options.add("Altura: ${height}dp" to {
                 keyHeight = height
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_height", height).apply()
