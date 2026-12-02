@@ -719,6 +719,10 @@ class SuperKeyboardService : InputMethodService() {
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString(key, value).apply()
     }
 
+    private fun saveKeyboardSetting(key: String, value: Boolean) {
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putBoolean(key, value).apply()
+    }
+
     private fun showKeyboardSettings() {
         val options = mutableListOf<Pair<String, () -> Unit>>()
         listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
