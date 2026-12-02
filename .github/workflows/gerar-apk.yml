@@ -51,9 +51,11 @@ jobs:
           mkdir -p app/src/main/res/xml
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
 
+          KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           keytool -genkeypair -v -keystore app/release.keystore -alias barrapro \
             -keyalg RSA -keysize 2048 -validity 18250 \
-            -storepass BarraPro2026! -keypass BarraPro2026! \
+            -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
             -dname "CN=Barra Pro, OU=Mobile, O=BarraPro, L=SaoPaulo, ST=SP, C=BR"
 
           cat << 'EOF' > gradle.properties
@@ -97,9 +99,9 @@ jobs:
               signingConfigs {
                   create("release") {
                       storeFile = file("release.keystore")
-                      storePassword = "BarraPro2026!"
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
                       keyAlias = "barrapro"
-                      keyPassword = "BarraPro2026!"
+                      keyPassword = System.getenv("KEYSTORE_PASSWORD")
                   }
               }
               buildTypes {
@@ -128,6 +130,7 @@ jobs:
 
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
               <application
                   android:allowBackup="true"
                   android:label="Teclado Barra Pro"
