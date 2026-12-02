@@ -78,6 +78,18 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
+        body.addView(TextView(this).apply {
+            text = "PRIVACIDADE E ACESSIBILIDADE\\nA permissão é usada para detectar o teclado e oferecer ferramentas no campo editável ativo. O conteúdo do campo só é consultado quando você usa funções como transformar seleção, contar palavras ou leitura em voz alta. O app não solicita acesso à Internet nem mantém histórico de textos. A leitura em voz alta utiliza o mecanismo de voz configurado no Android."
+            setTextColor(Color.parseColor("#D4D4D8"))
+            textSize = 12f
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18181B"))
+                cornerRadius = dp(8).toFloat()
+                setStroke(1, Color.parseColor("#3F3F46"))
+            }
+        })
+
         statusText = TextView(this).apply {
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
@@ -408,7 +420,8 @@ class KeyboardCompanionService : AccessibilityService() {
             val f = w.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             if (f != null && f.isEditable) return f
         }
-        return focused
+        // Só permite operar em campos editáveis; evita ler conteúdo de elementos comuns da tela.
+        return null
     }
 
     private fun checkSelectionContext() {
