@@ -806,36 +806,54 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showSoundVolumeDialog() {
-        val bar = SeekBar(this).apply { max = 100; progress = keySoundVolume }
+        // O controle fica dentro da própria janela do teclado. Evita abrir AlertDialog
+        // a partir do InputMethodService, o que pode causar BadTokenException em alguns aparelhos.
+        openDropdownTitle = "Volume dos sons"
+        dropdownTitle.text = "Volume dos sons"
+        dropdownGrid.removeAllViews()
+
+        val initialVolume = keySoundVolume
         val label = TextView(this).apply {
-            text = "Volume: $keySoundVolume%"
+            text = "Volume: ${initialVolume}%"
             setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(dp(16), dp(8), dp(16), dp(4))
+            textSize = 13f
+            setPadding(dp(8), dp(6), dp(8), dp(2))
+        }
+        val bar = SeekBar(this).apply {
+            max = 100
+            progress = initialVolume
+            contentDescription = "Volume dos sons do teclado"
         }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                keySoundVolume = progress
-                label.text = "Volume: $progress%"
+                label.text = "Volume: ${progress}%"
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-            addView(label)
-            addView(bar)
+        dropdownGrid.addView(label)
+        dropdownGrid.addView(bar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(dp(6), 0, dp(6), dp(4)) })
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(4), 0, 0)
         }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Volume dos sons")
-            .setView(content)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Salvar") { _, _ ->
-                saveKeyboardSetting("key_sound_volume", keySoundVolume)
-                if (keySoundEnabled) playKeyboardSound()
-                showKeyboardSettings()
-            }.show()
+        actions.addView(makeBarBtn("Cancelar", "#3F3F46") {
+            keySoundVolume = initialVolume
+            showKeyboardSettings()
+        })
+        actions.addView(makeBarBtn("Salvar", "#1D4ED8") {
+            keySoundVolume = bar.progress.coerceIn(0, 100)
+            saveKeyboardSetting("key_sound_volume", keySoundVolume)
+            if (keySoundEnabled) playKeyboardSound()
+            showKeyboardSettings()
+        })
+        dropdownGrid.addView(actions)
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
     }
 
     private fun onKeyTap(key: String) {
