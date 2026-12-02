@@ -2128,6 +2128,8 @@ class SuperKeyboardService : InputMethodService() {
                 in 0x1D44E..0x1D467 -> ('a' + (cp - 0x1D44E))
                 in 0x1D468..0x1D481 -> ('A' + (cp - 0x1D468))
                 in 0x1D482..0x1D49B -> ('a' + (cp - 0x1D482))
+                in 0x1D4D0..0x1D4E9 -> ('A' + (cp - 0x1D4D0))
+                in 0x1D4EA..0x1D503 -> ('a' + (cp - 0x1D4EA))
                 in 0x1D504..0x1D51D -> ('A' + (cp - 0x1D504))
                 in 0x1D51E..0x1D537 -> ('a' + (cp - 0x1D51E))
                 in 0x1D538..0x1D551 -> ('A' + (cp - 0x1D538))
