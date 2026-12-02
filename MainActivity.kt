@@ -184,6 +184,7 @@ class SuperKeyboardService : InputMethodService() {
     private var keyboardLanguage = "Português"
     private var keyboardTheme = "Escuro"
     private var keyHeight = 42
+    private var keyFontScale = 100
     private var keyVibrationEnabled = false
     private var keySoundEnabled = false
     private var tts: TextToSpeech? = null
@@ -203,6 +204,7 @@ class SuperKeyboardService : InputMethodService() {
         if (savedKeyHeight == 42 || !prefs.contains("key_height")) {
             prefs.edit().putInt("key_height", keyHeight).apply()
         }
+        keyFontScale = prefs.getInt("key_font_scale", 100).coerceIn(85, 200)
         keyVibrationEnabled = prefs.getBoolean("key_vibration", false)
         keySoundEnabled = prefs.getBoolean("key_sound", false)
         tts = TextToSpeech(this) { status ->
@@ -465,7 +467,8 @@ class SuperKeyboardService : InputMethodService() {
                     text = if (key == "ESPAÇO") "Espaço" else key
                     isAllCaps = false
                     setTextColor(textColor)
-                    textSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC") 12f else 16f
+                    val baseFontSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC") 12f else 16f
+                    textSize = baseFontSize * keyFontScale / 100f
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
                     background = GradientDrawable().apply {
@@ -784,6 +787,14 @@ class SuperKeyboardService : InputMethodService() {
                 keyboardTheme = option
                 saveKeyboardSetting("theme", option)
                 renderKeyboardKeys()
+            })
+        }
+        listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
+            options.add("Tamanho das letras: ${scale}%" + if (keyFontScale == scale) " ✓" else "" to {
+                keyFontScale = scale
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_font_scale", scale).apply()
+                renderKeyboardKeys()
+                showKeyboardSettings()
             })
         }
         listOf(36, 42, 46, 50, 60).forEach { height ->
