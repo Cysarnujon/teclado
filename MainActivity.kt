@@ -206,29 +206,108 @@ class SuperKeyboardService : InputMethodService() {
     private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     data class OpenFontFamily(val name: String, val asset: String, val category: String)
-    // Arquivos TTF originais, baixados do repositório oficial Google Fonts pelo workflow.
-    // As fontes do sistema Android continuam disponíveis como fallback separado.
+    // Catálogo completo das 100 famílias TTF exclusivas do Teclado Barra Pro.
     private val openFontFamilies = listOf(
-        OpenFontFamily("Roboto", "fonts/roboto.ttf", "Sans-serif"),
-        OpenFontFamily("Open Sans", "fonts/opensans.ttf", "Sans-serif"),
-        OpenFontFamily("Lato", "fonts/lato.ttf", "Sans-serif"),
-        OpenFontFamily("Montserrat", "fonts/montserrat.ttf", "Sans-serif"),
-        OpenFontFamily("Oswald", "fonts/oswald.ttf", "Condensadas"),
-        OpenFontFamily("Raleway", "fonts/raleway.ttf", "Sans-serif"),
-        OpenFontFamily("Playfair Display", "fonts/playfairdisplay.ttf", "Serifadas"),
-        OpenFontFamily("Merriweather", "fonts/merriweather.ttf", "Serifadas"),
-        OpenFontFamily("Poppins", "fonts/poppins.ttf", "Sans-serif"),
-        OpenFontFamily("Nunito", "fonts/nunito.ttf", "Sans-serif"),
-        OpenFontFamily("Ubuntu", "fonts/ubuntu.ttf", "Sans-serif"),
-        OpenFontFamily("Rubik", "fonts/rubik.ttf", "Sans-serif"),
-        OpenFontFamily("Lora", "fonts/lora.ttf", "Serifadas"),
-        OpenFontFamily("Fira Sans", "fonts/firasans.ttf", "Sans-serif"),
-        OpenFontFamily("Dancing Script", "fonts/dancingscript.ttf", "Manuscritas"),
-        OpenFontFamily("Pacifico", "fonts/pacifico.ttf", "Manuscritas"),
-        OpenFontFamily("Lobster", "fonts/lobster.ttf", "Decorativas"),
-        OpenFontFamily("Caveat", "fonts/caveat.ttf", "Manuscritas"),
-        OpenFontFamily("IBM Plex Mono", "fonts/ibmplexmono.ttf", "Monoespaçadas"),
-        OpenFontFamily("Inconsolata", "fonts/inconsolata.ttf", "Monoespaçadas")
+        OpenFontFamily("Royal Serif", "fonts/01_royal_serif.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Luxury Contrast", "fonts/02_luxury_contrast.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Imperial", "fonts/03_imperial.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Golden Script", "fonts/04_golden_script.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Velvet", "fonts/05_velvet.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Noir Editorial", "fonts/06_noir_editorial.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Regal Display", "fonts/07_regal_display.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Pearl", "fonts/08_pearl.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Monarch", "fonts/09_monarch.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Elysium", "fonts/10_elysium.ttf", "Elegantes e luxuosas"),
+        OpenFontFamily("Cyber Grid", "fonts/11_cyber_grid.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Neon Pulse", "fonts/12_neon_pulse.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Quantum", "fonts/13_quantum.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Mecha", "fonts/14_mecha.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Orbit", "fonts/15_orbit.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Digital Core", "fonts/16_digital_core.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Hyperion", "fonts/17_hyperion.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Synthwave", "fonts/18_synthwave.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Vector", "fonts/19_vector.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Nexus Tech", "fonts/20_nexus_tech.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Signature", "fonts/21_signature.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Brush Flow", "fonts/22_brush_flow.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Ink Master", "fonts/23_ink_master.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Wild Brush", "fonts/24_wild_brush.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Calligraphy", "fonts/25_calligraphy.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Romantic", "fonts/26_romantic.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Vintage Pen", "fonts/27_vintage_pen.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Freehand", "fonts/28_freehand.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Poetry", "fonts/29_poetry.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Flourish", "fonts/30_flourish.ttf", "Manuscritas e artísticas"),
+        OpenFontFamily("Black Crown", "fonts/31_black_crown.ttf", "Góticas e medievais"),
+        OpenFontFamily("Dark Lord", "fonts/32_dark_lord.ttf", "Góticas e medievais"),
+        OpenFontFamily("Old Empire", "fonts/33_old_empire.ttf", "Góticas e medievais"),
+        OpenFontFamily("Medieval", "fonts/34_medieval.ttf", "Góticas e medievais"),
+        OpenFontFamily("Iron Gothic", "fonts/35_iron_gothic.ttf", "Góticas e medievais"),
+        OpenFontFamily("Raven", "fonts/36_raven.ttf", "Góticas e medievais"),
+        OpenFontFamily("Castle", "fonts/37_castle.ttf", "Góticas e medievais"),
+        OpenFontFamily("Viking", "fonts/38_viking.ttf", "Góticas e medievais"),
+        OpenFontFamily("Occult", "fonts/39_occult.ttf", "Góticas e medievais"),
+        OpenFontFamily("Dracula", "fonts/40_dracula.ttf", "Góticas e medievais"),
+        OpenFontFamily("Retro 70", "fonts/41_retro_70.ttf", "Retrô e vintage"),
+        OpenFontFamily("Disco", "fonts/42_disco.ttf", "Retrô e vintage"),
+        OpenFontFamily("Western", "fonts/43_western.ttf", "Retrô e vintage"),
+        OpenFontFamily("Rockabilly", "fonts/44_rockabilly.ttf", "Retrô e vintage"),
+        OpenFontFamily("Arcade", "fonts/45_arcade.ttf", "Retrô e vintage"),
+        OpenFontFamily("Classic Sign", "fonts/46_classic_sign.ttf", "Retrô e vintage"),
+        OpenFontFamily("Groovy", "fonts/47_groovy.ttf", "Retrô e vintage"),
+        OpenFontFamily("Circus", "fonts/48_circus.ttf", "Retrô e vintage"),
+        OpenFontFamily("Vintage Press", "fonts/49_vintage_press.ttf", "Retrô e vintage"),
+        OpenFontFamily("Art Deco", "fonts/50_art_deco.ttf", "Retrô e vintage"),
+        OpenFontFamily("Outline", "fonts/51_outline.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Double Line", "fonts/52_double_line.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Bubble", "fonts/53_bubble.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Circus Pop", "fonts/54_circus_pop.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Shadow", "fonts/55_shadow.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Glitch", "fonts/56_glitch.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Ornament", "fonts/57_ornament.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Floral", "fonts/58_floral.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Diamond", "fonts/59_diamond.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Liquid", "fonts/60_liquid.ttf", "Decorativas e experimentais"),
+        OpenFontFamily("Titan", "fonts/61_titan.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Heavy Metal", "fonts/62_heavy_metal.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Block", "fonts/63_block.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Brutalist", "fonts/64_brutalist.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Slab", "fonts/65_slab.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Condensed", "fonts/66_condensed.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Stencil", "fonts/67_stencil.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Impact Pro", "fonts/68_impact_pro.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Industrial", "fonts/69_industrial.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Champion", "fonts/70_champion.ttf", "Fortes e impactantes"),
+        OpenFontFamily("Monolith", "fonts/71_monolith.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Circle", "fonts/72_circle.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Modular", "fonts/73_modular.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Swiss", "fonts/74_swiss.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Architecture", "fonts/75_architecture.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Thin Line", "fonts/76_thin_line.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Modernist", "fonts/77_modernist.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Grid System", "fonts/78_grid_system.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Minimal Mono", "fonts/79_minimal_mono.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Sculpt", "fonts/80_sculpt.ttf", "Geométricas e minimalistas"),
+        OpenFontFamily("Fairytale", "fonts/81_fairytale.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Magic", "fonts/82_magic.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Fantasy", "fonts/83_fantasy.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Alien", "fonts/84_alien.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Monster", "fonts/85_monster.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Toy", "fonts/86_toy.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Dream", "fonts/87_dream.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Mystic", "fonts/88_mystic.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Cartoon", "fonts/89_cartoon.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Wonder", "fonts/90_wonder.ttf", "Fantasia e personalidade"),
+        OpenFontFamily("Aether", "fonts/91_aether.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Obsidian", "fonts/92_obsidian.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Kinetic", "fonts/93_kinetic.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Fractal", "fonts/94_fractal.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Chromatic", "fonts/95_chromatic.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Nocturne", "fonts/96_nocturne.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Eclipse", "fonts/97_eclipse.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Paradox", "fonts/98_paradox.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Nebula", "fonts/99_nebula.ttf", "Experimentais e exclusivas"),
+        OpenFontFamily("Signature X", "fonts/100_signature_x.ttf", "Experimentais e exclusivas")
     )
     private val fontStyles: List<FontStyle> by lazy { buildFontStyles() }
     private var showAccentKey = false
@@ -1841,20 +1920,20 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showOpenFontLibraryContent() {
         dropdownGrid.addView(TextView(this).apply {
-            text = "Fontes tipográficas reais · arquivos TTF"
+            text = "100 fontes exclusivas · arquivos TTF"
             setTextColor(Color.WHITE)
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setPadding(dp(8), dp(8), dp(8), dp(4))
         })
         dropdownGrid.addView(TextView(this).apply {
-            text = "Famílias incorporadas ao APK a partir do Google Fonts. Estas são fontes reais para pré-visualização; os estilos Unicode continuam disponíveis para digitação em outros aplicativos."
+            text = "Coleção de 100 arquivos TTF gerados para esta biblioteca. Cada família possui uma interpretação geométrica própria e pode ser pré-visualizada aqui. Os estilos Unicode continuam disponíveis para inserir formatação em outros aplicativos."
             setTextColor(Color.LTGRAY)
             textSize = 11f
             setPadding(dp(8), 0, dp(8), dp(8))
         })
         val search = EditText(this).apply {
-            hint = "Pesquisar família tipográfica..."
+            hint = "Pesquisar entre 100 fontes..."
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 13f
