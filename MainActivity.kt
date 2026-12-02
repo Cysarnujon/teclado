@@ -585,7 +585,7 @@ class SuperKeyboardService : InputMethodService() {
                     v.isPressed = true
                     playKeyFeedback(v)
                     deleteOne()
-                    repeatHandler.postDelayed(repeater, 350)
+                    repeatHandler.postDelayed(repeater, 250)
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
