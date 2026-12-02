@@ -202,6 +202,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private var activeTabId = "texto"
     private var openDropdownTitle = ""
+    private var settingsPageActive = false
     private var viewModeSelects = true
     private var lastHasSelection = false
 
@@ -1258,6 +1259,9 @@ class SuperKeyboardService : InputMethodService() {
 
     private val commonWords = setOf("a","o","as","os","de","do","da","e","é","em","um","uma","para","por","com","que","não","sim","eu","você","voce","ele","ela","nós","eles","elas","meu","minha","seu","sua","isso","essa","aqui","como","quando","onde","porque","mas","mais","muito","bem","bom","boa","dia","noite","hoje","amanhã","obrigado","obrigada","tudo","casa","trabalho","amor","vida","tempo","fazer","ser","estar","ter","ir","vai","vou","foi","está","estou","quero","quer","pode","posso","favor","mensagem","texto","teclado","celular","água","comida","preciso","ajuda","consegue","agora","depois","antes","também","ainda","sempre","nunca","talvez","certo","errado","gosto","gostei","amo","amigo","amiga","família","filho","filha","mãe","pai","mulher","homem","pessoa","carro","rua","cidade","Brasil","português","inglês","espanhol","dinheiro","conta","comprar","vender","estudar","aprender","trabalhar","completo","projeto","ideia","ferramenta","palavra","palavras","correção","automática","sugestão","digitação")
     private val commonCorrections = mapOf("vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque", "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado")
+    private val extendedWords = ("agora ainda alguém alguma algumas alguns antes depois acima abaixo abrir abraço aceitar achar acordar adicionar ajudar alegria amanhã amor amigos amizade ano anos aprender atenção atividade atualizar aula aulas beleza bom bons buscar cabeça cada caminho caminhos capaz carinho casa casas celular certeza chegar cidade cidades claro clicar cliente comigo começar comentário comprar computador conseguir continuar contar conversa coração correção correto criar criança crianças curso cursos dar data deixar dentro desenvolvimento dia dias diferente dinheiro direito dizer dúvida dúvidas editar educação ela elas ele eles encontrar energia entender então escrever exemplo explicar fácil família favor felicidade ferramenta ferramentas fazer falar falta favor favorito feliz ficar filho filha final funcionar futuro ganhar gente gostar grande grupo guardar hoje homem hora horas ideia ideias importante incluir informação instalar internet jogo jogar junto lado ler legal lembrar livre lugar lugares mãe maior mais melhor mensagem mesmo meu minha minhas meus momento mundo música nada negócio nome normal novo nova nunca número obrigado obrigada onde online opção opções palavra palavras papel parar parte passar pedir pensar pessoa pessoas pessoas pequena pequeno poder possível próximo próxima quando quero receber reconhecer rede resposta resolver resultado rotina saber sair saúde semana sempre ser serviço sistema situação sobre só solução som texto textos trabalho trabalhador trabalhar traduzir tudo último usar usuário usuário usuários valor vários você vocês vida vídeo vídeos voltar voltar")
+        .split(Regex("\\s+")).toSet()
+    private val nextWordFallback = ("que você e de para com não eu um uma o a os as por em no na do da dos das isso esse essa este esta ele ela nós vocês eles elas meu minha seu sua sua que como quando onde porque mas também muito bem bom boa agora hoje amanhã depois antes aqui ali fazer saber poder quero preciso estou está vai vou foi será pode consegue ajuda favor obrigado obrigada tudo certo mesmo mais ainda sempre talvez").split(Regex("\\s+")).distinct()
     private fun currentWord(): String = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty().takeLastWhile { it.isLetter() }
 
     private fun editDistance(a: String, b: String): Int {
@@ -1311,47 +1315,61 @@ class SuperKeyboardService : InputMethodService() {
     private fun updateSuggestions() {
         if (!::candidateRow.isInitialized || !::candidateScroll.isInitialized) return
         candidateRow.removeAllViews()
-        if (!suggestionsEnabled || emojiPanelActive) {
+        if (!suggestionsEnabled || emojiPanelActive || settingsPageActive) {
             candidateScroll.visibility = View.GONE
             return
         }
         val ic = currentInputConnection
-        val before = ic?.getTextBeforeCursor(180, 0)?.toString().orEmpty()
+        val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
+        val trimmed = before.trimEnd()
         val word = currentWord().lowercase(Locale("pt", "BR"))
+        val completedWord = if (word.isBlank() && trimmed.length < before.length) trimmed.takeLastWhile { it.isLetter() }.lowercase(Locale("pt", "BR")) else ""
         val choices = linkedSetOf<String>()
-        val previous = before.trimEnd().lowercase(Locale("pt", "BR")).split(Regex("\\s+")).takeLast(2)
+        val previous = trimmed.lowercase(Locale("pt", "BR")).split(Regex("\\s+")).filter { it.isNotBlank() }.takeLast(2)
         val key = previous.joinToString(" ")
         if (word.isBlank()) {
             nextWordPredictions[key]?.forEach { choices.add(it) }
             if (choices.isEmpty()) previous.lastOrNull()?.let { nextWordPredictions[it]?.forEach { p -> choices.add(p) } }
-            if (choices.isEmpty()) listOf("que", "você", "e").forEach { choices.add(it) }
+            // Mantém a faixa viva mesmo quando não existe uma previsão contextual.
+            nextWordFallback.forEach { choices.add(it) }
         } else {
             commonCorrections[word]?.let { choices.add(it) }
             bestCorrection(word)?.let { if (it != word) choices.add(it) }
-            commonWords.filter { it.startsWith(word) && it != word }.sortedBy { it.length }.forEach { choices.add(it) }
+            (commonWords + extendedWords).filter { it.startsWith(word) && it != word }.sortedBy { it.length }.forEach { choices.add(it) }
             commonWords.asSequence()
                 .filter { kotlin.math.abs(it.length - word.length) <= 1 }
                 .map { it to editDistance(word, it) }
                 .filter { it.second == 1 && it.first != word }
                 .sortedBy { it.second }.forEach { choices.add(it.first) }
+            if (choices.size < 8) nextWordFallback.filter { it.startsWith(word) }.forEach { choices.add(it) }
         }
-        val shown = choices.take(18).toList()
-        if (shown.isEmpty()) {
-            candidateScroll.visibility = View.GONE
-            return
+
+        val flaggedWord = when {
+            word.isNotBlank() && (commonCorrections.containsKey(word) || bestCorrection(word) != null) -> word
+            completedWord.isNotBlank() && (commonCorrections.containsKey(completedWord) || bestCorrection(completedWord) != null) -> completedWord
+            else -> ""
         }
+        if (flaggedWord.isNotBlank()) {
+            val warning = makeBarBtn("⚠ $flaggedWord", "#7F1D1D") {
+                showWordCorrections(flaggedWord, word.isBlank())
+            }
+            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+            candidateRow.addView(warning)
+        }
+
+        if (choices.isEmpty()) nextWordFallback.forEach { choices.add(it) }
         candidateScroll.visibility = View.VISIBLE
-        shown.forEach { candidate ->
-            val correction = word.isNotBlank() && (commonCorrections[word] == candidate || bestCorrection(word) == candidate)
-            val button = makeBarBtn(candidate, if (correction) "#1D4ED8" else "#27272A") {
+        candidateScroll.post { candidateScroll.fullScroll(View.FOCUS_LEFT) }
+        choices.take(24).forEach { candidate ->
+            val isCorrection = word.isNotBlank() && (commonCorrections[word] == candidate || bestCorrection(word) == candidate)
+            val button = makeBarBtn(candidate, if (isCorrection) "#1D4ED8" else "#27272A") {
                 val connection = currentInputConnection ?: return@makeBarBtn
-                if (word.isNotBlank()) {
-                    connection.deleteSurroundingText(word.length, 0)
-                    commitTypedText(candidate)
-                } else {
-                    commitTypedText(candidate)
-                    commitText(" ")
-                }
+                if (word.isNotBlank()) connection.deleteSurroundingText(word.length, 0)
+                commitTypedText(candidate)
+                // Cada seleção conclui a palavra e já prepara a próxima.
+                commitText(" ")
                 updateSuggestions()
             }
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
@@ -1359,6 +1377,35 @@ class SuperKeyboardService : InputMethodService() {
             }
             candidateRow.addView(button)
         }
+    }
+
+    private fun showWordCorrections(word: String, completedWithSpace: Boolean) {
+        val normalized = word.lowercase(Locale("pt", "BR"))
+        val options = linkedSetOf<String>()
+        commonCorrections[normalized]?.let { options.add(it) }
+        bestCorrection(normalized)?.let { if (it != normalized) options.add(it) }
+        commonWords.asSequence()
+            .filter { kotlin.math.abs(it.length - normalized.length) <= 1 }
+            .map { it to editDistance(normalized, it) }
+            .filter { it.second == 1 && it.first != normalized }
+            .sortedBy { it.second }
+            .forEach { options.add(it.first) }
+        if (options.isEmpty()) {
+            Toast.makeText(this, "Não encontrei uma correção segura para essa palavra.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Corrigir “$word”")
+            .setItems(options.toTypedArray()) { _, index ->
+                val ic = currentInputConnection ?: return@setItems
+                val extraSpace = if (completedWithSpace) 1 else 0
+                ic.deleteSurroundingText(word.length + extraSpace, 0)
+                commitTypedText(options.elementAt(index))
+                commitText(" ")
+                updateSuggestions()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun commitSpaceWithCorrection() {
@@ -1886,47 +1933,64 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showKeyboardSettings() {
+        settingsPageActive = true
         openDropdownTitle = "Configurações"
         dropdownTitle.text = "⚙ Configurações do teclado"
         dropdownGrid.removeAllViews()
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+
+        // A página ocupa toda a janela do teclado; as teclas e barras ficam ocultas
+        // até o usuário fechar as configurações.
+        ctxScroll.visibility = View.GONE
+        tabsScroll.visibility = View.GONE
+        toolsScroll.visibility = View.GONE
+        candidateScroll.visibility = View.GONE
+        keysContainer.visibility = View.GONE
+        dropdownPanel.visibility = View.VISIBLE
+        val root = dropdownPanel.parent as? LinearLayout
+        root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+        }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(8))
+            setPadding(dp(10), dp(6), dp(10), dp(18))
         }
         fun section(title: String) {
             page.addView(TextView(this).apply {
                 text = title
                 setTextColor(Color.parseColor("#60A5FA"))
-                textSize = 13f
+                textSize = 14f
                 setTypeface(null, Typeface.BOLD)
-                setPadding(dp(7), dp(10), dp(4), dp(5))
+                setPadding(dp(8), dp(15), dp(4), dp(7))
             })
         }
         fun setting(label: String, action: () -> Unit) {
-            val button = makeBarBtn(label, "#27272A") {
-                closeDropdown()
-                action()
-            }
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
-                setMargins(dp(3), dp(2), dp(3), dp(2))
+            val button = makeBarBtn(label, "#27272A") { action() }
+            button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             page.addView(button)
         }
+
         section("IDIOMA E LAYOUT")
         listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
-            setting("Layout: " + option + if (keyboardLayout == option) " ✓" else "") {
+            setting("Layout: $option" + if (keyboardLayout == option) " ✓" else "") {
                 keyboardLayout = option; saveKeyboardSetting("layout", option); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
         listOf("Português", "Espanhol", "Inglês").forEach { option ->
-            setting("Idioma: " + option + if (keyboardLanguage == option) " ✓" else "") {
+            setting("Idioma: $option" + if (keyboardLanguage == option) " ✓" else "") {
                 keyboardLanguage = option; saveKeyboardSetting("language", option); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
+
         section("DIGITAÇÃO E SUGESTÕES")
         setting("Sugestões: " + if (suggestionsEnabled) "Ligadas" else "Desligadas") {
-            suggestionsEnabled = !suggestionsEnabled; saveKeyboardSetting("suggestions_enabled", suggestionsEnabled); updateSuggestions(); showKeyboardSettings()
+            suggestionsEnabled = !suggestionsEnabled; saveKeyboardSetting("suggestions_enabled", suggestionsEnabled); showKeyboardSettings()
         }
         setting("Correção automática: " + if (autoCorrectEnabled) "Ligada" else "Desligada") {
             autoCorrectEnabled = !autoCorrectEnabled; saveKeyboardSetting("auto_correct", autoCorrectEnabled); showKeyboardSettings()
@@ -1934,23 +1998,30 @@ class SuperKeyboardService : InputMethodService() {
         setting("Linha numérica permanente: " + if (numberRowEnabled) "Ligada" else "Desligada") {
             numberRowEnabled = !numberRowEnabled; saveKeyboardSetting("number_row_enabled", numberRowEnabled); renderKeyboardKeys(); showKeyboardSettings()
         }
+        setting("Dicionário e sugestões de palavras") {
+            android.app.AlertDialog.Builder(this).setTitle("Sugestões de texto")
+                .setMessage("A faixa mostra até 24 opções, completa palavras enquanto você digita e oferece próximas palavras depois de cada espaço. A seleção sempre insere um espaço para continuar a frase.")
+                .setPositiveButton("Entendi", null).show()
+        }
+
         section("APARÊNCIA")
         listOf("Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
-            setting("Tema: " + option + if (keyboardTheme == option) " ✓" else "") {
+            setting("Tema: $option" + if (keyboardTheme == option) " ✓" else "") {
                 keyboardTheme = option; saveKeyboardSetting("theme", option); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
         setting("Paleta universal de cores") { openUniversalColorPalette() }
         listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
-            setting("Tamanho das letras: " + scale + "%" + if (keyFontScale == scale) " ✓" else "") {
+            setting("Tamanho das letras: $scale%" + if (keyFontScale == scale) " ✓" else "") {
                 keyFontScale = scale; saveKeyboardSetting("key_font_scale", scale); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
         listOf(36, 42, 46, 50, 60).forEach { height ->
-            setting("Altura das teclas: " + height + "dp" + if (keyHeight == height) " ✓" else "") {
+            setting("Altura das teclas: ${height}dp" + if (keyHeight == height) " ✓" else "") {
                 keyHeight = height; saveKeyboardSetting("key_height", height); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
+
         section("TECLAS E ACESSO RÁPIDO")
         setting("Tecla de acentos: " + if (showAccentKey) "Visível" else "Oculta") {
             showAccentKey = !showAccentKey; saveKeyboardSetting("show_accent_key", showAccentKey); renderKeyboardKeys(); showKeyboardSettings()
@@ -1958,6 +2029,7 @@ class SuperKeyboardService : InputMethodService() {
         setting("Tecla de idiomas: " + if (showLanguageKey) "Visível" else "Oculta") {
             showLanguageKey = !showLanguageKey; saveKeyboardSetting("show_language_key", showLanguageKey); renderKeyboardKeys(); showKeyboardSettings()
         }
+
         section("SONS E VIBRAÇÃO")
         setting("Vibração: " + if (keyVibrationEnabled) "Ligada" else "Desligada") {
             keyVibrationEnabled = !keyVibrationEnabled; saveKeyboardSetting("key_vibration", keyVibrationEnabled); showKeyboardSettings()
@@ -1965,16 +2037,33 @@ class SuperKeyboardService : InputMethodService() {
         setting("Som das teclas: " + if (keySoundEnabled) "Ligado" else "Desligado") {
             keySoundEnabled = !keySoundEnabled; saveKeyboardSetting("key_sound", keySoundEnabled); showKeyboardSettings()
         }
-        setting("Volume do som: " + keySoundVolume + "%") { showSoundVolumeDialog() }
-        setting("Testar som") { if (!keySoundEnabled) { keySoundEnabled = true; saveKeyboardSetting("key_sound", true) }; playKeyboardSound(); showKeyboardSettings() }
+        setting("Volume do som: $keySoundVolume%") { showSoundVolumeDialog() }
+        setting("Testar som") {
+            if (!keySoundEnabled) { keySoundEnabled = true; saveKeyboardSetting("key_sound", true) }
+            playKeyboardSound(); showKeyboardSettings()
+        }
         keySoundStyles.forEach { style ->
             setting((if (keySoundStyle == style) "✓ " else "") + "Som: " + style) {
                 keySoundStyle = style; saveKeyboardSetting("key_sound_style", style); playKeyboardSound(); showKeyboardSettings()
             }
         }
+
+        section("OUTRAS CONFIGURAÇÕES")
+        setting("Restaurar aparência padrão") {
+            android.app.AlertDialog.Builder(this).setTitle("Restaurar aparência")
+                .setMessage("Restaurar tema escuro, escala de texto em 100% e altura padrão de 42dp? As demais preferências serão mantidas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Restaurar") { _, _ ->
+                    keyboardTheme = "Escuro"; keyFontScale = 100; keyHeight = 42
+                    saveKeyboardSetting("theme", keyboardTheme)
+                    saveKeyboardSetting("key_font_scale", keyFontScale)
+                    saveKeyboardSetting("key_height", keyHeight)
+                    renderKeyboardKeys(); showKeyboardSettings()
+                }.show()
+        }
+
         scroll.addView(page)
-        dropdownGrid.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)))
-        dropdownPanel.visibility = View.VISIBLE
+        dropdownGrid.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         renderToolsRow()
     }
 
@@ -2403,8 +2492,19 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun closeDropdown() {
         openDropdownTitle = ""
+        settingsPageActive = false
         dropdownPanel.visibility = View.GONE
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        (dropdownPanel.parent as? LinearLayout)?.layoutParams?.let { lp ->
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            dropdownPanel.parent?.let { (it as? View)?.layoutParams = lp }
+        }
+        ctxScroll.visibility = if (lastHasSelection) View.VISIBLE else View.GONE
+        tabsScroll.visibility = View.VISIBLE
+        toolsScroll.visibility = View.VISIBLE
+        keysContainer.visibility = View.VISIBLE
         renderToolsRow()
+        updateSuggestions()
     }
 
     // ==================== CONVERSORES UNICODE ====================
