@@ -572,15 +572,20 @@ class SuperKeyboardService : InputMethodService() {
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
                     // Aumenta a área real de toque sem alterar o tamanho visual da tecla.
-                    background = InsetDrawable(GradientDrawable(
-                        if (paletteGradientEnabled) GradientDrawable.Orientation.LEFT_RIGHT else GradientDrawable.Orientation.LEFT_RIGHT,
-                        if (paletteGradientEnabled) intArrayOf(
-                            runCatching { Color.parseColor(bg) }.getOrDefault(Color.DKGRAY),
-                            runCatching { Color.parseColor(paletteGradientEnd) }.getOrDefault(Color.BLUE)
-                        ) else intArrayOf(runCatching { Color.parseColor(bg) }.getOrDefault(Color.DKGRAY))
-                    ).apply {
-                        cornerRadius = dp(6).toFloat()
-                    }, dp(2))
+                    val keyStartColor = runCatching { Color.parseColor(bg) }.getOrDefault(Color.DKGRAY)
+                    val keyDrawable = if (paletteGradientEnabled) {
+                        GradientDrawable(
+                            GradientDrawable.Orientation.LEFT_RIGHT,
+                            intArrayOf(
+                                keyStartColor,
+                                runCatching { Color.parseColor(paletteGradientEnd) }.getOrDefault(Color.BLUE)
+                            )
+                        )
+                    } else {
+                        GradientDrawable().apply { setColor(keyStartColor) }
+                    }
+                    keyDrawable.cornerRadius = dp(6).toFloat()
+                    background = InsetDrawable(keyDrawable, dp(2))
                     if (keyboardTheme == "Google") {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
