@@ -1170,7 +1170,10 @@ class SuperKeyboardService : InputMethodService() {
         return sb.toString()
     }
 
-    private fun makeBarBtn(label: String, bgHex: String, textColor: Int = Color.WHITE, onClick: () -> Unit): Button = Button(this).apply {
+    private fun makeBarBtn(label: String, bgHex: String, onClick: () -> Unit): Button =
+        makeBarBtn(label, bgHex, Color.WHITE, onClick)
+
+    private fun makeBarBtn(label: String, bgHex: String, textColor: Int, onClick: () -> Unit): Button = Button(this).apply {
         text = label
         isAllCaps = false
         setTextColor(textColor)
