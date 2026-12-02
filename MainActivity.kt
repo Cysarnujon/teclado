@@ -1316,7 +1316,7 @@ class SuperKeyboardService : InputMethodService() {
                 note("A busca abre o catálogo externo. Escolha um GIF e use Compartilhar no aplicativo desejado.")
                 val query = EditText(this).apply {
                     hint = "Pesquisar GIF: feliz, amor, reação..."
-                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; singleLine = true
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
                     setPadding(dp(10), dp(7), dp(10), dp(7))
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
@@ -1344,7 +1344,7 @@ class SuperKeyboardService : InputMethodService() {
                 note("Pesquise coleções externas. O envio de imagem depende do suporte do aplicativo de destino.")
                 val query = EditText(this).apply {
                     hint = "Pesquisar figurinha: amor, engraçada..."
-                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; singleLine = true
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
                     setPadding(dp(10), dp(7), dp(10), dp(7))
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
