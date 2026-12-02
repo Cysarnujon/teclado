@@ -19,12 +19,15 @@ import android.text.*
 import android.text.style.*
 import android.util.TypedValue
 import android.view.*
-import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -44,17 +47,17 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== ESTADO DA INTERFACE ====================
     private var activeTabId = "texto"
-    private var viewModeSelects = true // Modelo 1 (Caixas Spinner) vs Modelo 2 (Botões Diretos)
+    private var viewModeSelects = true
     private var trackChanges = false
     private var isInternalEdit = false
     private var pageLocked = false
     private var zoomScale = 1.0f
     private var lastCtxType = ""
-    private var pendingBold = false
     private var copiedStyle: Triple<Int?, Typeface?, Float?>? = null
     private var painterArmed = false
 
     // ==================== COMPONENTES NATIVOS ====================
+    private lateinit var rootLayout: LinearLayout
     private lateinit var titleEdit: EditText
     private lateinit var statsText: TextView
     private lateinit var rulerView: TextView
@@ -62,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var headerView: EditText
     private lateinit var footerView: EditText
     private lateinit var editor: RichEditText
+    private lateinit var toolbarContainer: LinearLayout
     private lateinit var ctxBar: LinearLayout
     private lateinit var ctxScroll: HorizontalScrollView
     private lateinit var tabsBar: LinearLayout
@@ -142,11 +146,18 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Modo edge-to-edge controlado para posicionar a barra exatamente acima do teclado em qualquer Android
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
 
-        val root = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0F0F12"))
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -185,7 +196,7 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(btnVault)
         topBar.addView(titleEdit)
         topBar.addView(statsText)
-        root.addView(topBar)
+        rootLayout.addView(topBar)
 
         // Régua opcional
         rulerView = TextView(this).apply {
@@ -197,7 +208,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(2), 0, dp(2))
             visibility = View.GONE
         }
-        root.addView(rulerView)
+        rootLayout.addView(rulerView)
 
         // 2. Área de Edição Rolável
         val editorScroll = ScrollView(this).apply {
@@ -208,6 +219,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#141418"))
             setPadding(dp(16), dp(16), dp(16), dp(24))
+            setOnClickListener { focusEditorAndShowKeyboard() }
         }
         headerView = EditText(this).apply {
             setText("Cabeçalho do Documento — Página 1")
@@ -224,7 +236,7 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         editor = RichEditText(this).apply {
-            hint = "Toque aqui para escrever. Selecione qualquer texto para manipulá-lo..."
+            hint = "Toque aqui para digitar e abrir a barra acima do teclado..."
             setHintTextColor(Color.parseColor("#52525B"))
             setTextColor(Color.parseColor("#E4E4E7"))
             textSize = 16f
@@ -237,9 +249,15 @@ class MainActivity : AppCompatActivity() {
         pageContainer.addView(editor, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         pageContainer.addView(footerView)
         editorScroll.addView(pageContainer)
-        root.addView(editorScroll)
+        rootLayout.addView(editorScroll)
 
-        // 3. Faixa Contextual (Aparece ao selecionar texto)
+        // 3. Container da Barra de Ferramentas (COMEÇA OCULTO — só aparece quando o teclado abre!)
+        toolbarContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+
+        // Faixa Contextual (Aparece ao selecionar texto)
         ctxScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.parseColor("#172554"))
@@ -251,9 +269,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         ctxScroll.addView(ctxBar)
-        root.addView(ctxScroll)
+        toolbarContainer.addView(ctxScroll)
 
-        // 4. Barra Mestre (Buscar, /, Desfazer, Refazer, Caixas/Botões, Fechar Teclado)
+        // Barra Mestre
         val masterScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.parseColor("#141417"))
@@ -269,9 +287,9 @@ class MainActivity : AppCompatActivity() {
         masterRow.addView(btnMode)
         masterRow.addView(makeBtn("⌨⌄", "#991B1B") { hideKeyboard() })
         masterScroll.addView(masterRow)
-        root.addView(masterScroll)
+        toolbarContainer.addView(masterScroll)
 
-        // 5. Abas Funcionais Unificadas (7 Abas)
+        // Abas Funcionais Unificadas (7 Abas)
         val tabsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.parseColor("#18181B"))
@@ -281,9 +299,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         tabsScroll.addView(tabsBar)
-        root.addView(tabsScroll)
+        toolbarContainer.addView(tabsScroll)
 
-        // 6. Linha de Ferramentas da Aba Ativa (Acima do teclado)
+        // Linha de Ferramentas da Aba Ativa
         val toolsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.parseColor("#1C1C1F"))
@@ -294,14 +312,82 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         toolsScroll.addView(toolsRow)
-        root.addView(toolsScroll)
+        toolbarContainer.addView(toolsScroll)
 
-        setContentView(root)
+        rootLayout.addView(toolbarContainer)
+        setContentView(rootLayout)
 
+        setupKeyboardAndInsetsListener()
         setupEditorListeners()
         initVault()
         renderTabs()
         renderToolsRow()
+    }
+
+    // ==================== DETECÇÃO DO TECLADO E ANCORAGEM ACIMA DELE ====================
+    private fun setupKeyboardAndInsetsListener() {
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomPad = max(sys.bottom, ime.bottom)
+            v.setPadding(sys.left, sys.top, sys.right, bottomPad)
+
+            val keyboardOpen = ime.bottom > sys.bottom + dp(40)
+            updateToolbarVisibilityForKeyboard(keyboardOpen)
+            insets
+        }
+
+        // Animação suave acompanhando a subida e descida do teclado do Android
+        ViewCompat.setWindowInsetsAnimationCallback(
+            rootLayout,
+            object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                override fun onProgress(
+                    insets: WindowInsetsCompat,
+                    runningAnimations: MutableList<WindowInsetsAnimationCompat>
+                ): WindowInsetsCompat {
+                    val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                    val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                    rootLayout.setPadding(sys.left, sys.top, sys.right, max(sys.bottom, ime.bottom))
+                    if (ime.bottom > sys.bottom + dp(40) && editor.hasFocus()) {
+                        toolbarContainer.visibility = View.VISIBLE
+                    }
+                    return insets
+                }
+
+                override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                    val rootInsets = ViewCompat.getRootWindowInsets(rootLayout) ?: return
+                    val sys = rootInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+                    val ime = rootInsets.getInsets(WindowInsetsCompat.Type.ime())
+                    val keyboardOpen = ime.bottom > sys.bottom + dp(40)
+                    updateToolbarVisibilityForKeyboard(keyboardOpen)
+                }
+            }
+        )
+    }
+
+    private fun updateToolbarVisibilityForKeyboard(keyboardOpen: Boolean) {
+        if (keyboardOpen && !titleEdit.hasFocus()) {
+            if (toolbarContainer.visibility != View.VISIBLE) {
+                toolbarContainer.visibility = View.VISIBLE
+                editor.post { editor.bringPointIntoView(editor.selectionStart.coerceAtLeast(0)) }
+            }
+        } else {
+            toolbarContainer.visibility = View.GONE
+            if (!keyboardOpen && editor.hasFocus()) {
+                editor.clearFocus()
+            }
+        }
+    }
+
+    private fun focusEditorAndShowKeyboard() {
+        editor.requestFocus()
+        WindowCompat.getInsetsController(window, editor).show(WindowInsetsCompat.Type.ime())
+    }
+
+    private fun hideKeyboard() {
+        WindowCompat.getInsetsController(window, editor).hide(WindowInsetsCompat.Type.ime())
+        editor.clearFocus()
+        toolbarContainer.visibility = View.GONE
     }
 
     // ==================== LISTENERS DO EDITOR (SELEÇÃO + ALTERAÇÕES + LINKS) ====================
@@ -668,7 +754,7 @@ class MainActivity : AppCompatActivity() {
         return base
     }
 
-    // ==================== RENDERIZADOR DOS 2 MODELOS (CAIXAS vs BOTÕES) ====================
+    // ==================== RENDERIZADOR DOS 2 MODELOS ====================
     private fun renderTabs() {
         tabsBar.removeAllViews()
         getTabs().forEach { tab ->
@@ -1154,7 +1240,6 @@ class MainActivity : AppCompatActivity() {
         val editable = editor.text ?: return
         val full = editable.toString()
 
-        // Wikilinks clicáveis [[Nota]]
         val wikiRegex = Regex("\\[\\[([^\\]]+)]]")
         wikiRegex.findAll(full).forEach { m ->
             val noteName = m.groupValues[1]
@@ -1167,7 +1252,6 @@ class MainActivity : AppCompatActivity() {
             }, m.range.first, m.range.last + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
-        // Tags #tag
         val tagRegex = Regex("#[\\p{L}0-9_-]+")
         tagRegex.findAll(full).forEach { m ->
             editable.setSpan(ForegroundColorSpan(Color.parseColor("#93C5FD")), m.range.first, m.range.last + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -1343,7 +1427,7 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Fechar", null).show()
     }
 
-    // ==================== DIÁLOGOS AUXILIARES (BUSCA, LOCALIZAR, COFRE, EXPORT) ====================
+    // ==================== DIÁLOGOS AUXILIARES ====================
     private fun showSearchDialog() {
         val all = mutableListOf<Triple<String, String, () -> Unit>>()
         getTabs().forEach { tab ->
@@ -1465,7 +1549,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (vault.isEmpty()) {
-            vault.add(NoteItem("n1", "Nota Principal", "Bem-vindo ao Editor Nativo!<br>Selecione texto para abrir a barra contextual ou toque em [[Guia Rápido]] #inicio", System.currentTimeMillis()))
+            vault.add(NoteItem("n1", "Nota Principal", "Bem-vindo ao Editor Nativo!<br>Toque na tela para abrir o teclado e a barra acima dele. Você também pode abrir [[Guia Rápido]] #inicio", System.currentTimeMillis()))
             vault.add(NoteItem("n2", "Guia Rápido", "Esta é uma nota real salva offline no Android. Volte para [[Nota Principal]]", System.currentTimeMillis()))
             persistVault()
         }
@@ -1556,7 +1640,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun makeSpinner(title: String, items: List<Pair<String, () -> Unit>>): Spinner {
         val labels = listOf(title) + items.map { it.first }
-        return Spinner(this).apply {
+        return Spinner(this, Spinner.MODE_DROPDOWN).apply {
             adapter = object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, labels) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                     return (super.getView(position, convertView, parent) as TextView).apply {
@@ -1584,12 +1668,6 @@ class MainActivity : AppCompatActivity() {
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
             }
         }
-    }
-
-    private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(editor.windowToken, 0)
-        editor.clearFocus()
     }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
