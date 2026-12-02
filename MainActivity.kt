@@ -1286,7 +1286,7 @@ class SuperKeyboardService : InputMethodService() {
         val w = word.lowercase(Locale("pt", "BR"))
         commonCorrections[w]?.let { return it }
         if (w.length < 4) return null
-        return commonWords.asSequence()
+        return (commonWords + extendedWords).asSequence()
             .filter { kotlin.math.abs(it.length - w.length) <= 1 }
             .map { it to editDistance(w, it) }
             .filter { it.second == 1 && it.first != w }
@@ -1949,6 +1949,7 @@ class SuperKeyboardService : InputMethodService() {
         val root = dropdownPanel.parent as? LinearLayout
         root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
         dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -2495,6 +2496,7 @@ class SuperKeyboardService : InputMethodService() {
         settingsPageActive = false
         dropdownPanel.visibility = View.GONE
         dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135))
         (dropdownPanel.parent as? LinearLayout)?.layoutParams?.let { lp ->
             lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
             dropdownPanel.parent?.let { (it as? View)?.layoutParams = lp }
