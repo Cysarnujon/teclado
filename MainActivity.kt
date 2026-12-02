@@ -187,6 +187,11 @@ class SuperKeyboardService : InputMethodService() {
     private var keyboardLayout = "QWERTY"
     private var keyboardLanguage = "Português"
     private var keyboardTheme = "Escuro"
+    private val customKeyColors = mutableMapOf<String, String>()
+    private var customKeyboardBackground = ""
+    private var customKeyboardTextColor = ""
+    private var paletteGradientEnabled = false
+    private var paletteGradientEnd = "#2563EB"
     private var keyHeight = 42
     private var keyFontScale = 100
     private var keyVibrationEnabled = false
@@ -253,6 +258,14 @@ class SuperKeyboardService : InputMethodService() {
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
         keyboardTheme = prefs.getString("theme", "Google") ?: "Google"
+        customKeyboardBackground = prefs.getString("custom_keyboard_background", "") ?: ""
+        customKeyboardTextColor = prefs.getString("custom_keyboard_text", "") ?: ""
+        paletteGradientEnabled = prefs.getBoolean("palette_gradient_enabled", false)
+        paletteGradientEnd = prefs.getString("palette_gradient_end", "#2563EB") ?: "#2563EB"
+        prefs.getStringSet("custom_key_colors", emptySet())?.forEach { entry ->
+            val split = entry.indexOf('|')
+            if (split > 0) customKeyColors[entry.substring(0, split)] = entry.substring(split + 1)
+        }
         val savedKeyHeight = prefs.getInt("key_height", 46)
         keyHeight = (if (savedKeyHeight == 42) 46 else savedKeyHeight).coerceIn(36, 60)
         if (savedKeyHeight == 42 || !prefs.contains("key_height")) {
@@ -529,15 +542,26 @@ class SuperKeyboardService : InputMethodService() {
                     "Roxo" -> Triple("#2E1065", "#4C1D95", "#A78BFA")
                     else -> Triple("#0D0D10", "#2C2C34", "#2563EB")
                 }
-                val bg = when {
+                val defaultBg = when {
                     key == "↵" -> palette.third
                     key == "⇪" -> palette.third
                     key == "⇧" && shiftState == 1 -> palette.first
                     isSpecial -> palette.first
                     else -> palette.second
                 }
-                val textColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE
-                keysContainer.setBackgroundColor(Color.parseColor(palette.first))
+                val colorGroup = if (isSpecial) "Especiais" else "Comuns"
+                val bg = customKeyColors[key]
+                    ?: customKeyColors[colorGroup]
+                    ?: defaultBg
+                val textColor = runCatching {
+                    Color.parseColor(customKeyboardTextColor.ifBlank {
+                        if (keyboardTheme == "Claro" || keyboardTheme == "Google") "#202124" else "#FFFFFF"
+                    })
+                }.getOrDefault(Color.WHITE)
+                val keyboardBg = runCatching {
+                    Color.parseColor(customKeyboardBackground.ifBlank { palette.first })
+                }.getOrDefault(Color.DKGRAY)
+                keysContainer.setBackgroundColor(keyboardBg)
 
                 val btn = Button(this).apply {
                     text = if (key == "ESPAÇO") "Espaço" else key
@@ -548,8 +572,13 @@ class SuperKeyboardService : InputMethodService() {
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
                     // Aumenta a área real de toque sem alterar o tamanho visual da tecla.
-                    background = InsetDrawable(GradientDrawable().apply {
-                        setColor(Color.parseColor(bg))
+                    background = InsetDrawable(GradientDrawable(
+                        if (paletteGradientEnabled) GradientDrawable.Orientation.LEFT_RIGHT else GradientDrawable.Orientation.LEFT_RIGHT,
+                        if (paletteGradientEnabled) intArrayOf(
+                            runCatching { Color.parseColor(bg) }.getOrDefault(Color.DKGRAY),
+                            runCatching { Color.parseColor(paletteGradientEnd) }.getOrDefault(Color.BLUE)
+                        ) else intArrayOf(runCatching { Color.parseColor(bg) }.getOrDefault(Color.DKGRAY))
+                    ).apply {
                         cornerRadius = dp(6).toFloat()
                     }, dp(2))
                     if (keyboardTheme == "Google") {
@@ -1155,6 +1184,9 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             })
         }
+        options.add("🎨 Paleta universal de cores") {
+            openUniversalColorPalette()
+        }
         listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
             options.add(("Tamanho das letras: ${scale}%" + if (keyFontScale == scale) " ✓" else "") to {
                 keyFontScale = scale
@@ -1211,6 +1243,214 @@ class SuperKeyboardService : InputMethodService() {
             })
         }
         openDropdown(ToolGroup("Personalizar teclado", options))
+    }
+
+    private fun openUniversalColorPalette() {
+        val targets = listOf("Todas as teclas", "Comuns", "Especiais", "Fundo do teclado", "Texto das teclas") +
+            listOf("A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z",
+                "0","1","2","3","4","5","6","7","8","9","?123","⇧","⇪","⌫","↵","😀",",",".","ESPAÇO")
+                .map { "Tecla: $it" }
+        val families = listOf(
+            "Básicas", "Pastel", "Neon", "Terrosas", "Metalizadas", "Frios", "Quentes", "Cinzas"
+        )
+        var selectedTarget = "Todas as teclas"
+        var selectedColor = "#2563EB"
+        var selectedEnd = paletteGradientEnd
+        var selectedFamily = "Básicas"
+
+        dropdownTitle.text = "🎨 Paleta universal"
+        dropdownGrid.removeAllViews()
+        dropdownGrid.orientation = LinearLayout.VERTICAL
+
+        val intro = TextView(this).apply {
+            text = "Escolha onde aplicar, selecione uma cor ou informe um código HEX. As alterações são salvas no aparelho."
+            setTextColor(Color.LTGRAY); textSize = 11f
+            setPadding(dp(6), dp(4), dp(6), dp(8))
+        }
+        dropdownGrid.addView(intro)
+
+        fun addLabel(value: String) {
+            dropdownGrid.addView(TextView(this).apply {
+                text = value; setTextColor(Color.WHITE); textSize = 12f
+                setTypeface(null, Typeface.BOLD); setPadding(dp(6), dp(8), dp(6), dp(4))
+            })
+        }
+
+        addLabel("Aplicar em")
+        val targetSpinner = Spinner(this)
+        targetSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, targets)
+        dropdownGrid.addView(targetSpinner)
+
+        addLabel("Família de cores")
+        val familySpinner = Spinner(this)
+        familySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, families)
+        dropdownGrid.addView(familySpinner)
+
+        val swatchScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val swatches = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+        }
+        swatchScroll.addView(swatches)
+        dropdownGrid.addView(swatchScroll)
+
+        val colorPreview = TextView(this).apply {
+            text = "Prévia da cor selecionada"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); textSize = 13f
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+        }
+        dropdownGrid.addView(colorPreview)
+
+        addLabel("Cor principal · HEX")
+        val hexInput = EditText(this).apply {
+            setSingleLine(true); setText("#2563EB"); textSize = 14f
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#27272A")); cornerRadius = dp(7).toFloat()
+                setStroke(dp(1), Color.parseColor("#52525B"))
+            }
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        }
+        dropdownGrid.addView(hexInput)
+
+        addLabel("Segunda cor do gradiente · HEX")
+        val endInput = EditText(this).apply {
+            setSingleLine(true); setText(paletteGradientEnd); textSize = 14f
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#27272A")); cornerRadius = dp(7).toFloat()
+                setStroke(dp(1), Color.parseColor("#52525B"))
+            }
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        }
+        dropdownGrid.addView(endInput)
+
+        val gradientCheck = CheckBox(this).apply {
+            text = "Ativar gradiente nas teclas"
+            setTextColor(Color.WHITE); isChecked = paletteGradientEnabled
+        }
+        dropdownGrid.addView(gradientCheck)
+
+        fun updatePreview() {
+            selectedColor = hexInput.text.toString().trim()
+            selectedEnd = endInput.text.toString().trim()
+            val valid = selectedColor.matches(Regex("^#[0-9A-Fa-f]{6}$"))
+            colorPreview.text = if (valid) "Prévia  $selectedColor" else "HEX inválido — use #RRGGBB"
+            colorPreview.background = GradientDrawable().apply {
+                setColor(if (valid) Color.parseColor(selectedColor) else Color.DKGRAY)
+                cornerRadius = dp(8).toFloat()
+            }
+        }
+
+        fun renderSwatches(family: String) {
+            swatches.removeAllViews()
+            val base = when (family) {
+                "Pastel" -> listOf("#F8BBD0","#E1BEE7","#D1C4E9","#C5CAE9","#BBDEFB","#B2EBF2","#B2DFDB","#C8E6C9","#DCEDC8","#FFF9C4","#FFE0B2","#FFCCBC")
+                "Neon" -> listOf("#FF1744","#F50057","#D500F9","#651FFF","#3D5AFE","#2979FF","#00B0FF","#00E5FF","#1DE9B6","#00E676","#C6FF00","#FFEA00")
+                "Terrosas" -> listOf("#4E342E","#6D4C41","#8D6E63","#A1887F","#BCAAA4","#D7CCC8","#795548","#A0522D","#CD853F","#D2B48C","#C19A6B","#F5DEB3")
+                "Metalizadas" -> listOf("#757575","#9E9E9E","#BDBDBD","#E0E0E0","#CFB53B","#D4AF37","#C0C0C0","#A7A7AD","#B87333","#CD7F32","#E5E4E2","#F2F0E6")
+                "Frios" -> listOf("#0D47A1","#1565C0","#1976D2","#0288D1","#0097A7","#00838F","#00695C","#2E7D32","#3949AB","#5E35B1","#4527A0","#283593")
+                "Quentes" -> listOf("#B71C1C","#D32F2F","#F44336","#E64A19","#F4511E","#EF6C00","#FB8C00","#F9A825","#FDD835","#AD1457","#880E4F","#6D1B1B")
+                "Cinzas" -> listOf("#000000","#212121","#424242","#616161","#757575","#9E9E9E","#BDBDBD","#D6D6D6","#EEEEEE","#FFFFFF")
+                else -> listOf("#F44336","#E91E63","#9C27B0","#673AB7","#3F51B5","#2196F3","#03A9F4","#00BCD4","#009688","#4CAF50","#8BC34A","#CDDC39","#FFEB3B","#FFC107","#FF9800","#FF5722","#795548","#607D8B","#000000","#FFFFFF")
+            }
+            base.forEach { hex ->
+                val chip = View(this).apply {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor(hex)); cornerRadius = dp(8).toFloat()
+                        setStroke(dp(1), Color.parseColor("#777777"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                        setMargins(dp(3), dp(2), dp(3), dp(2))
+                    }
+                    setOnClickListener {
+                        hexInput.setText(hex)
+                        updatePreview()
+                    }
+                }
+                swatches.addView(chip)
+            }
+        }
+        targetSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                selectedTarget = targets[position]
+            }
+        }
+        familySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                selectedFamily = families[position]
+                renderSwatches(selectedFamily)
+            }
+        }
+        hexInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updatePreview() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        renderSwatches(selectedFamily)
+        updatePreview()
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        actions.addView(makeBarBtn("Restaurar", "#52525B") {
+            when (selectedTarget) {
+                "Fundo do teclado" -> customKeyboardBackground = ""
+                "Texto das teclas" -> customKeyboardTextColor = ""
+                "Todas as teclas" -> customKeyColors.clear()
+                "Comuns", "Especiais" -> customKeyColors.remove(selectedTarget)
+                else -> if (selectedTarget.startsWith("Tecla: ")) customKeyColors.remove(selectedTarget.removePrefix("Tecla: "))
+            }
+            persistPaletteSettings()
+            renderKeyboardKeys()
+            openUniversalColorPalette()
+        })
+        actions.addView(makeBarBtn("Aplicar e salvar", "#1D4ED8") {
+            val color = hexInput.text.toString().trim()
+            val end = endInput.text.toString().trim()
+            if (!color.matches(Regex("^#[0-9A-Fa-f]{6}$")) ||
+                (gradientCheck.isChecked && !end.matches(Regex("^#[0-9A-Fa-f]{6}$")))) {
+                Toast.makeText(this@SuperKeyboardService, "Confira os códigos HEX.", Toast.LENGTH_SHORT).show()
+                return@makeBarBtn
+            }
+            when (selectedTarget) {
+                "Fundo do teclado" -> customKeyboardBackground = color
+                "Texto das teclas" -> customKeyboardTextColor = color
+                "Todas as teclas" -> {
+                    customKeyColors["Comuns"] = color
+                    customKeyColors["Especiais"] = color
+                }
+                "Comuns", "Especiais" -> customKeyColors[selectedTarget] = color
+                else -> if (selectedTarget.startsWith("Tecla: ")) {
+                    customKeyColors[selectedTarget.removePrefix("Tecla: ")] = color
+                }
+            }
+            paletteGradientEnabled = gradientCheck.isChecked
+            paletteGradientEnd = end
+            persistPaletteSettings()
+            renderKeyboardKeys()
+            Toast.makeText(this@SuperKeyboardService, "Paleta salva!", Toast.LENGTH_SHORT).show()
+            openUniversalColorPalette()
+        })
+        dropdownGrid.addView(actions)
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
+    }
+
+    private fun persistPaletteSettings() {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+        prefs.putString("custom_keyboard_background", customKeyboardBackground)
+        prefs.putString("custom_keyboard_text", customKeyboardTextColor)
+        prefs.putBoolean("palette_gradient_enabled", paletteGradientEnabled)
+        prefs.putString("palette_gradient_end", paletteGradientEnd)
+        prefs.putStringSet("custom_key_colors", customKeyColors.map { (key, value) -> "$key|$value" }.toSet())
+        prefs.apply()
     }
 
     private fun renderTabs() {
