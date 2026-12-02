@@ -1240,6 +1240,84 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     // ==================== CONVERSORES UNICODE ====================
+
+    private fun buildFontStyles(): List<FontStyle> = listOf(
+        FontStyle("Negrito", "Negrito", ::toUnicodeBold),
+        FontStyle("Negrito sem serifa", "Negrito", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
+        FontStyle("Negrito fraktur", "Negrito", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
+        FontStyle("Itálico", "Itálico", ::toUnicodeItalic),
+        FontStyle("Itálico sem serifa", "Itálico", { mapUnicode(it, 0x1D608, 0x1D622, null) }),
+        FontStyle("Negrito itálico", "Itálico", ::toUnicodeBoldItalic),
+        FontStyle("Negrito itálico sem serifa", "Itálico", { mapUnicode(it, 0x1D63C, 0x1D656, null) }),
+        FontStyle("Cursiva", "Manuscritas", ::toUnicodeScript),
+        FontStyle("Fraktur", "Decorativas", { mapUnicode(it, 0x1D504, 0x1D51E, null, mapOf('C' to 0x212D, 'H' to 0x210C, 'I' to 0x2111, 'R' to 0x211C, 'Z' to 0x2128)) }),
+        FontStyle("Duplo traço", "Decorativas", { mapUnicode(it, 0x1D538, 0x1D552, 0x1D7D8, mapOf('C' to 0x2102, 'H' to 0x210D, 'N' to 0x2115, 'P' to 0x2119, 'Q' to 0x211A, 'R' to 0x211D, 'Z' to 0x2124)) }),
+        FontStyle("Circundado", "Decorativas", { mapUnicode(it, 0x24B6, 0x24D0, 0x2460) }),
+        FontStyle("Monoespaçado", "Monoespaçadas", ::toUnicodeMono),
+        FontStyle("Largura completa", "Monoespaçadas", { it.map { c -> if (c == ' ') '　' else if (c in '!'..'~') (c.code + 0xFEE0).toChar() else c }.joinToString("") }),
+        FontStyle("Sobrescrito", "Pequenas", ::toSuperscript),
+        FontStyle("Subscrito", "Pequenas", ::toSubscript),
+        FontStyle("Versalete", "Pequenas", ::smallCaps),
+        FontStyle("Sublinhado", "Efeitos", { addCombining(it, '\u0332') }),
+        FontStyle("Tachado", "Efeitos", { addCombining(it, '\u0336') }),
+        FontStyle("Duplo sublinhado", "Efeitos", { addCombining(it, '\u0333') }),
+        FontStyle("Invertido", "Efeitos", { it.reversed() }),
+        FontStyle("Limpar formatação", "Efeitos", ::stripUnicodeStyles)
+    )
+
+    private fun smallCaps(value: String): String {
+        val map = mapOf('a' to 'ᴀ','b' to 'ʙ','c' to 'ᴄ','d' to 'ᴅ','e' to 'ᴇ','f' to 'ғ','g' to 'ɢ','h' to 'ʜ','i' to 'ɪ','j' to 'ᴊ','k' to 'ᴋ','l' to 'ʟ','m' to 'ᴍ','n' to 'ɴ','o' to 'ᴏ','p' to 'ᴘ','q' to 'ǫ','r' to 'ʀ','s' to 's','t' to 'ᴛ','u' to 'ᴜ','v' to 'ᴠ','w' to 'ᴡ','x' to 'x','y' to 'ʏ','z' to 'ᴢ')
+        return value.map { map[it.lowercaseChar()] ?: it }.joinToString("")
+    }
+
+    private fun showFontLibrary(category: String = "Mais usados") {
+        dropdownTitle.text = "Biblioteca de fontes · " + category
+        dropdownGrid.removeAllViews()
+        val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fontCategories.forEach { item ->
+            categoryRow.addView(makeBarBtn(if (item == category) "✓ " + item else item, if (item == category) "#1D4ED8" else "#27272A") {
+                showFontLibrary(item)
+            })
+        }
+        categoryScroll.addView(categoryRow)
+        dropdownGrid.addView(categoryScroll)
+
+        val filtered = when (category) {
+            "Mais usados" -> fontStyles.sortedByDescending { fontStyleUsage[it.name] ?: 0 }.filter { (fontStyleUsage[it.name] ?: 0) > 0 }.ifEmpty { fontStyles.take(8) }
+            "Favoritos" -> fontStyles.filter { favoriteFontStyles.contains(it.name) }
+            else -> fontStyles.filter { it.category == category }
+        }
+        if (filtered.isEmpty()) {
+            dropdownGrid.addView(TextView(this).apply {
+                text = "Nenhuma fonte favorita. Pressione e segure uma fonte para favoritar."
+                setTextColor(Color.LTGRAY)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                textSize = 12f
+            })
+        }
+        filtered.forEach { style ->
+            val button = makeBarBtn((if (favoriteFontStyles.contains(style.name)) "★ " else "") + style.name + "  Aa", "#27272A") {
+                transformSel(style.transform)
+                fontStyleUsage[style.name] = (fontStyleUsage[style.name] ?: 0) + 1
+                getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).edit()
+                    .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
+                showFontLibrary(category)
+            }
+            button.setOnLongClickListener {
+                if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name) else favoriteFontStyles.add(style.name)
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                    .putStringSet("font_favorites", favoriteFontStyles.toSet()).apply()
+                android.widget.Toast.makeText(this@SuperKeyboardService, if (favoriteFontStyles.contains(style.name)) "Fonte adicionada aos favoritos" else "Fonte removida dos favoritos", android.widget.Toast.LENGTH_SHORT).show()
+                showFontLibrary(category)
+                true
+            }
+            dropdownGrid.addView(button)
+        }
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
+    }
+
     private fun toUnicodeBold(s: String) = mapUnicode(s, 0x1D400, 0x1D41A, 0x1D7CE)
     private fun toUnicodeItalic(s: String) = mapUnicode(s, 0x1D434, 0x1D44E, null, mapOf('h' to 0x210E))
     private fun toUnicodeBoldItalic(s: String) = mapUnicode(s, 0x1D468, 0x1D482, null)
