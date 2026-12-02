@@ -802,13 +802,30 @@ class SuperKeyboardService : InputMethodService() {
             "Interface" to "☰ ☷ ☲ ☱ ⚙ ⌕ ⌂ ⌘ ⌥ ⎋ ⏻ ⏼ ⏽ ⏵ ⏴ ⏸ ⏹ ⏺ ⏏ ⌦ ⌫ ⌧ ⌨ ⌖ ⌗ ⌑ ⌬ ⌭ ⌮ ⌯ ⌰ ⌱ ⌲ ⌳",
             "Fluxos" to "⟶ ⟵ ⟷ ⟹ ⟸ ⟺ ⟻ ⟼ ⟽ ⟾ ⤀ ⤁ ⤂ ⤃ ⤄ ⤅ ⤆ ⤇ ⤈ ⤉ ⤊ ⤋ ⤌ ⤍ ⤎ ⤏ ⤐ ⤑ ⤒ ⤓"
         )
+        val kaomojiCategories = linkedMapOf(
+            "Carinhosos" to "(｡♥‿♥｡)|(づ｡◕‿‿◕｡)づ|(っ˘з(˘⌣˘ )|(♡˙︶˙♡)|(｡･ω･｡)",
+            "Reações" to "¯\\_(ツ)_/¯|(¬‿¬)|(・_・ヾ|(⊙_⊙)|(ﾟДﾟ;)|(；￣Д￣)",
+            "Ações" to "(ง'̀-'́)ง|(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧|ᕕ( ᐛ )ᕗ|(☞ﾟヮﾟ)☞|٩(◕‿◕｡)۶",
+            "Tristes" to "(╥﹏╥)|(ಥ﹏ಥ)|(ಥ_ಥ)|(｡•́︿•̀｡)|(つ﹏⊂)"
+        )
+        val textCategories = linkedMapOf(
+            "Cumprimentos" to "Bom dia! ☀️|Boa tarde! 😊|Boa noite! 🌙|Tudo bem por aí?|Que bom falar com você!",
+            "Respostas" to "Perfeito, combinado! 🤝|Pode deixar comigo.|Já estou verificando.|Obrigado pela atenção! 🙏|Desculpe pela demora.",
+            "Carinho" to "Gosto muito de você! ❤️|Você é especial! ✨|Um abraço apertado! 🤗|Saudades! 🥰",
+            "Reações" to "Eu não aguento 😂|Ficou incrível! 🔥|É isso! 💯|Partiu! 🚀|Que notícia maravilhosa! 🎉"
+        )
         val collections = linkedMapOf(
             "Emojis" to emojiCategories,
             "Símbolos" to symbolCategories,
             "Elementos" to elementCategories,
-            "Vetores" to vectorCategories
+            "Vetores" to vectorCategories,
+            "Kaomojis" to kaomojiCategories,
+            "Textos" to textCategories,
+            "GIFs" to linkedMapOf("Pesquisar GIFs" to ""),
+            "Figurinhas" to linkedMapOf("Pesquisar figurinhas" to ""),
+            "Copiados" to linkedMapOf("Histórico" to "")
         )
-        val collectionNames = listOf("★ Mais usados", "Emojis", "Símbolos", "Elementos", "Vetores", "★ Favoritos")
+        val collectionNames = listOf("★ Mais usados", "Emojis", "Símbolos", "Elementos", "Vetores", "GIFs", "Figurinhas", "Kaomojis", "Textos", "Copiados", "★ Favoritos")
         val activeMap = collections[characterCollection]
         val activeCategory = activeMap?.get(selectedCharacterCategory).orEmpty()
         val chars = when (characterCollection) {
@@ -865,6 +882,11 @@ class SuperKeyboardService : InputMethodService() {
                 "Símbolos" -> "▦ Símbolos"
                 "Elementos" -> "◆ Elementos"
                 "Vetores" -> "➤ Vetores"
+                "GIFs" -> "🎞 GIFs"
+                "Figurinhas" -> "🧩 Figurinhas"
+                "Kaomojis" -> "😊 Kaomojis"
+                "Textos" -> "💬 Textos"
+                "Copiados" -> "📋 Copiados"
                 else -> name
             }
             collectionRow.addView(compactLibraryTab(tabLabel, name == characterCollection) {
@@ -890,6 +912,99 @@ class SuperKeyboardService : InputMethodService() {
             }
             categoryScroll.addView(categoryRow)
             keysContainer.addView(categoryScroll)
+        }
+
+        if (characterCollection == "GIFs" || characterCollection == "Figurinhas") {
+            val isSticker = characterCollection == "Figurinhas"
+            val search = EditText(this).apply {
+                hint = if (isSticker) "Pesquisar figurinhas..." else "Pesquisar GIFs..."
+                setHintTextColor(panelMutedTextColor)
+                setTextColor(panelTextColor)
+                textSize = 12f
+                isSingleLine = true
+                setPadding(dp(9), dp(4), dp(9), dp(4))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(panelPalette.second))
+                    cornerRadius = dp(6).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                    setMargins(dp(4), dp(3), dp(4), dp(3))
+                }
+            }
+            keysContainer.addView(search)
+            val providerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+            }
+            fun searchProvider(provider: String) {
+                val term = search.text?.toString()?.trim().orEmpty().ifBlank { if (isSticker) "funny" else "reactions" }
+                val encoded = android.net.Uri.encode(term)
+                val suffix = if (isSticker) "stickers" else "gifs"
+                val url = if (provider == "Tenor") "https://tenor.com/search/" + encoded + "-" + suffix
+                    else if (isSticker) "https://giphy.com/stickers/search/" + encoded
+                    else "https://giphy.com/search/" + encoded
+                openMediaUrl(url)
+            }
+            listOf("Tenor", "GIPHY").forEach { provider ->
+                providerRow.addView(compactLibraryTab("Buscar $provider", false) { searchProvider(provider) })
+            }
+            keysContainer.addView(providerRow)
+            val quickRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(3), dp(1), dp(3), dp(1))
+            }
+            (if (isSticker) listOf("Amor", "Engraçada", "Bom dia", "Fofo") else listOf("Rindo", "Amor", "Bom dia", "Reação")).forEach { term ->
+                quickRow.addView(compactLibraryTab(term, false) { search.setText(term) })
+            }
+            keysContainer.addView(quickRow)
+            keysContainer.addView(TextView(this).apply {
+                text = "A busca abre os resultados do catálogo escolhido; selecione e compartilhe por lá."
+                setTextColor(panelMutedTextColor)
+                textSize = 10f
+                setPadding(dp(7), dp(3), dp(7), dp(2))
+            })
+            return
+        }
+
+        if (characterCollection == "Kaomojis" || characterCollection == "Textos" || characterCollection == "Copiados") {
+            val items = when (characterCollection) {
+                "Kaomojis" -> activeCategory.split("|").filter { it.isNotBlank() }
+                "Textos" -> activeCategory.split("|").filter { it.isNotBlank() }
+                else -> {
+                    val prefs = getSharedPreferences("teclado_midia", Context.MODE_PRIVATE)
+                    (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
+                }
+            }
+            val contentScroll = ScrollView(this).apply {
+                isFillViewport = true
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            }
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+            }
+            items.chunked(2).forEach { group ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                group.forEach { item ->
+                    row.addView(compactLibraryTab(item.replace("\n", " ").take(34), false) {
+                        commitText(if (characterCollection == "Textos" || characterCollection == "Copiados") item else "$item ")
+                    }.apply {
+                        textSize = 11f
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            setMargins(dp(2), dp(2), dp(2), dp(2))
+                        }
+                    })
+                }
+                content.addView(row)
+            }
+            if (items.isEmpty()) content.addView(TextView(this).apply {
+                text = "Ainda não há textos salvos. Use a função de salvar texto na área de ferramentas."
+                setTextColor(panelMutedTextColor); textSize = 11f; setPadding(dp(8), dp(12), dp(8), dp(8))
+            })
+            contentScroll.addView(content)
+            keysContainer.addView(contentScroll)
+            return
         }
 
         val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = true }
@@ -1241,20 +1356,6 @@ class SuperKeyboardService : InputMethodService() {
                 "+ {{Sobrenome}}" to { commitText("{{Sobrenome}} ") },
                 "+ {{Email}}" to { commitText("{{Email}} ") },
                 "+ {{Empresa}}" to { commitText("{{Empresa}} ") }
-            ))
-        )),
-        FuncTab("midia", "Mídia", listOf(
-            "GIFs" to { showMediaHub("GIFs") },
-            "Figurinhas" to { showMediaHub("Figurinhas") },
-            "😀" to { showMediaHub("Emojis") }
-        ), listOf(
-            ToolGroup("Central de conteúdo ▾", listOf(
-                "🎞 GIFs" to { showMediaHub("GIFs") },
-                "🧩 Figurinhas" to { showMediaHub("Figurinhas") },
-                "😀 Emojis" to { showMediaHub("Emojis") },
-                "😊 Kaomojis" to { showMediaHub("Kaomojis") },
-                "💬 Textos prontos" to { showMediaHub("Textos") },
-                "📋 Copiados" to { showMediaHub("Copiados") }
             ))
         )),
         FuncTab("revisao", "Revisão", emptyList(), listOf(
