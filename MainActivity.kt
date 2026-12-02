@@ -179,6 +179,10 @@ class SuperKeyboardService : InputMethodService() {
     // Estado das teclas QWERTY
     private var keyLayer = 0 // 0=letras, 1=símbolos(?123), 2=acentos(áé)
     private var shiftState = 1 // 0=minúscula, 1=shift 1 letra, 2=caps lock
+    private var keyboardLayout = "QWERTY"
+    private var keyboardLanguage = "Português"
+    private var keyboardTheme = "Escuro"
+    private var keyHeight = 42
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
 
@@ -187,6 +191,11 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
+        keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
+        keyboardTheme = prefs.getString("theme", "Escuro") ?: "Escuro"
+        keyHeight = prefs.getInt("key_height", 42).coerceIn(36, 50)
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
@@ -389,10 +398,22 @@ class SuperKeyboardService : InputMethodService() {
             )
             else -> {
                 val upper = shiftState > 0
-                val l1 = listOf("q","w","e","r","t","y","u","i","o","p").map { if (upper) it.uppercase() else it }
-                val l2 = listOf("a","s","d","f","g","h","j","k","l","ç").map { if (upper) it.uppercase() else it }
+                val letterRows = when (keyboardLayout) {
+                    "AZERTY" -> listOf("a z e r t y u i o p".split(" "), "q s d f g h j k l m".split(" "), "w x c v b n".split(" "))
+                    "QWERTZ" -> listOf("q w e r t z u i o p".split(" "), "a s d f g h j k l".split(" "), "y x c v b n m".split(" "))
+                    "DVORAK" -> listOf("p y f g c r l a o e".split(" "), "a o e u i d h t n s".split(" "), "q j k x b m w v z".split(" "))
+                    else -> listOf("q w e r t y u i o p".split(" "), "a s d f g h j k l".split(" "), "z x c v b n m".split(" "))
+                }
+                val extra = when (keyboardLanguage) {
+                    "Espanhol" -> "ñ"
+                    "Inglês" -> ""
+                    else -> "ç"
+                }
+                val l1 = letterRows[0].map { if (upper) it.uppercase() else it }
+                val l2Base = letterRows[1] + if (extra.isNotEmpty()) listOf(extra) else emptyList()
+                val l2 = l2Base.map { if (upper) it.uppercase() else it }
                 val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
-                    listOf("z","x","c","v","b","n","m").map { if (upper) it.uppercase() else it } + listOf("⌫")
+                    letterRows[2].map { if (upper) it.uppercase() else it } + listOf("⌫")
                 val l4 = listOf("?123","áé","🌐","ESPAÇO",".",",","↵")
                 listOf(l1, l2, l3, l4)
             }
@@ -402,7 +423,7 @@ class SuperKeyboardService : InputMethodService() {
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(keyHeight)).apply {
                     bottomMargin = dp(4)
                 }
             }
@@ -414,18 +435,26 @@ class SuperKeyboardService : InputMethodService() {
                     else -> 1f
                 }
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","↵","=\\<")
-                val bg = when {
-                    key == "↵" -> "#2563EB"
-                    key == "⇪" -> "#1D4ED8"
-                    key == "⇧" && shiftState == 1 -> "#3F3F46"
-                    isSpecial -> "#1E1E24"
-                    else -> "#2C2C34"
+                val palette = when (keyboardTheme) {
+                    "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
+                    "Azul" -> Triple("#172554", "#1E40AF", "#38BDF8")
+                    "Roxo" -> Triple("#2E1065", "#4C1D95", "#A78BFA")
+                    else -> Triple("#0D0D10", "#2C2C34", "#2563EB")
                 }
+                val bg = when {
+                    key == "↵" -> palette.third
+                    key == "⇪" -> palette.third
+                    key == "⇧" && shiftState == 1 -> palette.first
+                    isSpecial -> palette.first
+                    else -> palette.second
+                }
+                val textColor = if (keyboardTheme == "Claro") Color.parseColor("#111827") else Color.WHITE
+                keysContainer.setBackgroundColor(Color.parseColor(palette.first))
 
                 val btn = Button(this).apply {
                     text = if (key == "ESPAÇO") "Espaço" else key
                     isAllCaps = false
-                    setTextColor(Color.WHITE)
+                    setTextColor(textColor)
                     textSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC") 12f else 16f
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
@@ -658,6 +687,43 @@ class SuperKeyboardService : InputMethodService() {
         ))
     )
 
+    private fun saveKeyboardSetting(key: String, value: String) {
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString(key, value).apply()
+    }
+
+    private fun showKeyboardSettings() {
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
+            options.add("Layout: $option" to {
+                keyboardLayout = option
+                saveKeyboardSetting("layout", option)
+                renderKeyboardKeys()
+            })
+        }
+        listOf("Português", "Espanhol", "Inglês").forEach { option ->
+            options.add("Idioma: $option" to {
+                keyboardLanguage = option
+                saveKeyboardSetting("language", option)
+                renderKeyboardKeys()
+            })
+        }
+        listOf("Escuro", "Claro", "Azul", "Roxo").forEach { option ->
+            options.add("Tema: $option" to {
+                keyboardTheme = option
+                saveKeyboardSetting("theme", option)
+                renderKeyboardKeys()
+            })
+        }
+        listOf(36, 42, 50).forEach { height ->
+            options.add("Altura: ${height}dp" to {
+                keyHeight = height
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_height", height).apply()
+                renderKeyboardKeys()
+            })
+        }
+        openDropdown(ToolGroup("Personalizar teclado", options))
+    }
+
     private fun renderTabs() {
         tabsBar.removeAllViews()
         tabsBar.addView(makeBarBtn(if (viewModeSelects) "📦" else "🔘", "#2563EB") {
@@ -677,6 +743,7 @@ class SuperKeyboardService : InputMethodService() {
             })
         }
 
+        tabsBar.addView(makeBarBtn("⚙ Teclado", "#374151") { showKeyboardSettings() })
         tabsBar.addView(makeBarBtn("⌨⌄", "#991B1B") { requestHideSelf(0) })
     }
 
