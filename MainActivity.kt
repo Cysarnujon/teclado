@@ -1412,6 +1412,10 @@ class SuperKeyboardService : InputMethodService() {
                 true
             }
             dropdownGrid.addView(button)
+            dropdownGrid.addView(makeBarBtn("Aplicar ao texto selecionado · " + style.name, "#374151") {
+                transformSel(style.transform)
+                android.widget.Toast.makeText(this@SuperKeyboardService, "Estilo aplicado ao texto selecionado", android.widget.Toast.LENGTH_SHORT).show()
+            })
         }
         dropdownPanel.visibility = View.VISIBLE
         renderToolsRow()
