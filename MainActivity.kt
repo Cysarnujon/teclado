@@ -196,7 +196,7 @@ class SuperKeyboardService : InputMethodService() {
     private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
     private val favoriteFontStyles = linkedSetOf<String>()
     private val fontStyleUsage = mutableMapOf<String, Int>()
-    private val fontCategories = listOf("Mais usados", "Favoritos", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos")
+    private val fontCategories = listOf("Mais usados", "Favoritos", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     private val fontStyles: List<FontStyle> by lazy { buildFontStyles() }
     private var showAccentKey = false
@@ -1277,7 +1277,38 @@ class SuperKeyboardService : InputMethodService() {
         FontStyle("Tachado", "Efeitos", { addCombining(it, '\u0336') }),
         FontStyle("Duplo sublinhado", "Efeitos", { addCombining(it, '\u0333') }),
         FontStyle("Invertido", "Efeitos", { it.reversed() }),
-        FontStyle("Limpar formatação", "Efeitos", ::stripUnicodeStyles)
+        FontStyle("Limpar formatação", "Efeitos", ::stripUnicodeStyles),
+        // Fontes adicionais inspiradas no catálogo do Microsoft Word.
+        // Como o teclado envia texto, estas opções usam aproximações Unicode;
+        // não instalam nem aplicam arquivos de fontes tipográficas nos outros apps.
+        FontStyle("Arial (aproximação)", "Clássicas", { it }),
+        FontStyle("Calibri (aproximação)", "Clássicas", ::toUnicodeItalic),
+        FontStyle("Aptos (aproximação)", "Clássicas", { mapUnicode(it, 0x1D5A0, 0x1D5BA, null) }),
+        FontStyle("Times New Roman (aproximação)", "Clássicas", { mapUnicode(it, 0x1D400, 0x1D41A, 0x1D7CE) }),
+        FontStyle("Georgia (aproximação)", "Clássicas", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
+        FontStyle("Cambria (aproximação)", "Clássicas", ::toUnicodeBold),
+        FontStyle("Garamond (aproximação)", "Clássicas", ::toUnicodeScript),
+        FontStyle("Segoe UI (aproximação)", "Modernas", { mapUnicode(it, 0x1D5A0, 0x1D5BA, null) }),
+        FontStyle("Bahnschrift (aproximação)", "Modernas", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
+        FontStyle("Century Gothic (aproximação)", "Modernas", ::toUnicodeMono),
+        FontStyle("Verdana (aproximação)", "Modernas", { mapUnicode(it, 0x1D5A0, 0x1D5BA, null) }),
+        FontStyle("Tahoma (aproximação)", "Modernas", ::toUnicodeBold),
+        FontStyle("Trebuchet MS (aproximação)", "Modernas", ::toUnicodeItalic),
+        FontStyle("Algerian (aproximação)", "Decorativas", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
+        FontStyle("Broadway (aproximação)", "Decorativas", { mapUnicode(it, 0x1D538, 0x1D552, 0x1D7D8) }),
+        FontStyle("Bauhaus 93 (aproximação)", "Decorativas", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
+        FontStyle("Jokerman (aproximação)", "Decorativas", { addCombining(it, '\\u0336') }),
+        FontStyle("Ravie (aproximação)", "Decorativas", ::toUnicodeBoldItalic),
+        FontStyle("Showcard Gothic (aproximação)", "Decorativas", { mapUnicode(it, 0x1D504, 0x1D51E, null) }),
+        FontStyle("Brush Script MT (aproximação)", "Manuscritas", ::toUnicodeScript),
+        FontStyle("Edwardian Script (aproximação)", "Manuscritas", ::toUnicodeScript),
+        FontStyle("Freestyle Script (aproximação)", "Manuscritas", ::toUnicodeScript),
+        FontStyle("Monotype Corsiva (aproximação)", "Manuscritas", ::toUnicodeItalic),
+        FontStyle("Vivaldi (aproximação)", "Manuscritas", ::toUnicodeScript),
+        FontStyle("Consolas (aproximação)", "Monoespaçadas", ::toUnicodeMono),
+        FontStyle("Courier New (aproximação)", "Monoespaçadas", ::toUnicodeMono),
+        FontStyle("Lucida Console (aproximação)", "Monoespaçadas", ::toUnicodeMono),
+        FontStyle("OCR A Extended (aproximação)", "Monoespaçadas", { mapUnicode(it, 0x1D670, 0x1D68A, 0x1D7F6) })
     )
 
     private fun smallCaps(value: String): String {
