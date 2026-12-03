@@ -3,7 +3,7 @@
         <service
             android:name="com.wordkeyboard.ime.WordKeyboardService"
             android:exported="true"
-            android:label="Teclado Pro"
+            android:label="Word Pro"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
