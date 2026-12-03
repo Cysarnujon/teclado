@@ -189,6 +189,7 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var tabsScroll: HorizontalScrollView
     private lateinit var toolsScroll: HorizontalScrollView
     private lateinit var toolsRow: LinearLayout
+    private lateinit var extraToolbarRows: LinearLayout
     private lateinit var keysContainer: LinearLayout
     private lateinit var candidateRow: LinearLayout
     private lateinit var candidateScroll: HorizontalScrollView
@@ -563,6 +564,14 @@ class SuperKeyboardService : InputMethodService() {
         }
         toolsScroll.addView(toolsRow)
         root.addView(toolsScroll)
+
+        // Linhas adicionais personalizáveis ficam abaixo da linha original.
+        // A linha original (incluindo IA e 🔧) não é reorganizada por este gerenciador.
+        extraToolbarRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        root.addView(extraToolbarRows)
 
         candidateScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -3314,100 +3323,262 @@ class SuperKeyboardService : InputMethodService() {
         })
     }
 
+    private fun loadExtraToolbarRows(): MutableList<MutableList<String>> {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val saved = prefs.getString("toolbar_extra_rows_v1", "").orEmpty()
+        if (saved.isBlank()) return mutableListOf()
+        return saved.split("|||")
+            .filter { it.isNotBlank() }
+            .map { line -> line.split(";;").filter { it.isNotBlank() }.toMutableList() }
+            .toMutableList()
+    }
+
+    private fun saveExtraToolbarRows(rows: List<List<String>>) {
+        val serialized = rows.joinToString("|||") { it.joinToString(";;") }
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .edit().putString("toolbar_extra_rows_v1", serialized).apply()
+        renderExtraToolbarRows()
+    }
+
+    private fun renderExtraToolbarRows() {
+        if (!::extraToolbarRows.isInitialized) return
+        val rows = loadExtraToolbarRows()
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val surface = runCatching {
+            Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23")
+        }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
+        val idle = if (light) "#FFFFFF" else "#292C34"
+        val textColor = if (light) Color.parseColor("#202124") else Color.WHITE
+        val actions = toolbarActionItems().associateBy { it.key }
+
+        extraToolbarRows.removeAllViews()
+        extraToolbarRows.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+        extraToolbarRows.setBackgroundColor(surface)
+        rows.forEach { line ->
+            val scroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                setBackgroundColor(surface)
+            }
+            val lineContent = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            }
+            line.forEach { key ->
+                val item = actions[key] ?: return@forEach
+                lineContent.addView(makeBarBtn(item.label, idle, textColor) {
+                    item.action()
+                    renderExtraToolbarRows()
+                })
+            }
+            scroll.addView(lineContent)
+            extraToolbarRows.addView(scroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+    }
+
     private fun showToolbarCustomizer() {
         settingsPageActive = true
-        openDropdownTitle = "Personalizar barra"
-        dropdownTitle.text = "🔧 Personalizar barra de ferramentas"
+        openDropdownTitle = "Gerenciar linhas extras"
+        dropdownTitle.text = "🔧 Gerenciar novas linhas"
         dropdownGrid.removeAllViews()
-        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        val allItems = toolbarActionItems()
-        val order = savedToolbarOrder(allItems)
-        val hidden = (prefs.getStringSet("toolbar_hidden_v1", emptySet()) ?: emptySet()).toMutableSet()
+
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val textColor = if (light) Color.parseColor("#202124") else Color.WHITE
         val mutedColor = if (light) Color.parseColor("#5F6368") else Color.LTGRAY
+        val cardColor = if (light) Color.WHITE else Color.parseColor("#25272D")
+        val borderColor = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#3F3F46")
+        val buttonColor = if (light) "#E8EAED" else "#343A46"
 
         dropdownGrid.addView(TextView(this).apply {
-            text = "Escolha o que aparece na barra e organize a ordem dos botões. A IA e a chave 🔧 ficam sempre acessíveis."
-            setTextColor(mutedColor); textSize = 12f
+            text = "A linha atual permanece intacta. Crie novas linhas abaixo dela e organize somente os botões dessas linhas."
+            setTextColor(mutedColor)
+            textSize = 12f
             setPadding(dp(8), dp(4), dp(8), dp(10))
         })
-        val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        dropdownGrid.addView(listContainer)
 
-        fun persistAndRefresh() {
-            prefs.edit()
-                .putString("toolbar_order_v1", order.joinToString("|||"))
-                .putStringSet("toolbar_hidden_v1", hidden.toSet())
-                .apply()
+        val linesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dropdownGrid.addView(linesContainer)
+
+        fun refreshManager() {
+            renderExtraToolbarRows()
             showToolbarCustomizer()
         }
-        fun renderItems() {
-            listContainer.removeAllViews()
-            val byKey = allItems.associateBy { it.key }
-            order.forEachIndexed { index, key ->
-                val item = byKey[key] ?: return@forEachIndexed
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(7), dp(4), dp(4), dp(4))
-                    background = GradientDrawable().apply {
-                        setColor(if (light) Color.WHITE else Color.parseColor("#25272D"))
-                        cornerRadius = dp(9).toFloat()
-                        setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#3F3F46"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        bottomMargin = dp(5)
-                    }
-                }
-                val title = TextView(this).apply {
-                    text = item.label
-                    setTextColor(textColor); textSize = 12f
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                row.addView(title)
-                val toggle = CheckBox(this).apply {
-                    text = "Exibir"
-                    textSize = 10f
-                    setTextColor(mutedColor)
-                    isChecked = key !in hidden
-                    setOnCheckedChangeListener { _, checked ->
-                        if (checked) hidden.remove(key) else hidden.add(key)
-                        prefs.edit().putStringSet("toolbar_hidden_v1", hidden.toSet()).apply()
-                    }
-                }
-                row.addView(toggle)
-                row.addView(makeBarBtn("↑", if (light) "#E8EAED" else "#343A46", textColor) {
-                    if (index > 0) {
-                        val value = order.removeAt(index)
-                        order.add(index - 1, value)
-                        persistAndRefresh()
-                    }
-                }.apply { isEnabled = index > 0; alpha = if (index > 0) 1f else 0.35f })
-                row.addView(makeBarBtn("↓", if (light) "#E8EAED" else "#343A46", textColor) {
-                    if (index < order.lastIndex) {
-                        val value = order.removeAt(index)
-                        order.add(index + 1, value)
-                        persistAndRefresh()
-                    }
-                }.apply { isEnabled = index < order.lastIndex; alpha = if (index < order.lastIndex) 1f else 0.35f })
-                listContainer.addView(row)
+
+        fun addButtonToLine(lineIndex: Int) {
+            val rows = loadExtraToolbarRows()
+            if (lineIndex !in rows.indices) return
+            val actions = toolbarActionItems()
+            val alreadyUsed = rows.flatten().toSet()
+            val available = actions.filter { it.key !in alreadyUsed }
+            if (available.isEmpty()) {
+                android.app.AlertDialog.Builder(this)
+                    .setMessage("Não há outros botões disponíveis nesta aba. Troque de aba para ver outras ferramentas.")
+                    .setPositiveButton("OK", null).show()
+                return
             }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Adicionar botão à linha ${lineIndex + 1}")
+                .setItems(available.map { it.label }.toTypedArray()) { _, which ->
+                    val updated = loadExtraToolbarRows()
+                    if (lineIndex in updated.indices && which in available.indices) {
+                        updated[lineIndex].add(available[which].key)
+                        saveExtraToolbarRows(updated)
+                        showToolbarCustomizer()
+                    }
+                }.show()
         }
-        renderItems()
-        val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        footer.addView(makeBarBtn("Restaurar padrão", if (light) "#DCE6F3" else "#343A46", textColor) {
-            prefs.edit().remove("toolbar_order_v1").remove("toolbar_hidden_v1").apply()
+
+        val rows = loadExtraToolbarRows()
+        rows.forEachIndexed { lineIndex, line ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(7), dp(8), dp(7))
+                background = GradientDrawable().apply {
+                    setColor(cardColor)
+                    cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), borderColor)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) }
+            }
+            val heading = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            heading.addView(TextView(this).apply {
+                text = "Linha adicional ${lineIndex + 1}"
+                setTextColor(textColor)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            heading.addView(makeBarBtn("↑", buttonColor, textColor) {
+                val updated = loadExtraToolbarRows()
+                if (lineIndex > 0 && lineIndex < updated.size) {
+                    val value = updated.removeAt(lineIndex)
+                    updated.add(lineIndex - 1, value)
+                    saveExtraToolbarRows(updated)
+                    showToolbarCustomizer()
+                }
+            }.apply { isEnabled = lineIndex > 0; alpha = if (lineIndex > 0) 1f else 0.35f })
+            heading.addView(makeBarBtn("↓", buttonColor, textColor) {
+                val updated = loadExtraToolbarRows()
+                if (lineIndex < updated.lastIndex) {
+                    val value = updated.removeAt(lineIndex)
+                    updated.add(lineIndex + 1, value)
+                    saveExtraToolbarRows(updated)
+                    showToolbarCustomizer()
+                }
+            }.apply { isEnabled = lineIndex < rows.lastIndex; alpha = if (lineIndex < rows.lastIndex) 1f else 0.35f })
+            heading.addView(makeBarBtn("＋ Botão", "#2563EB") { addButtonToLine(lineIndex) })
+            heading.addView(makeBarBtn("Excluir linha", "#7F1D1D") {
+                val updated = loadExtraToolbarRows()
+                if (lineIndex in updated.indices) {
+                    updated.removeAt(lineIndex)
+                    saveExtraToolbarRows(updated)
+                    showToolbarCustomizer()
+                }
+            })
+            card.addView(heading)
+
+            if (line.isEmpty()) {
+                card.addView(TextView(this).apply {
+                    text = "Linha vazia — adicione botões para ela aparecer no teclado."
+                    setTextColor(mutedColor)
+                    textSize = 11f
+                    setPadding(0, dp(6), 0, dp(2))
+                })
+            } else {
+                line.forEachIndexed { itemIndex, key ->
+                    val label = toolbarActionItems().firstOrNull { it.key == key }?.label ?: key
+                    val itemRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(4), 0, dp(2))
+                    }
+                    itemRow.addView(TextView(this).apply {
+                        text = label
+                        setTextColor(textColor)
+                        textSize = 12f
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    itemRow.addView(makeBarBtn("↑", buttonColor, textColor) {
+                        val updated = loadExtraToolbarRows()
+                        if (lineIndex in updated.indices && itemIndex > 0 && itemIndex < updated[lineIndex].size) {
+                            val value = updated[lineIndex].removeAt(itemIndex)
+                            updated[lineIndex].add(itemIndex - 1, value)
+                            saveExtraToolbarRows(updated)
+                            showToolbarCustomizer()
+                        }
+                    }.apply { isEnabled = itemIndex > 0; alpha = if (itemIndex > 0) 1f else 0.35f })
+                    itemRow.addView(makeBarBtn("↓", buttonColor, textColor) {
+                        val updated = loadExtraToolbarRows()
+                        if (lineIndex in updated.indices && itemIndex < updated[lineIndex].lastIndex) {
+                            val value = updated[lineIndex].removeAt(itemIndex)
+                            updated[lineIndex].add(itemIndex + 1, value)
+                            saveExtraToolbarRows(updated)
+                            showToolbarCustomizer()
+                        }
+                    }.apply { isEnabled = itemIndex < line.lastIndex; alpha = if (itemIndex < line.lastIndex) 1f else 0.35f })
+                    itemRow.addView(makeBarBtn("←", buttonColor, textColor) {
+                        val updated = loadExtraToolbarRows()
+                        if (lineIndex > 0 && lineIndex < updated.size && itemIndex in updated[lineIndex].indices) {
+                            val value = updated[lineIndex].removeAt(itemIndex)
+                            updated[lineIndex - 1].add(value)
+                            saveExtraToolbarRows(updated)
+                            showToolbarCustomizer()
+                        }
+                    }.apply { isEnabled = lineIndex > 0; alpha = if (lineIndex > 0) 1f else 0.35f })
+                    itemRow.addView(makeBarBtn("→", buttonColor, textColor) {
+                        val updated = loadExtraToolbarRows()
+                        if (lineIndex < updated.lastIndex && lineIndex in updated.indices && itemIndex in updated[lineIndex].indices) {
+                            val value = updated[lineIndex].removeAt(itemIndex)
+                            updated[lineIndex + 1].add(value)
+                            saveExtraToolbarRows(updated)
+                            showToolbarCustomizer()
+                        }
+                    }.apply { isEnabled = lineIndex < rows.lastIndex; alpha = if (lineIndex < rows.lastIndex) 1f else 0.35f })
+                    itemRow.addView(makeBarBtn("✕", "#7F1D1D") {
+                        val updated = loadExtraToolbarRows()
+                        if (lineIndex in updated.indices && itemIndex in updated[lineIndex].indices) {
+                            updated[lineIndex].removeAt(itemIndex)
+                            saveExtraToolbarRows(updated)
+                            showToolbarCustomizer()
+                        }
+                    })
+                    card.addView(itemRow)
+                }
+            }
+            linesContainer.addView(card)
+        }
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        footer.addView(makeBarBtn("＋ Nova linha", "#2563EB") {
+            val updated = loadExtraToolbarRows()
+            updated.add(mutableListOf())
+            saveExtraToolbarRows(updated)
             showToolbarCustomizer()
         })
-        footer.addView(makeBarBtn("Concluir", "#2563EB") {
-            closeDropdown()
+        footer.addView(makeBarBtn("Restaurar linhas extras", buttonColor, textColor) {
+            getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                .edit().remove("toolbar_extra_rows_v1").apply()
+            renderExtraToolbarRows()
+            showToolbarCustomizer()
         })
+        footer.addView(makeBarBtn("Concluir", "#2563EB") { closeDropdown() })
         dropdownGrid.addView(footer)
+
         dropdownPanel.visibility = View.VISIBLE
         ctxScroll.visibility = View.GONE
         tabsScroll.visibility = View.GONE
         toolsScroll.visibility = View.GONE
+        extraToolbarRows.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         keysContainer.visibility = View.GONE
         val root = dropdownPanel.parent as? LinearLayout
@@ -3456,8 +3627,10 @@ class SuperKeyboardService : InputMethodService() {
         ctxScroll.visibility = if (lastHasSelection) View.VISIBLE else View.GONE
         tabsScroll.visibility = View.VISIBLE
         toolsScroll.visibility = View.VISIBLE
+        extraToolbarRows.visibility = if (loadExtraToolbarRows().isEmpty()) View.GONE else View.VISIBLE
         keysContainer.visibility = View.VISIBLE
         renderToolsRow()
+        renderExtraToolbarRows()
         updateSuggestions()
     }
 
