@@ -728,9 +728,10 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
             )
             2 -> listOf(
-                listOf("~","\\u0060","|","•","√","π","÷","×","^","°"),
-                listOf("£","¢","€","¥","{","}","[","]","<",">"),
-                listOf("?123","©","®","™","℅","¶","§","∆","∞","⌫"),
+                // Segunda página de símbolos: ordem agrupada conforme a referência enviada.
+                listOf("√","π","÷","×","∆","∞","≠","≈"),
+                listOf("£","¢","€","¥","¶","§","^","°","~","|"),
+                listOf("©","®","™","✓","{","}","[","]","\\\\","⌫"),
                 listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
             4 -> listOf(
