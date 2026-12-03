@@ -619,6 +619,9 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        lastHasSelection = false
+        latestCursorAnchor = null
+        hideFloatingSelectionToolbar()
         lastSpellQuery = ""
         systemSpellWord = ""
         systemSpellSuggestions = emptyList()
@@ -635,6 +638,7 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        lastHasSelection = false
         hideFloatingSelectionToolbar()
         latestCursorAnchor = null
         super.onFinishInputView(finishingInput)
@@ -741,8 +745,16 @@ class SuperKeyboardService : InputMethodService() {
                 "Itálico" to { transformSel { toUnicodeItalic(it) } },
                 "Sublinhado" to { transformSel { addCombining(it, '\u0332') } },
                 "Tachado" to { transformSel { addCombining(it, '\u0336') } },
-                "🟨 Marcar texto" to { transformSel { "🟨$it🟨" }; Toast.makeText(this@SuperKeyboardService, "Marcação amarela inserida", Toast.LENGTH_SHORT).show() },
+                "🟨 Marcar amarelo" to { transformSel { "🟨$it🟨" }; Toast.makeText(this@SuperKeyboardService, "Marcador amarelo inserido", Toast.LENGTH_SHORT).show() },
+                "🟩 Marcar verde" to { transformSel { "🟩$it🟩" } },
+                "🟦 Marcar azul" to { transformSel { "🟦$it🟦" } },
                 "Limpar estilos" to { transformSel { stripUnicodeStyles(it) } }
+            ))
+            section("ORGANIZAÇÃO", listOf(
+                "Lista com marcadores" to { transformSel { it.lines().joinToString("\\n") { line -> "• $line" } } },
+                "Lista numerada" to { transformSel { it.lines().mapIndexed { i, line -> "${i + 1}. $line" }.joinToString("\\n") } },
+                "Transformar em citação" to { transformSel { it.lines().joinToString("\\n") { line -> "> $line" } } },
+                "Remover marcadores" to { transformSel { it.lines().joinToString("\\n") { line -> line.replaceFirst(Regex("^(\\\\s*[•*\\-]\\\\s*|\\\\s*\\\\d+[.)]\\\\s*)"), "") } } }
             ))
             section("TRANSFORMAÇÃO E UTILIDADES", listOf(
                 "MAIÚSCULAS" to { transformSel { it.uppercase(Locale("pt", "BR")) } },
@@ -760,6 +772,10 @@ class SuperKeyboardService : InputMethodService() {
                 "Simplificar" to { runAiAction("Simplificar", "Reescreva em português simples e fácil de entender, sem perder informações importantes. Retorne somente o texto.") },
                 "Resumir" to { runAiAction("Resumir", "Faça um resumo fiel e conciso do texto. Retorne somente o resumo.") },
                 "Expandir" to { runAiAction("Expandir", "Expanda o texto mantendo a ideia original e acrescentando detalhes úteis. Retorne somente o texto.") },
+                "Tom informal" to { runAiAction("Informal", "Reescreva em tom informal, natural e próximo, preservando o sentido.") },
+                "Transformar em tópicos" to { runAiAction("Tópicos", "Organize as informações em tópicos claros e objetivos.") },
+                "Adaptar para e-mail" to { runAiAction("E-mail", "Adapte o texto para um e-mail bem estruturado, com tom adequado.") },
+                "Explicar texto" to { runAiAction("Explicar", "Explique o texto em português simples, sem alterar seu sentido.") },
                 "Traduzir" to { translateCurrentText() },
                 "Sinônimos" to { showSynonymOptions(false) },
                 "Antônimos" to { showSynonymOptions(true) }
@@ -845,7 +861,12 @@ class SuperKeyboardService : InputMethodService() {
             "importante" to listOf("relevante", "essencial", "significativo"), "inteligente" to listOf("esperto", "sagaz", "perspicaz")
         )
         val options = dictionary[selected.lowercase(Locale("pt", "BR"))]
-        if (options.isNullOrEmpty()) { Toast.makeText(this, "Sem opção local para essa palavra. Use a IA para uma análise mais ampla.", Toast.LENGTH_LONG).show(); return }
+        if (options.isNullOrEmpty()) {
+            runAiAction(if (antonyms) "Antônimos" else "Sinônimos",
+                if (antonyms) "Sugira antônimos adequados para a palavra ou expressão selecionada. Apresente opções curtas em português brasileiro."
+                else "Sugira sinônimos adequados para a palavra ou expressão selecionada. Apresente opções curtas em português brasileiro.")
+            return
+        }
         android.app.AlertDialog.Builder(this).setTitle(if (antonyms) "Antônimos de $selected" else "Sinônimos de $selected")
             .setItems(options.toTypedArray()) { _, which -> transformSel { options[which] } }
             .setNegativeButton("Cancelar", null).show()
