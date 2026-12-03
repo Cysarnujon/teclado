@@ -3716,6 +3716,10 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.addView(makeBarBtn("🔧", if (light) "#DCE6F3" else "#343A46", labelColor) {
             showToolbarCustomizer()
         })
+        // Conversor Universal: fica imediatamente à direita do organizador.
+        toolsRow.addView(makeBarBtn("🔄", if (light) "#DCE6F3" else "#343A46", labelColor) {
+            startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
         renderExtraToolbarRows()
     }
 
