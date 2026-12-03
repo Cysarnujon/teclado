@@ -408,6 +408,7 @@ class SuperKeyboardService : InputMethodService() {
         showAccentKey = prefs.getBoolean("show_accent_key", false)
         autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
+        personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         tts = TextToSpeech(this) { status ->
@@ -1335,14 +1336,17 @@ class SuperKeyboardService : InputMethodService() {
     )
 
     private val correctionCache = LinkedHashMap<String, String?>()
+    private val personalWords = linkedSetOf<String>()
+    private fun dictionaryWords(): List<String> = (commonWords + extendedWords + personalWords).toList()
     private fun bestCorrection(word: String): String? {
         val w = word.lowercase(Locale("pt", "BR"))
         if (correctionCache.containsKey(w)) return correctionCache[w]
-        val result = commonCorrections[w] ?: if (w.length < 4 || w.length > 24) null else {
-            (commonWords + extendedWords).asSequence()
-                .filter { kotlin.math.abs(it.length - w.length) <= 1 }
+        val result = commonCorrections[w] ?: if (w.length < 4 || w.length > 24 || w in personalWords) null else {
+            dictionaryWords().asSequence()
+                .filter { candidate -> candidate != w && kotlin.math.abs(candidate.length - w.length) <= 1 }
+                .filter { candidate -> candidate.firstOrNull() == w.firstOrNull() }
                 .map { it to editDistance(w, it) }
-                .filter { it.second == 1 && it.first != w }
+                .filter { it.second == 1 }
                 .minByOrNull { it.second }?.first
         }
         if (correctionCache.size > 300) correctionCache.clear()
@@ -1419,12 +1423,11 @@ class SuperKeyboardService : InputMethodService() {
         } else {
             commonCorrections[word]?.let { choices.add(it) }
             bestCorrection(word)?.let { if (it != word) choices.add(it) }
-            (commonWords + extendedWords).filter { it.startsWith(word) && it != word }.sortedBy { it.length }.forEach { choices.add(it) }
-            commonWords.asSequence()
-                .filter { kotlin.math.abs(it.length - word.length) <= 1 }
-                .map { it to editDistance(word, it) }
-                .filter { it.second == 1 && it.first != word }
-                .sortedBy { it.second }.forEach { choices.add(it.first) }
+            dictionaryWords().asSequence()
+                .filter { it.startsWith(word) && it != word }
+                .sortedBy { it.length }
+                .take(12)
+                .forEach { choices.add(it) }
             if (choices.size < 8) nextWordFallback.filter { it.startsWith(word) }.forEach { choices.add(it) }
         }
 
@@ -1434,8 +1437,20 @@ class SuperKeyboardService : InputMethodService() {
             else -> ""
         }
         if (flaggedWord.isNotBlank()) {
-            val warning = makeBarBtn("⚠ $flaggedWord", "#7F1D1D") {
+            val best = bestCorrection(flaggedWord)
+            val warningLabel = if (best != null && best != flaggedWord) "⚠ " + flaggedWord + " → " + best else "⚠ " + flaggedWord
+            val warning = makeBarBtn(warningLabel, "#7F1D1D") {
                 showWordCorrections(flaggedWord, word.isBlank())
+            }.apply {
+                setOnLongClickListener {
+                    personalWords.add(flaggedWord)
+                    getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                        .putStringSet("personal_words_pt", personalWords.toSet()).apply()
+                    correctionCache.remove(flaggedWord)
+                    Toast.makeText(this@SuperKeyboardService, "Palavra adicionada ao dicionário pessoal", Toast.LENGTH_SHORT).show()
+                    updateSuggestions()
+                    true
+                }
             }
             warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
@@ -1468,11 +1483,11 @@ class SuperKeyboardService : InputMethodService() {
         val options = linkedSetOf<String>()
         commonCorrections[normalized]?.let { options.add(it) }
         bestCorrection(normalized)?.let { if (it != normalized) options.add(it) }
-        commonWords.asSequence()
-            .filter { kotlin.math.abs(it.length - normalized.length) <= 1 }
+        dictionaryWords().asSequence()
+            .filter { it.firstOrNull() == normalized.firstOrNull() && kotlin.math.abs(it.length - normalized.length) <= 1 }
             .map { it to editDistance(normalized, it) }
             .filter { it.second == 1 && it.first != normalized }
-            .sortedBy { it.second }
+            .take(5)
             .forEach { options.add(it.first) }
         if (options.isEmpty()) {
             Toast.makeText(this, "Não encontrei uma correção segura para essa palavra.", Toast.LENGTH_SHORT).show()
