@@ -3246,6 +3246,116 @@ class SuperKeyboardService : InputMethodService() {
         tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
     }
 
+    private fun toolbarCatalogCategories(): List<Pair<String, List<ToolbarActionItem>>> {
+        val categories = linkedMapOf<String, MutableList<ToolbarActionItem>>()
+        fun add(category: String, item: ToolbarActionItem) {
+            val list = categories.getOrPut(category) { mutableListOf() }
+            if (list.none { it.key == item.key }) list.add(item)
+        }
+        getTabs().forEach { tab ->
+            val category = when (tab.id) {
+                "texto" -> "Edição e formatação"
+                "paragrafo" -> "Parágrafos e listas"
+                "blocos" -> "Blocos e estruturas"
+                "inserir" -> "Inserção e símbolos"
+                "conexoes" -> "Conexões e produtividade"
+                "referencias" -> "Documentos e referências"
+                "revisao" -> "Revisão e acessibilidade"
+                else -> "Outras ferramentas"
+            }
+            tab.quickBtns.forEach { (label, action) ->
+                add(category, ToolbarActionItem("quick:$label", label, action))
+            }
+            tab.groups.forEach { group ->
+                group.items.forEach { (label, action) ->
+                    add(category, ToolbarActionItem("tool:${group.title}:$label", label, action))
+                }
+            }
+        }
+        toolbarActionItems().filter { it.kind == "fixed" || it.kind == "ai" }.forEach { item ->
+            val category = when (item.key) {
+                "fixed:voice" -> "Revisão e acessibilidade"
+                "fixed:translate" -> "Revisão e acessibilidade"
+                "fixed:clipboard" -> "Produtividade e textos rápidos"
+                "fixed:edit", "fixed:undo", "fixed:redo" -> "Edição e navegação"
+                else -> "Inteligência artificial"
+            }
+            add(category, item)
+        }
+        fun pending(category: String, id: String, label: String) {
+            add(category, ToolbarActionItem("catalog:$id", label, {
+                Toast.makeText(
+                    this,
+                    "Este recurso depende do aplicativo de edição ou de uma integração ainda não disponível no teclado.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }, "external"))
+        }
+        listOf(
+            "Edição e formatação" to listOf(
+                "Duplicar texto", "Mover texto", "Colar sem formatação", "Colar mantendo formatação",
+                "Inserir quebra de seção", "Cor do texto", "Cor de destaque", "Tamanho da fonte",
+                "Espaçamento entre caracteres", "Copiar formatação", "Aplicar formatação",
+                "Sombra de texto", "Contorno de texto", "Texto em colunas", "Texto vertical"
+            ),
+            "Parágrafos e listas" to listOf(
+                "Alinhar à esquerda", "Centralizar parágrafo", "Alinhar à direita", "Justificar",
+                "Espaçamento entre linhas", "Espaçamento antes do parágrafo", "Espaçamento depois do parágrafo",
+                "Lista multinível", "Aumentar nível da lista", "Diminuir nível da lista",
+                "Classificar texto", "Mostrar caracteres ocultos", "Remover espaços duplicados",
+                "Remover linhas vazias", "Selecionar parágrafo"
+            ),
+            "Revisão e acessibilidade" to listOf(
+                "Verificar gramática", "Corrigir pontuação", "Corrigir concordância", "Corrigir acentuação",
+                "Sinônimos", "Antônimos", "Dicionário", "Detectar idioma", "Comparar textos",
+                "Identificar repetições", "Identificar erros de digitação", "Controlar alterações",
+                "Aceitar alterações", "Rejeitar alterações", "Inserir comentário"
+            ),
+            "Inserção e símbolos" to listOf(
+                "Inserir imagem", "Inserir hiperlink", "Inserir caixa de texto", "Inserir formas",
+                "Inserir assinatura", "Inserir caractere especial", "Inserir equação", "Inserir nota",
+                "Inserir quebra de página real", "Inserir quebra de linha"
+            ),
+            "Documentos e referências" to listOf(
+                "Cabeçalho", "Rodapé", "Número de página", "Sumário automático", "Atualizar sumário",
+                "Criar índice", "Nota de rodapé real", "Nota de fim", "Criar citação",
+                "Bibliografia automática", "Inserir legenda", "Referência cruzada", "Criar marcador",
+                "Modelo de documento", "Formulário preenchível"
+            ),
+            "Inteligência artificial" to listOf(
+                "Corrigir texto com IA", "Reescrever texto", "Melhorar escrita", "Simplificar texto",
+                "Expandir texto", "Resumir texto", "Alterar tom da escrita", "Tornar texto profissional",
+                "Tornar texto formal", "Tornar texto informal", "Transformar em tópicos",
+                "Transformar tópicos em texto", "Criar introdução", "Criar conclusão",
+                "Criar títulos", "Gerar ideias", "Continuar escrita", "Explicar texto",
+                "Traduzir mantendo o sentido", "Adaptar para e-mail", "Adaptar para relatório"
+            ),
+            "Produtividade e textos rápidos" to listOf(
+                "Textos favoritos", "Frases prontas", "Respostas rápidas", "Assinaturas",
+                "Modelos de mensagens", "Modelos de e-mail", "Modelos de documentos",
+                "Expansor de abreviações", "Atalhos personalizados", "Blocos reutilizáveis",
+                "Histórico de textos copiados", "Fixar textos importantes", "Notas rápidas"
+            ),
+            "Símbolos e caracteres" to listOf(
+                "Símbolos matemáticos", "Símbolos monetários", "Símbolos técnicos", "Símbolos científicos",
+                "Letras gregas", "Setas", "Frações", "Números especiais", "Caracteres Unicode",
+                "Espaços especiais", "Travessões", "Aspas especiais", "Copyright e marca registrada"
+            ),
+            "Edição e navegação" to listOf(
+                "Ir para o início do texto", "Ir para o final do texto", "Palavra anterior",
+                "Palavra seguinte", "Parágrafo anterior", "Próximo parágrafo", "Navegar entre títulos",
+                "Navegar entre comentários", "Navegar entre alterações", "Histórico de edição",
+                "Painel de navegação", "Atalhos de edição", "Favoritar ferramenta"
+            )
+        ).forEach { (category, labels) ->
+            labels.forEachIndexed { index, label ->
+                val id = category.hashCode().toString() + "_" + index
+                pending(category, id, label)
+            }
+        }
+        return categories.map { it.key to it.value.toList() }
+    }
+
     private fun toolbarActionItems(): List<ToolbarActionItem> {
         val tab = getTabs().find { it.id == activeTabId } ?: return emptyList()
         val items = mutableListOf<ToolbarActionItem>()
@@ -3378,7 +3488,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun renderExtraToolbarRows() {
         if (!::extraToolbarRows.isInitialized) return
         val rows = loadExtraToolbarRows()
-        val actions = toolbarActionItems().associateBy { it.key }
+        val actions = toolbarCatalogCategories().flatMap { it.second }.associateBy { it.key }
         val labels = extraToolbarObject("toolbar_extra_labels_v1")
         val groups = extraToolbarObject("toolbar_extra_groups_v1")
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
@@ -3460,7 +3570,8 @@ class SuperKeyboardService : InputMethodService() {
         val cardColor = if (light) Color.WHITE else Color.parseColor("#25272D")
         val borderColor = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#3F3F46")
         val buttonColor = if (light) "#E8EAED" else "#343A46"
-        val actions = toolbarActionItems()
+        val catalog = toolbarCatalogCategories()
+        val actions = catalog.flatMap { it.second }
         val actionMap = actions.associateBy { it.key }
         val selected = linkedSetOf<String>()
 
@@ -3478,6 +3589,34 @@ class SuperKeyboardService : InputMethodService() {
             if (rows.isEmpty()) { message("Crie uma linha primeiro."); return }
             android.app.AlertDialog.Builder(this).setTitle("Escolha a linha")
                 .setItems(rows.indices.map { "Linha " + (it + 1) }.toTypedArray()) { _, which -> done(which) }.show()
+        }
+        fun addButtonsToRow(rowIndex: Int) {
+            val rows = loadExtraToolbarRows()
+            if (rowIndex !in rows.indices) { message("Crie uma linha primeiro."); return }
+            val existing = rows.flatten().toSet()
+            val availableCategories = catalog.map { it.first to it.second.filter { item -> item.key !in existing && item.kind != "ai" } }
+                .filter { it.second.isNotEmpty() }
+            if (availableCategories.isEmpty()) { message("Todos os botões do catálogo já foram adicionados."); return }
+            android.app.AlertDialog.Builder(this).setTitle("Escolha uma categoria")
+                .setItems(availableCategories.map { "${it.first} (${it.second.size})" }.toTypedArray()) { _, categoryIndex ->
+                    val (categoryName, categoryItems) = availableCategories[categoryIndex]
+                    val checked = BooleanArray(categoryItems.size)
+                    android.app.AlertDialog.Builder(this).setTitle(categoryName)
+                        .setMultiChoiceItems(categoryItems.map { it.label }.toTypedArray(), checked) { _, which, value -> checked[which] = value }
+                        .setNegativeButton("Voltar", null)
+                        .setPositiveButton("Adicionar") { _, _ ->
+                            val latest = loadExtraToolbarRows()
+                            if (rowIndex in latest.indices) {
+                                val chosen = categoryItems.indices.filter { checked[it] }.map { categoryItems[it].key }
+                                if (chosen.isNotEmpty()) {
+                                    rememberToolbarChange()
+                                    latest[rowIndex].addAll(chosen.filter { key -> latest.flatten().none { it == key } })
+                                    saveExtraToolbarRows(latest)
+                                    refresh()
+                                }
+                            }
+                        }.show()
+                }.show()
         }
         fun askText(title: String, initial: String = "", done: (String) -> Unit) {
             val field = EditText(this).apply { setText(initial); setTextColor(ink); setSingleLine(true) }
@@ -3502,26 +3641,21 @@ class SuperKeyboardService : InputMethodService() {
             setTextColor(muted); textSize = 12f; setPadding(dp(8), dp(4), dp(8), dp(8))
         })
 
+        catalog.forEach { (category, itemsInCategory) ->
+            val line = TextView(this).apply {
+                text = "$category · ${itemsInCategory.size} ferramentas"
+                setTextColor(ink)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), dp(7), dp(8), dp(3))
+            }
+            dropdownGrid.addView(line)
+        }
+
         controls("＋ Criar linha" to {
             val rows = loadExtraToolbarRows(); rows.add(mutableListOf()); rowsChanged(rows)
-        }, "＋ Adicionar botões" to {
-            chooseRow { rowIndex ->
-                val rows = loadExtraToolbarRows()
-                val existing = rows.flatten().toSet()
-                val available = actions.filter { it.key !in existing && it.kind != "ai" }
-                if (available.isEmpty()) { message("Não há outros botões disponíveis nesta aba."); return@chooseRow }
-                val checked = BooleanArray(available.size)
-                android.app.AlertDialog.Builder(this).setTitle("Adicionar à linha " + (rowIndex + 1))
-                    .setMultiChoiceItems(available.map { it.label }.toTypedArray(), checked) { _, which, value -> checked[which] = value }
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Adicionar") { _, _ ->
-                        val latest = loadExtraToolbarRows()
-                        if (rowIndex in latest.indices) {
-                            val chosen = available.indices.filter { checked[it] }.map { available[it].key }
-                            if (chosen.isNotEmpty()) { rememberToolbarChange(); latest[rowIndex].addAll(chosen); saveExtraToolbarRows(latest); refresh() }
-                        }
-                    }.show()
-            }
+        }, "＋ Catálogo por categoria" to {
+            chooseRow { rowIndex -> addButtonsToRow(rowIndex) }
         })
 
         controls("Mover seleção" to {
@@ -3600,19 +3734,7 @@ class SuperKeyboardService : InputMethodService() {
                 if (rowIndex < data.lastIndex) { rememberToolbarChange(); val moved = data.removeAt(rowIndex); data.add(rowIndex + 1, moved); saveExtraToolbarRows(data); refresh() }
             }.apply { isEnabled = rowIndex < rows.lastIndex; alpha = if (rowIndex < rows.lastIndex) 1f else .35f })
             header.addView(makeBarBtn("＋", buttonColor, ink) {
-                val data = loadExtraToolbarRows()
-                val existing = data.flatten().toSet()
-                val available = actions.filter { it.key !in existing && it.kind != "ai" }
-                if (available.isNotEmpty()) {
-                    val checked = BooleanArray(available.size)
-                    android.app.AlertDialog.Builder(this).setTitle("Adicionar botões")
-                        .setMultiChoiceItems(available.map { it.label }.toTypedArray(), checked) { _, which, value -> checked[which] = value }
-                        .setNegativeButton("Cancelar", null).setPositiveButton("Adicionar") { _, _ ->
-                            val latest = loadExtraToolbarRows()
-                            val chosen = available.indices.filter { checked[it] }.map { available[it].key }
-                            if (rowIndex in latest.indices && chosen.isNotEmpty()) { rememberToolbarChange(); latest[rowIndex].addAll(chosen); saveExtraToolbarRows(latest); refresh() }
-                        }.show()
-                }
+                addButtonsToRow(rowIndex)
             })
             header.addView(makeBarBtn("✕", "#7F1D1D", Color.WHITE) {
                 val data = loadExtraToolbarRows()
