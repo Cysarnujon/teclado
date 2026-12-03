@@ -572,8 +572,15 @@ class SuperKeyboardService : InputMethodService() {
             1 -> listOf(
                 listOf("1","2","3","4","5","6","7","8","9","0"),
                 listOf("@","#","$","_","&","-","+","(",")","/"),
-                listOf("=\\<","*","\"","'",":",";","!","?","⌫"),
-                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
+                listOf("=\\<","*","\\\"","'",":",";","!","?","⌫"),
+                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "1234", "ESPAÇO", ".", "↵")
+            )
+            3 -> listOf(
+                listOf("7","8","9","÷"),
+                listOf("4","5","6","×"),
+                listOf("1","2","3","−"),
+                listOf("!?#","0",",","+","⌫"),
+                listOf("ABC","ESPAÇO","↵")
             )
             2 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
@@ -616,10 +623,10 @@ class SuperKeyboardService : InputMethodService() {
             rowKeys.forEach { key ->
                 val weight = when (key) {
                     "ESPAÇO" -> 3.6f
-                    "⇧", "⇪", "⌫", "?123", "ABC", "↵" -> 1.45f
+                    "⇧", "⇪", "⌫", "?123", "ABC", "1234", "!?#", "↵" -> 1.45f
                     else -> 1f
                 }
-                val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","😀","↵","=\\<")
+                val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","1234","!?#","áé","🌐","😀","↵","=\\<","÷","×","−","+")
                 val palette = when (keyboardTheme) {
                     "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
                     "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
@@ -649,10 +656,10 @@ class SuperKeyboardService : InputMethodService() {
                 keysContainer.setBackgroundColor(keyboardBg)
 
                 val btn = Button(this).apply {
-                    text = if (key == "ESPAÇO") "Espaço" else key
+                    text = when (key) { "ESPAÇO" -> "Espaço"; "1234" -> "1 2\n3 4"; else -> key }
                     isAllCaps = false
                     setTextColor(textColor)
-                    val baseFontSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC") 12f else 16f
+                    val baseFontSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC" || key == "1234" || key == "!?#") 12f else 16f
                     textSize = baseFontSize * keyFontScale / 100f
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
@@ -1043,6 +1050,8 @@ class SuperKeyboardService : InputMethodService() {
                 renderKeyboardKeys()
             }
             "?123" -> { keyLayer = 1; renderKeyboardKeys() }
+            "1234" -> { keyLayer = 3; renderKeyboardKeys() }
+            "!?#" -> { keyLayer = 1; renderKeyboardKeys() }
             "ABC" -> { keyLayer = 0; renderKeyboardKeys() }
             "áé" -> { keyLayer = if (keyLayer == 2) 0 else 2; renderKeyboardKeys() }
             "=\\<" -> { keyLayer = 2; renderKeyboardKeys() }
