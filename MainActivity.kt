@@ -801,8 +801,7 @@ class SuperKeyboardService : InputMethodService() {
         val marker = anchor ?: latestCursorAnchor
         if (marker != null && marker.insertionMarkerHorizontal.isFinite() && marker.insertionMarkerTop.isFinite()) {
             runCatching {
-                val values = FloatArray(9); marker.getMatrix(values)
-                val matrix = Matrix().apply { setValues(values) }
+                val matrix = marker.getMatrix()
                 val point = floatArrayOf(marker.insertionMarkerHorizontal, marker.insertionMarkerTop)
                 matrix.mapPoints(point)
                 if (point[0].isFinite() && point[1].isFinite()) {
