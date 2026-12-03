@@ -334,7 +334,15 @@ class WordKeyboardService : InputMethodService() {
     private fun unicodeItalic(s:String)=mapUnicode(s,0x1D434,0x1D44E,null,mapOf('h' to 0x210E))
     private fun mapUnicode(s:String,u:Int,l:Int,d:Int?,special:Map<Char,Int> = emptyMap()):String{
         val out=StringBuilder()
-        s.forEach{c->when{special.containsKey(c)->out.appendCodePoint(special[c]!!);c in 'A'..'Z'->out.appendCodePoint(u+c-'A');c in 'a'..'z'->out.appendCodePoint(l+c-'a');d!=null&&c in '0'..'9'->out.appendCodePoint(d+c-'0');else->out.append(c)}}
+        s.forEach { c ->
+            when {
+                special.containsKey(c) -> out.appendCodePoint(special[c]!!)
+                c in 'A'..'Z' -> out.appendCodePoint(u + (c.code - 'A'.code))
+                c in 'a'..'z' -> out.appendCodePoint(l + (c.code - 'a'.code))
+                d != null && c in '0'..'9' -> out.appendCodePoint(d + (c.code - '0'.code))
+                else -> out.append(c)
+            }
+        }
         return out.toString()
     }
     private fun superscript(s:String)=s.map{mapOf('0' to '⁰','1' to '¹','2' to '²','3' to '³','4' to '⁴','5' to '⁵','6' to '⁶','7' to '⁷','8' to '⁸','9' to '⁹','a' to 'ᵃ','b' to 'ᵇ','c' to 'ᶜ','x' to 'ˣ')[it.lowercaseChar()]?:it}.joinToString("")
@@ -342,9 +350,14 @@ class WordKeyboardService : InputMethodService() {
     private fun stripUnicode(s:String):String{
         val out=StringBuilder();var i=0
         while(i<s.length){val cp=s.codePointAt(i);val mapped=when(cp){
-            in 0x1D400..0x1D419->'A'+cp-0x1D400;in 0x1D41A..0x1D433->'a'+cp-0x1D41A
-            in 0x1D434..0x1D44D->'A'+cp-0x1D434;in 0x1D44E..0x1D467->'a'+cp-0x1D44E
-            in 0x1D7CE..0x1D7D7->'0'+cp-0x1D7CE;0x210E->'h'.code;else->-1}
+            in 0x1D400..0x1D419 -> 'A'.code + (cp - 0x1D400)
+            in 0x1D41A..0x1D433 -> 'a'.code + (cp - 0x1D41A)
+            in 0x1D434..0x1D44D -> 'A'.code + (cp - 0x1D434)
+            in 0x1D44E..0x1D467 -> 'a'.code + (cp - 0x1D44E)
+            in 0x1D7CE..0x1D7D7 -> '0'.code + (cp - 0x1D7CE)
+            0x210E -> 'h'.code
+            else -> -1
+        }
             if(mapped>=0)out.append(mapped.toChar()) else if(cp!=0x0332&&cp!=0x0336)out.appendCodePoint(cp)
             i+=Character.charCount(cp)
         };return out.toString()
