@@ -229,6 +229,15 @@ class SuperKeyboardService : InputMethodService() {
     private var paletteGradientEnd = "#2563EB"
     private var keyHeight = 42
     private var keyFontScale = 130
+    // Personalização de disposição: editável somente dentro das Configurações.
+    private val customKeyWidths = mutableMapOf<String, Int>()
+    private val customKeyHeights = mutableMapOf<String, Int>()
+    private var layoutEditorActive = false
+    private var layoutEditorOriginalLayer = 0
+    private var layoutEditorLayer = 0
+    private var layoutEditorRows = mutableListOf<MutableList<String>>()
+    private val pendingKeyLayouts = mutableMapOf<Int, MutableList<MutableList<String>>>()
+    private var selectedLayoutPosition: Pair<Int, Int>? = null
     private var keyVibrationEnabled = true
     private var keySoundEnabled = false
     private var keySoundStyle = "Suave"
@@ -425,6 +434,7 @@ class SuperKeyboardService : InputMethodService() {
             prefs.edit().putInt("key_height", keyHeight).apply()
         }
         keyFontScale = prefs.getInt("key_font_scale", 130).coerceIn(85, 200)
+        loadCustomKeySizesFromPrefs()
         keyVibrationEnabled = prefs.getBoolean("key_vibration", true)
         keySoundEnabled = prefs.getBoolean("key_sound", false)
         keySoundStyle = prefs.getString("key_sound_style", "Suave") ?: "Suave"
@@ -741,11 +751,13 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        rows.forEach { rowKeys ->
+        val displayRows = loadCustomKeyRows(rows)
+        displayRows.forEach { rowKeys ->
+            val rowHeight = rowKeys.maxOfOrNull { customKeyHeights[it] ?: keyHeight } ?: keyHeight
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(keyHeight)).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(rowHeight)).apply {
                     bottomMargin = dp(4)
                 }
             }
@@ -756,6 +768,8 @@ class SuperKeyboardService : InputMethodService() {
                     "⇧", "⇪", "⌫", "?123", "ABC", "↵" -> 1.45f
                     else -> 1f
                 }
+                val widthPercent = (customKeyWidths[key] ?: 100).coerceIn(50, 200)
+                val adjustedWeight = weight * widthPercent / 100f
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","😀","↵","=\\<")
                 val palette = when (keyboardTheme) {
                     "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
@@ -822,7 +836,8 @@ class SuperKeyboardService : InputMethodService() {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(customKeyHeights[key] ?: rowHeight), adjustedWeight).apply {
+                        gravity = Gravity.CENTER_VERTICAL
                         setMargins(0, 0, 0, 0)
                     }
                 }
@@ -2290,6 +2305,9 @@ class SuperKeyboardService : InputMethodService() {
                 .setPositiveButton("Entendi", null).show()
         }
 
+        section("PERSONALIZAR DISPOSIÇÃO")
+        setting("Organizar posições, fileiras e tamanho das teclas") { openKeyLayoutEditor() }
+
         section("APARÊNCIA")
         listOf("Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
             setting("Tema: $option" + if (keyboardTheme == option) " ✓" else "") {
@@ -2360,6 +2378,400 @@ class SuperKeyboardService : InputMethodService() {
 
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         renderToolsRow()
+    }
+
+    // ==================== EDITOR DE DISPOSIÇÃO DAS TECLAS ====================
+
+    private fun layoutProfileKey(layer: Int): String =
+        "custom_key_layout_${keyboardLayout}_${keyboardLanguage}_${layer}"
+
+    private fun normalizeLayoutKey(key: String): String =
+        if (key.length == 1 && key[0].isLetter()) key.lowercase(Locale.ROOT) else key
+
+    private fun loadCustomKeySizesFromPrefs() {
+        customKeyWidths.clear()
+        customKeyHeights.clear()
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        prefs.getStringSet("custom_key_widths", emptySet())?.forEach { entry ->
+            val split = entry.lastIndexOf('|')
+            if (split > 0) entry.substring(split + 1).toIntOrNull()?.let {
+                customKeyWidths[entry.substring(0, split)] = it.coerceIn(50, 200)
+            }
+        }
+        prefs.getStringSet("custom_key_heights", emptySet())?.forEach { entry ->
+            val split = entry.lastIndexOf('|')
+            if (split > 0) entry.substring(split + 1).toIntOrNull()?.let {
+                customKeyHeights[entry.substring(0, split)] = it.coerceIn(24, 72)
+            }
+        }
+    }
+
+    private fun persistCustomKeySizes() {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putStringSet("custom_key_widths", customKeyWidths.map { "${it.key}|${it.value}" }.toSet())
+            .putStringSet("custom_key_heights", customKeyHeights.map { "${it.key}|${it.value}" }.toSet())
+            .apply()
+    }
+
+    private fun rowsToJson(rows: List<List<String>>): org.json.JSONArray {
+        val result = org.json.JSONArray()
+        rows.forEach { row ->
+            val jsonRow = org.json.JSONArray()
+            row.forEach { jsonRow.put(normalizeLayoutKey(it)) }
+            result.put(jsonRow)
+        }
+        return result
+    }
+
+    private fun jsonToRows(json: org.json.JSONArray): MutableList<MutableList<String>> {
+        val result = mutableListOf<MutableList<String>>()
+        for (i in 0 until json.length()) {
+            val rowJson = json.optJSONArray(i) ?: continue
+            val row = mutableListOf<String>()
+            for (j in 0 until rowJson.length()) {
+                val key = rowJson.optString(j, "")
+                if (key.isNotEmpty()) row.add(normalizeLayoutKey(key))
+            }
+            if (row.isNotEmpty()) result.add(row)
+        }
+        return result
+    }
+
+    private fun loadCustomKeyRows(defaultRows: List<List<String>>): List<List<String>> {
+        val raw = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .getString(layoutProfileKey(keyLayer), "") ?: ""
+        if (raw.isBlank()) return defaultRows
+        return runCatching {
+            val parsed = jsonToRows(org.json.JSONArray(raw))
+            val expected = defaultRows.flatten().map(::normalizeLayoutKey).groupingBy { it }.eachCount()
+            val actual = parsed.flatten().groupingBy { it }.eachCount()
+            if (parsed.isEmpty() || expected != actual) return@runCatching defaultRows
+            parsed.map { row ->
+                row.map { key ->
+                    if (keyLayer == 0 && key.length == 1 && key[0].isLetter() && shiftState > 0)
+                        key.uppercase(Locale.ROOT) else key
+                }
+            }
+        }.getOrDefault(defaultRows)
+    }
+
+    private fun captureRenderedKeyRows(): MutableList<MutableList<String>> {
+        val result = mutableListOf<MutableList<String>>()
+        for (i in 0 until keysContainer.childCount) {
+            val rowView = keysContainer.getChildAt(i) as? LinearLayout ?: continue
+            val row = mutableListOf<String>()
+            for (j in 0 until rowView.childCount) {
+                val button = rowView.getChildAt(j) as? Button ?: continue
+                val label = button.text?.toString().orEmpty()
+                if (label.isNotBlank()) {
+                    row.add(normalizeLayoutKey(if (label == "Espaço") "ESPAÇO" else label))
+                }
+            }
+            if (row.isNotEmpty()) result.add(row)
+        }
+        return result
+    }
+
+    private fun saveCustomKeyRows(layer: Int, rows: List<List<String>>) {
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putString(layoutProfileKey(layer), rowsToJson(rows).toString())
+            .apply()
+    }
+
+    private fun openKeyLayoutEditor() {
+        layoutEditorActive = true
+        layoutEditorOriginalLayer = keyLayer
+        layoutEditorLayer = keyLayer.coerceIn(0, 2)
+        pendingKeyLayouts.clear()
+        selectedLayoutPosition = null
+        layoutEditorRows = captureRenderedKeyRows()
+        if (layoutEditorRows.isEmpty()) {
+            renderKeyboardKeys()
+            layoutEditorRows = captureRenderedKeyRows()
+        }
+        renderKeyLayoutEditor()
+    }
+
+    private fun renderKeyLayoutEditor() {
+        dropdownGrid.removeAllViews()
+        dropdownTitle.text = "↔ Personalizar disposição"
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(12))
+        }
+        val intro = TextView(this).apply {
+            text = "Mantenha uma tecla pressionada para arrastar. Toque em duas teclas para trocar suas posições. Tudo aqui é uma prévia: nada muda no teclado até tocar em Aplicar."
+            setTextColor(Color.parseColor("#475569"))
+            textSize = 12f
+            setPadding(dp(8), dp(8), dp(8), dp(12))
+        }
+        page.addView(intro)
+
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(0 to "Letras", 1 to "Símbolos", 2 to "Acentos").forEach { (layer, label) ->
+            val b = makeBarBtn(label, if (layoutEditorLayer == layer) "#2563EB" else "#334155")
+            b.layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2), 0, dp(2), dp(6)) }
+            b.setOnClickListener {
+                pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
+                layoutEditorLayer = layer
+                keyLayer = layer
+                renderKeyboardKeys()
+                layoutEditorRows = pendingKeyLayouts[layer]?.map { it.toMutableList() }?.toMutableList()
+                    ?: captureRenderedKeyRows()
+                selectedLayoutPosition = null
+                renderKeyLayoutEditor()
+            }
+            modes.addView(b)
+        }
+        page.addView(modes)
+
+        val previewTitle = TextView(this).apply {
+            text = "PRÉVIA DO TECLADO — ${listOf("Letras", "Símbolos", "Acentos")[layoutEditorLayer]}"
+            setTextColor(Color.parseColor("#1D4ED8"))
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        }
+        page.addView(previewTitle)
+
+        layoutEditorRows.forEachIndexed { rowIndex, rowKeys ->
+            val rowView = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(3), dp(2), dp(3))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#E2E8F0"))
+                    cornerRadius = dp(8).toFloat()
+                }
+                setOnDragListener { _, event ->
+                    when (event.action) {
+                        android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                        android.view.DragEvent.ACTION_DROP -> {
+                            val source = event.localState as? Pair<*, *>
+                            val fromRow = source?.first as? Int
+                            val fromIndex = source?.second as? Int
+                            if (fromRow != null && fromIndex != null) moveLayoutKey(fromRow, fromIndex, rowIndex, rowKeys.size)
+                            true
+                        }
+                        else -> true
+                    }
+                }
+            }
+            rowKeys.forEachIndexed { keyIndex, key ->
+                val selected = selectedLayoutPosition == (rowIndex to keyIndex)
+                val chip = makeBarBtn(if (key == "ESPAÇO") "Espaço" else key,
+                    if (selected) "#2563EB" else "#FFFFFF",
+                    Color.parseColor(if (selected) "#FFFFFF" else "#1F2937"))
+                val width = (customKeyWidths[key] ?: 100).coerceIn(50, 200) / 100f
+                chip.layoutParams = LinearLayout.LayoutParams(0, dp(customKeyHeights[key] ?: 40), width).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+                chip.setOnClickListener {
+                    val first = selectedLayoutPosition
+                    if (first == null) {
+                        selectedLayoutPosition = rowIndex to keyIndex
+                    } else if (first == (rowIndex to keyIndex)) {
+                        selectedLayoutPosition = null
+                    } else {
+                        swapLayoutKeys(first.first, first.second, rowIndex, keyIndex)
+                        selectedLayoutPosition = null
+                    }
+                    renderKeyLayoutEditor()
+                }
+                chip.setOnLongClickListener {
+                    val clip = android.content.ClipData.newPlainText("keyboard-key", key)
+                    chip.startDragAndDrop(clip, View.DragShadowBuilder(chip), rowIndex to keyIndex, 0)
+                    true
+                }
+                chip.setOnDragListener { _, event ->
+                    when (event.action) {
+                        android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                        android.view.DragEvent.ACTION_DROP -> {
+                            val source = event.localState as? Pair<*, *>
+                            val fromRow = source?.first as? Int
+                            val fromIndex = source?.second as? Int
+                            if (fromRow != null && fromIndex != null) moveLayoutKey(fromRow, fromIndex, rowIndex, keyIndex)
+                            true
+                        }
+                        else -> true
+                    }
+                }
+                rowView.addView(chip)
+            }
+            page.addView(rowView)
+        }
+
+        val selectedKey = selectedLayoutPosition?.let { pos ->
+            layoutEditorRows.getOrNull(pos.first)?.getOrNull(pos.second)
+        }
+        val selectedLabel = TextView(this).apply {
+            text = selectedKey?.let { "Selecionada: ${if (it == "ESPAÇO") "Espaço" else it}" }
+                ?: "Selecione uma tecla para ajustar tamanho ou mover de fileira."
+            setTextColor(Color.parseColor("#334155"))
+            textSize = 12f
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        }
+        page.addView(selectedLabel)
+
+        fun control(label: String, action: () -> Unit) {
+            val button = makeBarBtn(label, "#334155")
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            }
+            button.setOnClickListener { action() }
+            page.addView(button)
+        }
+        control("Mover selecionada para outra fileira") { moveSelectedKeyToRow() }
+        control("Ajustar largura da tecla selecionada") { adjustSelectedKeySize(width = true) }
+        control("Ajustar altura da tecla selecionada") { adjustSelectedKeySize(width = false) }
+        control("Salvar como layout personalizado") { saveNamedKeyLayout() }
+        control("Meus layouts salvos") { showSavedKeyLayouts() }
+        control("Restaurar disposição original do Gboard") { restoreOriginalKeyLayout() }
+        control("Aplicar alterações") { applyKeyLayoutChanges() }
+        control("Voltar às configurações") {
+            layoutEditorActive = false
+            pendingKeyLayouts.clear()
+            selectedLayoutPosition = null
+            keyLayer = layoutEditorOriginalLayer
+            loadCustomKeySizesFromPrefs()
+            renderKeyboardKeys()
+            showKeyboardSettings()
+        }
+        dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun moveLayoutKey(fromRow: Int, fromIndex: Int, toRow: Int, toIndex: Int) {
+        if (fromRow !in layoutEditorRows.indices || toRow !in layoutEditorRows.indices) return
+        if (fromIndex !in layoutEditorRows[fromRow].indices) return
+        val moving = layoutEditorRows[fromRow].removeAt(fromIndex)
+        val adjustedIndex = if (fromRow == toRow && fromIndex < toIndex) toIndex - 1 else toIndex
+        layoutEditorRows[toRow].add(adjustedIndex.coerceIn(0, layoutEditorRows[toRow].size), moving)
+        selectedLayoutPosition = null
+        renderKeyLayoutEditor()
+    }
+
+    private fun swapLayoutKeys(rowA: Int, indexA: Int, rowB: Int, indexB: Int) {
+        if (rowA !in layoutEditorRows.indices || rowB !in layoutEditorRows.indices) return
+        if (indexA !in layoutEditorRows[rowA].indices || indexB !in layoutEditorRows[rowB].indices) return
+        val temp = layoutEditorRows[rowA][indexA]
+        layoutEditorRows[rowA][indexA] = layoutEditorRows[rowB][indexB]
+        layoutEditorRows[rowB][indexB] = temp
+    }
+
+    private fun moveSelectedKeyToRow() {
+        val selected = selectedLayoutPosition ?: run {
+            Toast.makeText(this, "Selecione uma tecla primeiro.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = layoutEditorRows.indices.map { "Fileira ${it + 1}" }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("Mover tecla para")
+            .setItems(labels) { _, which ->
+                val key = layoutEditorRows.getOrNull(selected.first)?.getOrNull(selected.second) ?: return@setItems
+                layoutEditorRows[selected.first].removeAt(selected.second)
+                layoutEditorRows[which].add(key)
+                selectedLayoutPosition = null
+                renderKeyLayoutEditor()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun adjustSelectedKeySize(width: Boolean) {
+        val selected = selectedLayoutPosition ?: run {
+            Toast.makeText(this, "Selecione uma tecla primeiro.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val key = layoutEditorRows.getOrNull(selected.first)?.getOrNull(selected.second) ?: return
+        val options = if (width) listOf(60, 75, 85, 100, 115, 130, 150, 175, 200)
+            else listOf(28, 32, 36, 40, 42, 46, 50, 56, 60, 64, 72)
+        val current = if (width) customKeyWidths[key] ?: 100 else customKeyHeights[key] ?: keyHeight
+        val labels = options.map { if (width) "$it%" else "$it dp" }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle(if (width) "Largura de $key" else "Altura de $key")
+            .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
+                if (width) customKeyWidths[key] = options[which] else customKeyHeights[key] = options[which]
+                dialog.dismiss()
+                renderKeyLayoutEditor()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun saveNamedKeyLayout() {
+        val input = EditText(this).apply { hint = "Nome do layout" }
+        android.app.AlertDialog.Builder(this).setTitle("Salvar layout personalizado")
+            .setView(input)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) {
+                    Toast.makeText(this, "Informe um nome para o layout.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
+                val snapshot = org.json.JSONObject()
+                pendingKeyLayouts.forEach { (layer, rows) -> snapshot.put(layer.toString(), rowsToJson(rows)) }
+                val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                val names = prefs.getStringSet("custom_layout_names", emptySet())?.toMutableSet() ?: mutableSetOf()
+                names.add(name)
+                prefs.edit().putStringSet("custom_layout_names", names)
+                    .putString("custom_named_layout_$name", snapshot.toString()).apply()
+                Toast.makeText(this, "Layout "$name" salvo.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun showSavedKeyLayouts() {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val names = prefs.getStringSet("custom_layout_names", emptySet())?.sorted().orEmpty()
+        if (names.isEmpty()) {
+            Toast.makeText(this, "Você ainda não salvou layouts.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Meus layouts")
+            .setItems(names.toTypedArray()) { _, which ->
+                runCatching {
+                    val snapshot = org.json.JSONObject(prefs.getString("custom_named_layout_${names[which]}", "{}") ?: "{}")
+                    for (layer in 0..2) {
+                        if (snapshot.has(layer.toString())) {
+                            pendingKeyLayouts[layer] = jsonToRows(snapshot.getJSONArray(layer.toString()))
+                        }
+                    }
+                    layoutEditorRows = pendingKeyLayouts[layoutEditorLayer]?.map { it.toMutableList() }?.toMutableList()
+                        ?: layoutEditorRows
+                    selectedLayoutPosition = null
+                    renderKeyLayoutEditor()
+                }.onFailure {
+                    Toast.makeText(this, "Não foi possível abrir esse layout.", Toast.LENGTH_SHORT).show()
+                }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun restoreOriginalKeyLayout() {
+        android.app.AlertDialog.Builder(this).setTitle("Restaurar Gboard")
+            .setMessage("Restaurar a ordem e os tamanhos originais das teclas desta tela?")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Restaurar") { _, _ ->
+                val keys = layoutEditorRows.flatten().toSet()
+                keys.forEach { key -> customKeyWidths.remove(key); customKeyHeights.remove(key) }
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                    .remove(layoutProfileKey(layoutEditorLayer)).apply()
+                persistCustomKeySizes()
+                pendingKeyLayouts.remove(layoutEditorLayer)
+                keyLayer = layoutEditorLayer
+                renderKeyboardKeys()
+                layoutEditorRows = captureRenderedKeyRows()
+                selectedLayoutPosition = null
+                renderKeyLayoutEditor()
+            }.show()
+    }
+
+    private fun applyKeyLayoutChanges() {
+        pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
+        pendingKeyLayouts.forEach { (layer, rows) -> saveCustomKeyRows(layer, rows) }
+        persistCustomKeySizes()
+        layoutEditorActive = false
+        pendingKeyLayouts.clear()
+        selectedLayoutPosition = null
+        keyLayer = layoutEditorOriginalLayer
+        renderKeyboardKeys()
+        Toast.makeText(this, "Disposição personalizada aplicada.", Toast.LENGTH_SHORT).show()
+        showKeyboardSettings()
     }
 
     private fun openUniversalColorPalette() {
@@ -2800,6 +3212,14 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun closeDropdown() {
+        if (layoutEditorActive) {
+            layoutEditorActive = false
+            pendingKeyLayouts.clear()
+            selectedLayoutPosition = null
+            keyLayer = layoutEditorOriginalLayer
+            loadCustomKeySizesFromPrefs()
+            renderKeyboardKeys()
+        }
         openDropdownTitle = ""
         settingsPageActive = false
         dropdownPanel.visibility = View.GONE
