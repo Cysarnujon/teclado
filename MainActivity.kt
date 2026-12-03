@@ -784,23 +784,6 @@ class SuperKeyboardService : InputMethodService() {
             )
         }
         return
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val surface = runCatching {
-            Color.parseColor(customPaletteComponents["Barra contextual"] ?: if (light) "#E8EEF7" else "#172554")
-        }.getOrDefault(if (light) Color.parseColor("#E8EEF7") else Color.parseColor("#172554"))
-        ctxBar.setBackgroundColor(surface)
-        ctxScroll.visibility = View.VISIBLE
-        ctxBar.addView(TextView(this).apply {
-            text = "✦ Texto selecionado"
-            setTextColor(if (light) Color.parseColor("#202124") else Color.parseColor("#BFDBFE"))
-            textSize = 11f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-        })
-        ctxBar.addView(makeBarBtn("Abrir ferramentas de seleção", if (light) "#FFFFFF" else "#263449") {
-            activeTabId = "texto"
-            showEditorPanel()
-        })
     }
 
     private fun transformSel(fn: (String) -> String) {
