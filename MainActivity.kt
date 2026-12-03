@@ -751,10 +751,10 @@ class SuperKeyboardService : InputMethodService() {
                 "Limpar estilos" to { transformSel { stripUnicodeStyles(it) } }
             ))
             section("ORGANIZAÇÃO", listOf(
-                "Lista com marcadores" to { transformSel { it.lines().joinToString("\\n") { line -> "• $line" } } },
-                "Lista numerada" to { transformSel { it.lines().mapIndexed { i, line -> "${i + 1}. $line" }.joinToString("\\n") } },
-                "Transformar em citação" to { transformSel { it.lines().joinToString("\\n") { line -> "> $line" } } },
-                "Remover marcadores" to { transformSel { it.lines().joinToString("\\n") { line -> line.replaceFirst(Regex("^(\\\\s*[•*\\-]\\\\s*|\\\\s*\\\\d+[.)]\\\\s*)"), "") } } }
+                "Lista com marcadores" to { transformSel { it.lines().joinToString("\n") { line -> "• $line" } } },
+                "Lista numerada" to { transformSel { it.lines().mapIndexed { i, line -> "${i + 1}. $line" }.joinToString("\n") } },
+                "Transformar em citação" to { transformSel { it.lines().joinToString("\n") { line -> "> $line" } } },
+                "Remover marcadores" to { transformSel { it.lines().joinToString("\n") { line -> line.removePrefix("• ").removePrefix("* ").removePrefix("- ").replaceFirst(Regex("^\\d+[.)]\\s*"), "") } } }
             ))
             section("TRANSFORMAÇÃO E UTILIDADES", listOf(
                 "MAIÚSCULAS" to { transformSel { it.uppercase(Locale("pt", "BR")) } },
