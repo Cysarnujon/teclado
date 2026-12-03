@@ -7,6 +7,7 @@ import android.speech.RecognizerIntent
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.graphics.RectF
+import android.graphics.Matrix
 import android.graphics.PointF
 import android.content.Intent
 import android.media.AudioManager
@@ -221,6 +222,9 @@ class SuperKeyboardService : InputMethodService() {
     private var lastHasSelection = false
     private var inputRootView: View? = null
     private var floatingSelectionPopup: PopupWindow? = null
+    private var floatingSelectionContent: LinearLayout? = null
+    private var floatingSelectionMorePanel: ScrollView? = null
+    private var floatingSelectionExpanded = false
     private var latestCursorAnchor: CursorAnchorInfo? = null
 
     // Estado das teclas QWERTY
@@ -638,14 +642,17 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Os índices do editor detectam a seleção mesmo quando getSelectedText() não é suportado.
+        lastHasSelection = newSelStart != newSelEnd
         updateSelectionContext()
         updateSuggestions()
-        if (newSelStart != newSelEnd) {
+        if (lastHasSelection) {
             runCatching {
                 currentInputConnection?.requestCursorUpdates(
                     InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
                 )
             }
+            inputRootView?.post { if (lastHasSelection) showFloatingSelectionToolbar(latestCursorAnchor) }
         } else {
             hideFloatingSelectionToolbar()
         }
@@ -661,76 +668,193 @@ class SuperKeyboardService : InputMethodService() {
     override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo?) {
         super.onUpdateCursorAnchorInfo(cursorAnchorInfo)
         latestCursorAnchor = cursorAnchorInfo
-        if (!currentInputConnection?.getSelectedText(0).isNullOrEmpty()) {
-            showFloatingSelectionToolbar(cursorAnchorInfo)
-        } else {
-            hideFloatingSelectionToolbar()
-        }
+        if (lastHasSelection) showFloatingSelectionToolbar(cursorAnchorInfo)
+        else hideFloatingSelectionToolbar()
     }
 
     private fun showFloatingSelectionToolbar(anchor: CursorAnchorInfo?) {
         val root = inputRootView ?: return
-        val ic = currentInputConnection ?: return
-        if (ic.getSelectedText(0).isNullOrEmpty()) {
-            hideFloatingSelectionToolbar()
-            return
-        }
-        val marker = anchor ?: latestCursorAnchor ?: return
-        val markerX = marker.insertionMarkerHorizontal
-        val markerTop = marker.insertionMarkerTop
-        if (!markerX.isFinite() || !markerTop.isFinite()) return
-        val content = floatingSelectionPopup?.contentView ?: LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        if (!lastHasSelection) { hideFloatingSelectionToolbar(); return }
+        val content = floatingSelectionContent ?: LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#20242D"))
-                cornerRadius = dp(12).toFloat()
+                cornerRadius = dp(13).toFloat()
                 setStroke(dp(1), Color.parseColor("#52627A"))
             }
-            addView(makeBarBtn("Copiar", "#334155") { copySelectedText() })
-            addView(makeBarBtn("Recortar", "#334155") { cutSelectedText() })
-            addView(makeBarBtn("Colar", "#1D4ED8") { pasteClipboardText() })
-        }
-        val popup = floatingSelectionPopup ?: PopupWindow(
-            content,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            false
-        ).apply {
-            isClippingEnabled = false
-            isOutsideTouchable = false
-            setBackgroundDrawable(GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                cornerRadius = dp(12).toFloat()
+            val mainRow = LinearLayout(this@SuperKeyboardService).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            mainRow.addView(makeBarBtn("Copiar", "#334155") { copySelectedText() })
+            mainRow.addView(makeBarBtn("Recortar", "#334155") { cutSelectedText() })
+            mainRow.addView(makeBarBtn("Colar", "#1D4ED8") { pasteClipboardText() })
+            mainRow.addView(makeBarBtn("Mais ▾", "#475569") {
+                floatingSelectionExpanded = !floatingSelectionExpanded
+                floatingSelectionMorePanel?.visibility = if (floatingSelectionExpanded) View.VISIBLE else View.GONE
+                inputRootView?.post { showFloatingSelectionToolbar(latestCursorAnchor) }
             })
-            elevation = dp(10).toFloat()
+            addView(mainRow)
+            val scroll = ScrollView(this@SuperKeyboardService).apply {
+                visibility = if (floatingSelectionExpanded) View.VISIBLE else View.GONE
+                isFillViewport = false
+            }
+            val tools = LinearLayout(this@SuperKeyboardService).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(5), 0, 0)
+            }
+            fun section(title: String, actions: List<Pair<String, () -> Unit>>) {
+                tools.addView(TextView(this@SuperKeyboardService).apply {
+                    text = title; setTextColor(Color.parseColor("#93C5FD"))
+                    textSize = 10.5f; setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(5), dp(7), dp(5), dp(3))
+                })
+                var row: LinearLayout? = null
+                actions.forEachIndexed { index, entry ->
+                    if (index % 2 == 0) {
+                        row = LinearLayout(this@SuperKeyboardService).apply { orientation = LinearLayout.HORIZONTAL }
+                        tools.addView(row)
+                    }
+                    row?.addView(makeBarBtn(entry.first, "#303846") {
+                        hideFloatingSelectionToolbar()
+                        entry.second()
+                    }.apply {
+                        textSize = 10f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                            setMargins(dp(2), dp(2), dp(2), dp(2))
+                        }
+                    })
+                }
+                if (actions.size % 2 != 0) row?.addView(View(this@SuperKeyboardService), LinearLayout.LayoutParams(0, dp(36), 1f))
+            }
+            section("SELEÇÃO E EDIÇÃO", listOf(
+                "Selecionar tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) },
+                "Duplicar" to { transformSel { it + it } },
+                "Apagar seleção" to { currentInputConnection?.commitText("", 1) },
+                "Desfazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Z) },
+                "Refazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Y) },
+                "Localizar / trocar" to { showFindReplaceDialog() }
+            ))
+            section("FORMATAÇÃO", listOf(
+                "Negrito" to { transformSel { toUnicodeBold(it) } },
+                "Itálico" to { transformSel { toUnicodeItalic(it) } },
+                "Sublinhado" to { transformSel { addCombining(it, '\u0332') } },
+                "Tachado" to { transformSel { addCombining(it, '\u0336') } },
+                "🟨 Marcar texto" to { transformSel { "🟨$it🟨" }; Toast.makeText(this@SuperKeyboardService, "Marcação amarela inserida", Toast.LENGTH_SHORT).show() },
+                "Limpar estilos" to { transformSel { stripUnicodeStyles(it) } }
+            ))
+            section("TRANSFORMAÇÃO E UTILIDADES", listOf(
+                "MAIÚSCULAS" to { transformSel { it.uppercase(Locale("pt", "BR")) } },
+                "minúsculas" to { transformSel { it.lowercase(Locale("pt", "BR")) } },
+                "Primeira maiúscula" to { transformSel { it.lowercase().split(" ").joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } } } },
+                "Inverter letras" to { transformSel { it.map { c -> if (c.isUpperCase()) c.lowercaseChar() else c.uppercaseChar() }.joinToString("") } },
+                "Contar palavras" to { showSelectedTextCount() },
+                "Salvar trecho" to { saveSelectedSnippet() },
+                "Compartilhar" to { shareSelectedText() }
+            ))
+            section("REVISÃO E INTELIGÊNCIA", listOf(
+                "Corrigir texto" to { runAiAction("Corrigir", "Corrija ortografia, gramática e pontuação. Preserve o sentido e o estilo. Retorne somente o texto corrigido.") },
+                "Melhorar escrita" to { runAiAction("Melhorar", "Reescreva para ficar mais claro, natural e fluido. Preserve o significado. Retorne somente o texto.") },
+                "Tom profissional" to { runAiAction("Profissional", "Reescreva em tom profissional, educado e objetivo. Preserve os fatos. Retorne somente o texto.") },
+                "Simplificar" to { runAiAction("Simplificar", "Reescreva em português simples e fácil de entender, sem perder informações importantes. Retorne somente o texto.") },
+                "Resumir" to { runAiAction("Resumir", "Faça um resumo fiel e conciso do texto. Retorne somente o resumo.") },
+                "Expandir" to { runAiAction("Expandir", "Expanda o texto mantendo a ideia original e acrescentando detalhes úteis. Retorne somente o texto.") },
+                "Traduzir" to { translateCurrentText() },
+                "Sinônimos" to { showSynonymOptions(false) },
+                "Antônimos" to { showSynonymOptions(true) }
+            ))
+            scroll.addView(tools)
+            addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)))
+            floatingSelectionMorePanel = scroll
+        }.also { floatingSelectionContent = it }
+        val popup = floatingSelectionPopup ?: PopupWindow(content, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+            isClippingEnabled = false; isOutsideTouchable = false
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(13).toFloat() })
+            elevation = dp(12).toFloat()
         }.also { floatingSelectionPopup = it }
-
         content.measure(
-            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(dp(64), View.MeasureSpec.AT_MOST)
+            View.MeasureSpec.makeMeasureSpec((resources.displayMetrics.widthPixels - dp(16)).coerceAtLeast(dp(220)), View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(dp(290), View.MeasureSpec.AT_MOST)
         )
-        val popupWidth = content.measuredWidth
+        val popupWidth = content.measuredWidth.coerceAtMost(resources.displayMetrics.widthPixels - dp(8))
         val popupHeight = content.measuredHeight
-        val rootLocation = IntArray(2)
-        root.getLocationOnScreen(rootLocation)
-        val screenWidth = resources.displayMetrics.widthPixels
-        val screenX = (markerX.toInt() - popupWidth / 2).coerceIn(0, (screenWidth - popupWidth).coerceAtLeast(0))
-        val screenY = (markerTop.toInt() - popupHeight - dp(8)).coerceAtLeast(dp(8))
-        val x = screenX - rootLocation[0]
-        val y = screenY - rootLocation[1]
-        if (popup.isShowing) {
-            popup.update(x, y, popupWidth, popupHeight)
-        } else {
-            popup.width = popupWidth
-            popup.height = popupHeight
+        val rootLocation = IntArray(2); root.getLocationOnScreen(rootLocation)
+        var x = (root.width - popupWidth) / 2
+        var y = -popupHeight - dp(8)
+        val marker = anchor ?: latestCursorAnchor
+        if (marker != null && marker.insertionMarkerHorizontal.isFinite() && marker.insertionMarkerTop.isFinite()) {
+            runCatching {
+                val values = FloatArray(9); marker.getMatrix(values)
+                val matrix = Matrix().apply { setValues(values) }
+                val point = floatArrayOf(marker.insertionMarkerHorizontal, marker.insertionMarkerTop)
+                matrix.mapPoints(point)
+                if (point[0].isFinite() && point[1].isFinite()) {
+                    x = point[0].toInt() - rootLocation[0] - popupWidth / 2
+                    y = point[1].toInt() - rootLocation[1] - popupHeight - dp(8)
+                }
+            }
+        }
+        x = x.coerceIn(0, (root.width - popupWidth).coerceAtLeast(0))
+        if (popup.isShowing) popup.update(x, y, popupWidth, popupHeight)
+        else {
+            popup.width = popupWidth; popup.height = popupHeight
             popup.showAtLocation(root, Gravity.TOP or Gravity.START, x, y)
         }
     }
 
+    private fun showSelectedTextCount() {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isBlank()) { Toast.makeText(this, "Selecione um texto primeiro.", Toast.LENGTH_SHORT).show(); return }
+        val words = selected.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+        android.app.AlertDialog.Builder(this).setTitle("Texto selecionado")
+            .setMessage("$words palavras · ${selected.length} caracteres · ${selected.lines().size} linhas")
+            .setPositiveButton("OK", null).show()
+    }
+
+    private fun saveSelectedSnippet() {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isBlank()) { Toast.makeText(this, "Não foi possível acessar o texto selecionado neste aplicativo.", Toast.LENGTH_SHORT).show(); return }
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val saved = prefs.getStringSet("floating_saved_snippets_v1", emptySet()).orEmpty().toMutableSet()
+        saved.add(selected)
+        prefs.edit().putStringSet("floating_saved_snippets_v1", saved).apply()
+        Toast.makeText(this, "Trecho salvo no teclado.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareSelectedText() {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isBlank()) { Toast.makeText(this, "Não foi possível acessar o texto selecionado neste aplicativo.", Toast.LENGTH_SHORT).show(); return }
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, selected); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            startActivity(Intent.createChooser(intent, "Compartilhar texto").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Toast.makeText(this, "Não foi possível compartilhar o texto.", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun showSynonymOptions(antonyms: Boolean) {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty().trim()
+        if (selected.isBlank()) { Toast.makeText(this, "Selecione uma palavra ou texto curto.", Toast.LENGTH_SHORT).show(); return }
+        val dictionary = if (antonyms) mapOf(
+            "bom" to listOf("ruim", "mau"), "bonito" to listOf("feio", "desagradável"),
+            "feliz" to listOf("triste", "infeliz"), "grande" to listOf("pequeno", "menor"),
+            "rápido" to listOf("lento", "devagar"), "fácil" to listOf("difícil", "complicado")
+        ) else mapOf(
+            "bom" to listOf("ótimo", "excelente", "positivo"), "bonito" to listOf("belo", "lindo", "formoso"),
+            "feliz" to listOf("contente", "alegre", "satisfeito"), "grande" to listOf("enorme", "amplo", "vasto"),
+            "rápido" to listOf("veloz", "ligeiro", "ágil"), "fácil" to listOf("simples", "prático", "acessível"),
+            "importante" to listOf("relevante", "essencial", "significativo"), "inteligente" to listOf("esperto", "sagaz", "perspicaz")
+        )
+        val options = dictionary[selected.lowercase(Locale("pt", "BR"))]
+        if (options.isNullOrEmpty()) { Toast.makeText(this, "Sem opção local para essa palavra. Use a IA para uma análise mais ampla.", Toast.LENGTH_LONG).show(); return }
+        android.app.AlertDialog.Builder(this).setTitle(if (antonyms) "Antônimos de $selected" else "Sinônimos de $selected")
+            .setItems(options.toTypedArray()) { _, which -> transformSel { options[which] } }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
     private fun hideFloatingSelectionToolbar() {
         floatingSelectionPopup?.dismiss()
+        floatingSelectionExpanded = false
+        floatingSelectionMorePanel?.visibility = View.GONE
     }
 
     private fun copySelectedText(): String? {
@@ -766,24 +890,19 @@ class SuperKeyboardService : InputMethodService() {
 
     // ==================== MANIPULAÇÃO DIRETA NO CAMPO DE QUALQUER APP ====================
     private fun updateSelectionContext() {
-        val hasSel = !currentInputConnection?.getSelectedText(0).isNullOrEmpty()
-        if (hasSel == lastHasSelection) return
-        lastHasSelection = hasSel
+        // A seleção é controlada pelos índices de onUpdateSelection; alguns editores
+        // não retornam o texto selecionado via getSelectedText().
         ctxBar.removeAllViews()
-        if (!hasSel) {
-            ctxScroll.visibility = View.GONE
+        ctxScroll.visibility = View.GONE
+        if (!lastHasSelection) {
             hideFloatingSelectionToolbar()
             return
         }
-        // Ações de copiar/recortar/colar passam a ficar na barra flutuante
-        // posicionada pela âncora do cursor, acima da seleção.
-        ctxScroll.visibility = View.GONE
         runCatching {
             currentInputConnection?.requestCursorUpdates(
                 InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
             )
         }
-        return
     }
 
     private fun transformSel(fn: (String) -> String) {
@@ -1833,7 +1952,7 @@ class SuperKeyboardService : InputMethodService() {
                     true
                 }
             }
-            warning.textSize = 14.5f * keyFontScale / 100f
+            warning.textSize = 12f
             warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
@@ -1857,7 +1976,7 @@ class SuperKeyboardService : InputMethodService() {
                 updateSuggestions()
             }
             // Usa o mesmo tamanho tipográfico das letras do teclado.
-            button.textSize = 14.5f * keyFontScale / 100f
+            button.textSize = 12f
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
