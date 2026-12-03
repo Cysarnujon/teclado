@@ -30,6 +30,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.CursorAnchorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
 import android.view.textservice.TextServicesManager
@@ -217,6 +219,9 @@ class SuperKeyboardService : InputMethodService() {
     private var settingsPageActive = false
     private var viewModeSelects = true
     private var lastHasSelection = false
+    private var inputRootView: View? = null
+    private var floatingSelectionPopup: PopupWindow? = null
+    private var latestCursorAnchor: CursorAnchorInfo? = null
 
     // Estado das teclas QWERTY
     private var keyLayer = 0 // 0=letras, 1=símbolos(?123), 2=acentos(áé)
@@ -509,6 +514,7 @@ class SuperKeyboardService : InputMethodService() {
             insets
         }
         ViewCompat.requestApplyInsets(root)
+        inputRootView = root
 
         // 1. Sub-painel expansível das caixas de seleção
         dropdownPanel = LinearLayout(this).apply {
@@ -625,6 +631,8 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        hideFloatingSelectionToolbar()
+        latestCursorAnchor = null
         super.onFinishInputView(finishingInput)
     }
 
@@ -632,12 +640,127 @@ class SuperKeyboardService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         updateSelectionContext()
         updateSuggestions()
+        if (newSelStart != newSelEnd) {
+            runCatching {
+                currentInputConnection?.requestCursorUpdates(
+                    InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+                )
+            }
+        } else {
+            hideFloatingSelectionToolbar()
+        }
         if (keyLayer == 0 && shiftState == 0 && newSelStart == newSelEnd) {
             val caps = currentInputConnection?.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) ?: 0
             if (caps != 0) {
                 shiftState = 1
                 renderKeyboardKeys()
             }
+        }
+    }
+
+    override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo?) {
+        super.onUpdateCursorAnchorInfo(cursorAnchorInfo)
+        latestCursorAnchor = cursorAnchorInfo
+        if (!currentInputConnection?.getSelectedText(0).isNullOrEmpty()) {
+            showFloatingSelectionToolbar(cursorAnchorInfo)
+        } else {
+            hideFloatingSelectionToolbar()
+        }
+    }
+
+    private fun showFloatingSelectionToolbar(anchor: CursorAnchorInfo?) {
+        val root = inputRootView ?: return
+        val ic = currentInputConnection ?: return
+        if (ic.getSelectedText(0).isNullOrEmpty()) {
+            hideFloatingSelectionToolbar()
+            return
+        }
+        val marker = anchor ?: latestCursorAnchor ?: return
+        val markerX = marker.insertionMarkerHorizontal
+        val markerTop = marker.insertionMarkerTop
+        if (!markerX.isFinite() || !markerTop.isFinite()) return
+        val content = floatingSelectionPopup?.contentView ?: LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#20242D"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.parseColor("#52627A"))
+            }
+            addView(makeBarBtn("Copiar", "#334155") { copySelectedText() })
+            addView(makeBarBtn("Recortar", "#334155") { cutSelectedText() })
+            addView(makeBarBtn("Colar", "#1D4ED8") { pasteClipboardText() })
+        }
+        val popup = floatingSelectionPopup ?: PopupWindow(
+            content,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            false
+        ).apply {
+            isClippingEnabled = false
+            isOutsideTouchable = false
+            setBackgroundDrawable(GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = dp(12).toFloat()
+            })
+            elevation = dp(10).toFloat()
+        }.also { floatingSelectionPopup = it }
+
+        content.measure(
+            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(dp(64), View.MeasureSpec.AT_MOST)
+        )
+        val popupWidth = content.measuredWidth
+        val popupHeight = content.measuredHeight
+        val rootLocation = IntArray(2)
+        root.getLocationOnScreen(rootLocation)
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenX = (markerX.toInt() - popupWidth / 2).coerceIn(0, (screenWidth - popupWidth).coerceAtLeast(0))
+        val screenY = (markerTop.toInt() - popupHeight - dp(8)).coerceAtLeast(dp(8))
+        val x = screenX - rootLocation[0]
+        val y = screenY - rootLocation[1]
+        if (popup.isShowing) {
+            popup.update(x, y, popupWidth, popupHeight)
+        } else {
+            popup.width = popupWidth
+            popup.height = popupHeight
+            popup.showAtLocation(root, Gravity.TOP or Gravity.START, x, y)
+        }
+    }
+
+    private fun hideFloatingSelectionToolbar() {
+        floatingSelectionPopup?.dismiss()
+    }
+
+    private fun copySelectedText(): String? {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: return null
+        clipboardManager?.setPrimaryClip(android.content.ClipData.newPlainText("Texto selecionado", selected))
+        Toast.makeText(this, "Texto copiado", Toast.LENGTH_SHORT).show()
+        hideFloatingSelectionToolbar()
+        return selected
+    }
+
+    private fun cutSelectedText() {
+        val selected = copySelectedText() ?: return
+        currentInputConnection?.commitText("", 1)
+        updateSelectionContext()
+        updateSuggestions()
+    }
+
+    private fun pasteClipboardText() {
+        val manager = clipboardManager ?: return
+        val text = runCatching {
+            if (manager.hasPrimaryClip() && manager.primaryClip!!.itemCount > 0)
+                manager.primaryClip!!.getItemAt(0).coerceToText(this).toString()
+            else ""
+        }.getOrDefault("")
+        if (text.isNotEmpty()) {
+            currentInputConnection?.commitText(text, 1)
+            hideFloatingSelectionToolbar()
+            updateSuggestions()
+        } else {
+            Toast.makeText(this, "A área de transferência está vazia", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -649,8 +772,18 @@ class SuperKeyboardService : InputMethodService() {
         ctxBar.removeAllViews()
         if (!hasSel) {
             ctxScroll.visibility = View.GONE
+            hideFloatingSelectionToolbar()
             return
         }
+        // Ações de copiar/recortar/colar passam a ficar na barra flutuante
+        // posicionada pela âncora do cursor, acima da seleção.
+        ctxScroll.visibility = View.GONE
+        runCatching {
+            currentInputConnection?.requestCursorUpdates(
+                InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+            )
+        }
+        return
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val surface = runCatching {
             Color.parseColor(customPaletteComponents["Barra contextual"] ?: if (light) "#E8EEF7" else "#172554")
