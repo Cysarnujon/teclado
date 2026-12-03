@@ -737,7 +737,7 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
                 listOf("ú","ü","ç","Á","À","Â","Ã","É","Ê","Í"),
                 listOf("Ó","Ô","Õ","Ú","Ü","Ç","°","º","⌫"),
-                listOf("ABC", "1234", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
+                listOf("ABC", "áé", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
             else -> {
                 val upper = shiftState > 0
@@ -1426,7 +1426,6 @@ class SuperKeyboardService : InputMethodService() {
             "ABC" -> { keyLayer = 0; renderKeyboardKeys() }
             "áé" -> { keyLayer = if (keyLayer == 4) 0 else 4; renderKeyboardKeys() }
             "=\\<" -> { keyLayer = 2; renderKeyboardKeys() }
-            "?123" -> { keyLayer = 1; renderKeyboardKeys() }
             "🌐" -> {
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showInputMethodPicker()
