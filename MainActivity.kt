@@ -1241,16 +1241,23 @@ class SuperKeyboardService : InputMethodService() {
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
-    private fun playKeyFeedback(view: View) {
-        if (keyVibrationEnabled) {
-            runCatching {
-                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                if (vibrator != null && vibrator.hasVibrator()) {
-                    if (android.os.Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE))
-                    else vibrator.vibrate(18)
-                } else view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    private fun playVibrationFeedback(view: View? = null): Boolean {
+        if (!keyVibrationEnabled) return false
+        return runCatching {
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (android.os.Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(24, 180))
+                else vibrator.vibrate(24)
+                true
+            } else {
+                val target = view ?: if (::keysContainer.isInitialized) keysContainer else null
+                target?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) ?: false
             }
-        }
+        }.getOrDefault(false)
+    }
+
+    private fun playKeyFeedback(view: View) {
+        if (keyVibrationEnabled) playVibrationFeedback(view)
         if (keySoundEnabled) playKeyboardSound()
     }
 
@@ -2309,6 +2316,15 @@ class SuperKeyboardService : InputMethodService() {
         section("SONS E VIBRAÇÃO")
         setting("Vibração: " + if (keyVibrationEnabled) "Ligada" else "Desligada") {
             keyVibrationEnabled = !keyVibrationEnabled; saveKeyboardSetting("key_vibration", keyVibrationEnabled); showKeyboardSettings()
+        }
+        setting("Testar vibração") {
+            if (!keyVibrationEnabled) {
+                keyVibrationEnabled = true
+                saveKeyboardSetting("key_vibration", true)
+            }
+            val sent = playVibrationFeedback()
+            Toast.makeText(this@SuperKeyboardService, if (sent) "Comando de vibração enviado" else "Vibração indisponível: confira o aparelho", Toast.LENGTH_SHORT).show()
+            showKeyboardSettings()
         }
         setting("Som das teclas: " + if (keySoundEnabled) "Ligado" else "Desligado") {
             keySoundEnabled = !keySoundEnabled; saveKeyboardSetting("key_sound", keySoundEnabled); showKeyboardSettings()
