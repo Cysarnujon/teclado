@@ -370,6 +370,8 @@ class SuperKeyboardService : InputMethodService() {
     private var activeAlternativeIndex: Int = -1
     private var spellCheckerSession: SpellCheckerSession? = null
     private var lastSpellQuery = ""
+    private var spellRequestSequence = 0
+    private val spellRequestCookie = 7412
     private var systemSpellWord = ""
     private var systemSpellSuggestions = emptyList<String>()
     private var lastCorrection: Pair<String, String>? = null
@@ -378,6 +380,7 @@ class SuperKeyboardService : InputMethodService() {
     private val spellListener = object : SpellCheckerSession.SpellCheckerSessionListener {
         override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
             val info = results?.firstOrNull() ?: return
+            if (info.cookie != spellRequestCookie || info.sequence != spellRequestSequence) return
             val values = (0 until info.suggestionsCount).mapNotNull { index ->
                 info.getSuggestionAt(index)?.takeIf { it.isNotBlank() }
             }.distinct()
@@ -394,6 +397,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun requestSystemSpellCheck(word: String) {
         if (word.length < 3) {
+            spellRequestSequence++
             lastSpellQuery = ""
             systemSpellWord = ""
             systemSpellSuggestions = emptyList()
@@ -402,7 +406,10 @@ class SuperKeyboardService : InputMethodService() {
         if (lastSpellQuery == word) return
         lastSpellQuery = word
         systemSpellSuggestions = emptyList()
-        runCatching { spellCheckerSession?.getSuggestions(TextInfo(word), 5) }
+        val requestSequence = ++spellRequestSequence
+        runCatching {
+            spellCheckerSession?.getSuggestions(TextInfo(word, spellRequestCookie, requestSequence), 5)
+        }
     }
 
     data class ToolGroup(val title: String, val items: List<Pair<String, () -> Unit>>)
@@ -1539,10 +1546,13 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun bestCorrection(word: String): String? {
         val w = word.lowercase(Locale("pt", "BR"))
-        if (correctionCache.containsKey(w)) return correctionCache[w]
-        val result = candidatesFor(word).firstOrNull { it != word && confidentCorrection(word, it) }
+        if (correctionCache.containsKey(w)) {
+            return correctionCache[w]?.let { matchWordCase(word, it) }
+        }
+        val result = candidatesFor(word).firstOrNull { !it.equals(word, true) && confidentCorrection(word, it) }
         if (correctionCache.size > 500) correctionCache.clear()
-        correctionCache[w] = result
+        // O cache guarda a forma canônica; a capitalização é aplicada em cada consulta.
+        correctionCache[w] = result?.lowercase(Locale.ROOT)
         return result
     }
 
@@ -1728,9 +1738,11 @@ class SuperKeyboardService : InputMethodService() {
     private fun showWordCorrections(word: String, completedWithSpace: Boolean) {
         val normalized = word.lowercase(Locale("pt", "BR"))
         val options = linkedSetOf<String>()
-        if (systemSpellWord == normalized) systemSpellSuggestions.forEach { options.add(it) }
-        commonCorrections[normalized]?.let { options.add(it) }
-        bestCorrection(normalized)?.let { if (it != normalized) options.add(it) }
+        if (systemSpellWord == normalized) {
+            systemSpellSuggestions.forEach { options.add(matchWordCase(word, it)) }
+        }
+        commonCorrections[normalized]?.let { options.add(matchWordCase(word, it)) }
+        bestCorrection(word)?.let { if (!it.equals(word, true)) options.add(it) }
         candidatesFor(word).filter { !it.equals(word, true) }.forEach { options.add(it) }
         if (options.isEmpty()) {
             Toast.makeText(this, "Não encontrei uma correção segura para essa palavra.", Toast.LENGTH_SHORT).show()
@@ -1740,13 +1752,14 @@ class SuperKeyboardService : InputMethodService() {
             .setTitle("Corrigir “$word”")
             .setItems(options.toTypedArray()) { _, index ->
                 val ic = currentInputConnection ?: return@setItems
-                val extraSpace = if (completedWithSpace) 1 else 0
-                ic.deleteSurroundingText(word.length + extraSpace, 0)
                 val chosen = options.elementAt(index)
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(word.length + if (completedWithSpace) 1 else 0, 0)
                 commitTypedText(chosen)
+                if (completedWithSpace) commitText(" ")
+                ic.endBatchEdit()
                 learnWord(chosen)
                 learnBigram(previousWord(), chosen)
-                commitText(" ")
                 updateSuggestions()
             }
             .setNegativeButton("Cancelar", null)
@@ -1758,13 +1771,19 @@ class SuperKeyboardService : InputMethodService() {
         val word = currentWord()
         val before = ic?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
         val lower = before.lowercase(Locale("pt", "BR"))
-        val phrase = phraseCorrections.entries.firstOrNull { lower.endsWith(it.key) }
+        val phrase = if (autoCorrectEnabled) phraseCorrections.entries.firstOrNull { (key, _) ->
+            lower.endsWith(key) && lower.length > key.length &&
+                !lower[lower.length - key.length - 1].isLetterOrDigit() &&
+                (lower.length == key.length + 1 || lower[lower.length - key.length - 1].isWhitespace())
+        } else null
         val previous = previousWord()
         if (phrase != null) {
+            val originalPhrase = before.takeLast(phrase.key.length)
+            val replacement = matchWordCase(originalPhrase, phrase.value)
             ic?.deleteSurroundingText(phrase.key.length, 0)
-            commitTypedText(phrase.value)
-            lastCorrection = phrase.key to (phrase.value + " ")
-            learnWord(phrase.value)
+            commitTypedText(replacement)
+            lastCorrection = originalPhrase to (replacement + " ")
+            learnWord(replacement)
         } else if (autoCorrectEnabled && word.isNotBlank()) {
             val corrected = bestCorrection(word)
             if (corrected != null && corrected != word) {
