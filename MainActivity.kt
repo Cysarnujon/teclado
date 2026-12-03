@@ -211,7 +211,7 @@ class SuperKeyboardService : InputMethodService() {
     private var shiftState = 1 // 0=minúscula, 1=shift 1 letra, 2=caps lock
     private var keyboardLayout = "QWERTY"
     private var keyboardLanguage = "Português"
-    private var keyboardTheme = "Escuro"
+    private var keyboardTheme = "Claro"
     private val customKeyColors = mutableMapOf<String, String>()
     private val customPaletteComponents = mutableMapOf<String, String>()
     private var customKeyboardBackground = ""
@@ -219,8 +219,8 @@ class SuperKeyboardService : InputMethodService() {
     private var paletteGradientEnabled = false
     private var paletteGradientEnd = "#2563EB"
     private var keyHeight = 42
-    private var keyFontScale = 100
-    private var keyVibrationEnabled = false
+    private var keyFontScale = 130
+    private var keyVibrationEnabled = true
     private var keySoundEnabled = false
     private var keySoundStyle = "Suave"
     private var keySoundVolume = 65
@@ -247,8 +247,7 @@ class SuperKeyboardService : InputMethodService() {
         OpenFontFamily("Pearl", "fonts/08_pearl.ttf", "Elegantes e luxuosas"),
         OpenFontFamily("Monarch", "fonts/09_monarch.ttf", "Elegantes e luxuosas"),
         OpenFontFamily("Elysium", "fonts/10_elysium.ttf", "Elegantes e luxuosas"),
-        OpenFontFamily("Cyber Grid", "fonts/11_cyber_grid.ttf", "Futuristas e tecnológicas"),
-        OpenFontFamily("Neon Pulse", "fonts/12_neon_pulse.ttf", "Futuristas e tecnológicas"),
+        OpenFontFamily("Cyber Grid", "fonts/11_cyber_grid.ttf", "Futuristas e tecnológicas"),        OpenFontFamily("Neon Pulse", "fonts/12_neon_pulse.ttf", "Futuristas e tecnológicas"),
         OpenFontFamily("Quantum", "fonts/13_quantum.ttf", "Futuristas e tecnológicas"),
         OpenFontFamily("Mecha", "fonts/14_mecha.ttf", "Futuristas e tecnológicas"),
         OpenFontFamily("Orbit", "fonts/15_orbit.ttf", "Futuristas e tecnológicas"),
@@ -366,7 +365,7 @@ class SuperKeyboardService : InputMethodService() {
             }
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
-        keyboardTheme = prefs.getString("theme", "Google") ?: "Google"
+        keyboardTheme = prefs.getString("theme", "Claro") ?: "Claro"
         customKeyboardBackground = prefs.getString("custom_keyboard_background", "") ?: ""
         customKeyboardTextColor = prefs.getString("custom_keyboard_text", "") ?: ""
         paletteGradientEnabled = prefs.getBoolean("palette_gradient_enabled", false)
@@ -384,8 +383,8 @@ class SuperKeyboardService : InputMethodService() {
         if (savedKeyHeight == 42 || !prefs.contains("key_height")) {
             prefs.edit().putInt("key_height", keyHeight).apply()
         }
-        keyFontScale = prefs.getInt("key_font_scale", 100).coerceIn(85, 200)
-        keyVibrationEnabled = prefs.getBoolean("key_vibration", false)
+        keyFontScale = prefs.getInt("key_font_scale", 130).coerceIn(85, 200)
+        keyVibrationEnabled = prefs.getBoolean("key_vibration", true)
         keySoundEnabled = prefs.getBoolean("key_sound", false)
         keySoundStyle = prefs.getString("key_sound_style", "Suave") ?: "Suave"
         if (keySoundStyle !in keySoundStyles) keySoundStyle = "Suave"
@@ -498,7 +497,6 @@ class SuperKeyboardService : InputMethodService() {
         }
         toolsScroll.addView(toolsRow)
         root.addView(toolsScroll)
-
         candidateScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             isFillViewport = false
@@ -747,8 +745,7 @@ class SuperKeyboardService : InputMethodService() {
                     if (keyboardTheme == "Google") {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
-                    }
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+                    }                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
                         setMargins(0, 0, 0, 0)
                     }
                 }
@@ -759,6 +756,8 @@ class SuperKeyboardService : InputMethodService() {
                     btn.isClickable = true
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
+                    var spaceStartX = 0f
+                    var spaceGesture = false
                     val letterKey = key.length == 1 && key[0].isLetter()
                     if (letterKey) btn.post {
                         val loc = IntArray(2)
@@ -772,10 +771,15 @@ class SuperKeyboardService : InputMethodService() {
                                 v.isPressed = true
                                 playKeyFeedback(v)
                                 v.setTag(false)
+                                if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceGesture = false }
                                 if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
+                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(24)) {
+                                    spaceGesture = true
+                                    v.isPressed = false
+                                }
                                 if (letterKey && keyLayer == 0) {
                                     val last = swipePath.lastOrNull()
                                     if (last == null || kotlin.math.hypot((event.rawX-last.x).toDouble(),(event.rawY-last.y).toDouble()) > dp(12)) swipePath.add(PointF(event.rawX,event.rawY))
@@ -785,6 +789,13 @@ class SuperKeyboardService : InputMethodService() {
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
+                                if (key == "ESPAÇO" && spaceGesture) {
+                                    val delta = event.rawX - spaceStartX
+                                    val steps = (kotlin.math.abs(delta) / dp(22)).toInt().coerceIn(1, 12)
+                                    repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+                                    v.isPressed = false
+                                    return@setOnTouchListener true
+                                }
                                 val path = swipePath.toList()
                                 val distance = path.zipWithNext().sumOf { kotlin.math.hypot((it.second.x-it.first.x).toDouble(),(it.second.y-it.first.y).toDouble()) }
                                 val swiped = letterKey && keyLayer == 0 && path.size >= 4 && distance > dp(65)
@@ -997,8 +1008,7 @@ class SuperKeyboardService : InputMethodService() {
             }
             val webView = android.webkit.WebView(this).apply {
                 settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.loadsImagesAutomatically = true
+                settings.domStorageEnabled = true                settings.loadsImagesAutomatically = true
                 settings.useWideViewPort = true
                 settings.loadWithOverviewMode = true
                 settings.setSupportZoom(false)
@@ -1247,8 +1257,7 @@ class SuperKeyboardService : InputMethodService() {
             "ESPAÇO" -> commitSpaceWithCorrection()
             "↵" -> handleEnterKey()
             else -> {
-                commitTypedText(key)
-                updateSuggestions()
+                commitTypedText(key)                updateSuggestions()
                 if (keyLayer == 0 && shiftState == 1) {
                     shiftState = 0
                     renderKeyboardKeys()
@@ -1497,8 +1506,7 @@ class SuperKeyboardService : InputMethodService() {
     }
     private fun decodeSwipePath(path: List<PointF>): String {
         if (path.isEmpty() || swipeKeyRects.isEmpty()) return ""
-        val out = StringBuilder()
-        var previous = ""
+        val out = StringBuilder()        var previous = ""
         val maxDistance = dp(31).toFloat()
 
         // Interpola os pontos para não perder letras quando o Android entrega
@@ -1577,7 +1585,6 @@ class SuperKeyboardService : InputMethodService() {
                     swipeDeleteTriggered = false
                     v.isPressed = true
                     playKeyFeedback(v)
-                    deleteOne()
                     repeatHandler.postDelayed(repeater, 250)
                     true
                 }
@@ -1591,7 +1598,9 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
+                    val wasSwipe = swipeDeleteTriggered
                     repeatHandler.removeCallbacks(repeater)
+                    if (!wasSwipe) deleteOne()
                     true
                 }
                 else -> false
@@ -1747,8 +1756,7 @@ class SuperKeyboardService : InputMethodService() {
                 text = value; setTextColor(Color.WHITE); textSize = 12f
                 setTypeface(null, Typeface.BOLD); setPadding(dp(7), dp(8), dp(7), dp(4))
             })
-        }
-        fun note(value: String) {
+        }        fun note(value: String) {
             dropdownGrid.addView(TextView(this).apply {
                 text = value; setTextColor(Color.LTGRAY); textSize = 10.5f
                 setPadding(dp(7), 0, dp(7), dp(6))
@@ -1977,28 +1985,55 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(6), dp(10), dp(18))
         }
+        var activeCategory: LinearLayout? = null
+        var expandedCategory = "APARÊNCIA"
         fun section(title: String) {
-            page.addView(TextView(this).apply {
-                text = title
-                setTextColor(Color.parseColor("#60A5FA"))
-                textSize = 14f
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = if (title == expandedCategory) View.VISIBLE else View.GONE
+                setPadding(dp(4), dp(2), dp(4), dp(8))
+                tag = "settings_content:$title"
+            }
+            val header = TextView(this).apply {
+                text = (if (title == expandedCategory) "▾  " else "▸  ") + title
+                setTextColor(Color.parseColor("#2563EB"))
+                textSize = 13f
                 setTypeface(null, Typeface.BOLD)
-                setPadding(dp(8), dp(15), dp(4), dp(7))
-            })
+                setPadding(dp(12), dp(13), dp(10), dp(13))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#E8EEF7"))
+                    cornerRadius = dp(8).toFloat()
+                    setStroke(dp(1), Color.parseColor("#CBD5E1"))
+                }
+                tag = "settings_header:$title"
+                setOnClickListener {
+                    expandedCategory = if (expandedCategory == title) "" else title
+                    for (i in 0 until page.childCount) {
+                        val child = page.getChildAt(i)
+                        if (child.tag == "settings_header:$title") {
+                            (child as? TextView)?.text = (if (expandedCategory == title) "▾  " else "▸  ") + title
+                        }
+                        if (child.tag == "settings_content:$title") child.visibility =
+                            if (expandedCategory == title) View.VISIBLE else View.GONE
+                    }
+                }
+            }
+            page.addView(header)
+            page.addView(content)
+            activeCategory = content
         }
         fun setting(label: String, action: () -> Unit) {
-            val button = makeBarBtn(label, "#27272A") { action() }
+            val button = makeBarBtn(label, "#F1F5F9", Color.parseColor("#1F2937")) { action() }
             button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
                 setMargins(dp(3), dp(3), dp(3), dp(3))
             }
-            page.addView(button)
+            (activeCategory ?: page).addView(button)
         }
 
         section("IDIOMA E LAYOUT")
         listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
-            setting("Layout: $option" + if (keyboardLayout == option) " ✓" else "") {
-                keyboardLayout = option; saveKeyboardSetting("layout", option); renderKeyboardKeys(); showKeyboardSettings()
+            setting("Layout: $option" + if (keyboardLayout == option) " ✓" else "") {                keyboardLayout = option; saveKeyboardSetting("layout", option); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
         listOf("Português", "Espanhol", "Inglês").forEach { option ->
@@ -2068,15 +2103,16 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         section("OUTRAS CONFIGURAÇÕES")
-        setting("Restaurar aparência padrão") {
-            android.app.AlertDialog.Builder(this).setTitle("Restaurar aparência")
-                .setMessage("Restaurar tema escuro, escala de texto em 100% e altura padrão de 42dp? As demais preferências serão mantidas.")
+        setting("Restaurar padrões iniciais") {
+            android.app.AlertDialog.Builder(this).setTitle("Restaurar padrões iniciais")
+                .setMessage("Restaurar tema claro, letras em 130%, vibração ligada e altura padrão das teclas? As demais preferências serão mantidas.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Restaurar") { _, _ ->
-                    keyboardTheme = "Escuro"; keyFontScale = 100; keyHeight = 42
+                    keyboardTheme = "Claro"; keyFontScale = 130; keyHeight = 46; keyVibrationEnabled = true
                     saveKeyboardSetting("theme", keyboardTheme)
                     saveKeyboardSetting("key_font_scale", keyFontScale)
                     saveKeyboardSetting("key_height", keyHeight)
+                    saveKeyboardSetting("key_vibration", keyVibrationEnabled)
                     renderKeyboardKeys(); showKeyboardSettings()
                 }.show()
         }
@@ -2247,8 +2283,7 @@ class SuperKeyboardService : InputMethodService() {
                 "Ocean" -> colors.addAll(namedPalettes[0].second)
                 "Sunset" -> colors.addAll(namedPalettes[1].second)
                 "Forest" -> colors.addAll(namedPalettes[2].second)
-                "Lavanda" -> colors.addAll(namedPalettes[3].second)
-                "Minimal" -> colors.addAll(namedPalettes[4].second)
+                "Lavanda" -> colors.addAll(namedPalettes[3].second)                "Minimal" -> colors.addAll(namedPalettes[4].second)
                 "Candy" -> colors.addAll(namedPalettes[5].second)
                 else -> {
                     val hueRanges=mapOf(
@@ -2497,8 +2532,7 @@ class SuperKeyboardService : InputMethodService() {
                 fn()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    setMargins(0, 0, dp(4), 0)
-                }
+                    setMargins(0, 0, dp(4), 0)                }
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -2747,8 +2781,7 @@ class SuperKeyboardService : InputMethodService() {
             })
         }
         filtered.forEach { style ->
-            val isActive = activeFontStyleName == style.name
-            val button = makeBarBtn(
+            val isActive = activeFontStyleName == style.name            val button = makeBarBtn(
                 (if (favoriteFontStyles.contains(style.name)) "★ " else "") +
                     (if (isActive) "✓ " else "") + style.name + "  " + style.transform("Aa Bb 123"),
                 if (isActive) "#1D4ED8" else "#27272A"
@@ -2997,8 +3030,7 @@ class SuperKeyboardService : InputMethodService() {
                 in 0x1D63C..0x1D655 -> ('A' + (cp - 0x1D63C))
                 in 0x1D656..0x1D66F -> ('a' + (cp - 0x1D656))
                 in 0x1D670..0x1D689 -> ('A' + (cp - 0x1D670))
-                in 0x1D68A..0x1D6A3 -> ('a' + (cp - 0x1D68A))
-                in 0x1D7CE..0x1D7D7 -> ('0' + (cp - 0x1D7CE))
+                in 0x1D68A..0x1D6A3 -> ('a' + (cp - 0x1D68A))                in 0x1D7CE..0x1D7D7 -> ('0' + (cp - 0x1D7CE))
                 in 0x1D7D8..0x1D7E1 -> ('0' + (cp - 0x1D7D8))
                 in 0x1D7EC..0x1D7F5 -> ('0' + (cp - 0x1D7EC))
                 in 0x1D7F6..0x1D7FF -> ('0' + (cp - 0x1D7F6))
