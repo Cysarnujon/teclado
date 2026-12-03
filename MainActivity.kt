@@ -834,6 +834,33 @@ class SuperKeyboardService : InputMethodService() {
                     var spaceLastX = 0f
                     var spaceGesture = false
                     val letterKey = key.length == 1 && key[0].isLetter()
+                    var longPressTriggered = false
+                    val longPressAction = Runnable {
+                        val alternatives = when (key.lowercase()) {
+                            "a" -> listOf("á", "à", "â", "ã", "ä")
+                            "e" -> listOf("é", "è", "ê", "ë")
+                            "i" -> listOf("í", "ì", "î", "ï")
+                            "o" -> listOf("ó", "ò", "ô", "õ", "ö")
+                            "u" -> listOf("ú", "ù", "û", "ü")
+                            "c" -> listOf("ç", "Ç")
+                            "n" -> listOf("ñ", "Ñ")
+                            "s" -> listOf("ß", "§")
+                            "." -> listOf(",", "?", "!", "…")
+                            "0" -> listOf("°", "º")
+                            else -> emptyList()
+                        }
+                        if (alternatives.isNotEmpty()) {
+                            longPressTriggered = true
+                            val popup = android.widget.PopupMenu(this@SuperKeyboardService, btn)
+                            alternatives.forEach { popup.menu.add(it) }
+                            popup.setOnMenuItemClickListener { item ->
+                                commitTypedText(item.title.toString())
+                                updateSuggestions()
+                                true
+                            }
+                            popup.show()
+                        }
+                    }
                     if (letterKey) btn.post {
                         val loc = IntArray(2)
                         btn.getLocationOnScreen(loc)
@@ -846,11 +873,14 @@ class SuperKeyboardService : InputMethodService() {
                                 v.isPressed = true
                                 playKeyFeedback(v)
                                 v.setTag(false)
+                                longPressTriggered = false
+                                if (letterKey || key in listOf(".", "0")) repeatHandler.postDelayed(longPressAction, 430)
                                 if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
                                 if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
+                                if (kotlin.math.hypot((event.rawX - (swipePath.firstOrNull()?.x ?: event.rawX)).toDouble(), (event.rawY - (swipePath.firstOrNull()?.y ?: event.rawY)).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
                                 if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(12)) {
                                     spaceGesture = true
                                     v.isPressed = false
@@ -870,6 +900,12 @@ class SuperKeyboardService : InputMethodService() {
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
+                                repeatHandler.removeCallbacks(longPressAction)
+                                if (longPressTriggered) {
+                                    v.isPressed = false
+                                    swipePath.clear()
+                                    return@setOnTouchListener true
+                                }
                                 if (key == "ESPAÇO" && spaceGesture) {
                                     v.isPressed = false
                                     return@setOnTouchListener true
@@ -894,7 +930,7 @@ class SuperKeyboardService : InputMethodService() {
                                 swipePath.clear()
                                 true
                             }
-                            MotionEvent.ACTION_CANCEL -> { v.isPressed = false; swipePath.clear(); v.setTag(true); true }
+                            MotionEvent.ACTION_CANCEL -> { repeatHandler.removeCallbacks(longPressAction); v.isPressed = false; swipePath.clear(); v.setTag(true); true }
                             else -> true
                         }
                     }
