@@ -1579,7 +1579,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun updateSuggestions() {
         if (!::candidateRow.isInitialized) return
         suggestionHandler.removeCallbacksAndMessages(null)
-        suggestionHandler.postDelayed({ renderSuggestionsNow() }, 100)
+        suggestionHandler.postDelayed({ renderSuggestionsNow() }, 40)
     }
 
     private fun renderSuggestionsNow() {
@@ -1636,10 +1636,9 @@ class SuperKeyboardService : InputMethodService() {
             candidateRow.addView(warning)
         }
 
-        if (choices.isEmpty()) nextWordFallback.forEach { choices.add(it) }
+        if (choices.isEmpty()) nextWordFallback.take(8).forEach { choices.add(it) }
         candidateScroll.visibility = View.VISIBLE
-        candidateScroll.post { candidateScroll.fullScroll(View.FOCUS_LEFT) }
-        choices.take(24).forEach { candidate ->
+        choices.take(8).forEach { candidate ->
             val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
             val button = makeBarBtn(candidate, if (isCorrection) "#1D4ED8" else "#27272A") {
                 val connection = currentInputConnection ?: return@makeBarBtn
