@@ -1,0 +1,13 @@
+services:
+  convertx:
+    image: ghcr.io/c4illin/convertx:latest
+    container_name: teclado-convertx
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      JWT_SECRET: ${CONVERTX_JWT_SECRET:?Crie a variável CONVERTX_JWT_SECRET conforme docs/CONVERTX.md}
+      HTTP_ALLOWED: "true"
+      MAX_CONVERT_PROCESS: "1"
+    volumes:
+      - ./convertx-data:/app/data
