@@ -722,11 +722,11 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "1234", "ESPAÇO", ".", "↵")
             )
             3 -> listOf(
-                listOf("7","8","9","÷"),
-                listOf("4","5","6","×"),
-                listOf("1","2","3","−"),
-                listOf("!?#","0",",","+","⌫"),
-                listOf("ABC","ESPAÇO","↵")
+                listOf("+","1","2","3","%"),
+                listOf("−","4","5","6","ESPAÇO"),
+                listOf("×","7","8","9","⌫"),
+                listOf("÷","","","",""),
+                listOf("ABC",",","!?#","0","=",".","SHIFT")
             )
             2 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
@@ -770,15 +770,16 @@ class SuperKeyboardService : InputMethodService() {
             }
 
             rowKeys.forEach { key ->
-                val weight = when (key) {
-                    "ESPAÇO" -> 3.6f
-                    "⇧", "⇪", "⌫", "?123", "ABC", "1234", "!?#", "↵" -> 1.45f
+                val weight = when {
+                    keyLayer == 3 -> 1f
+                    key == "ESPAÇO" -> 3.6f
+                    key in listOf("⇧", "⇪", "⌫", "?123", "ABC", "1234", "!?#", "↵", "SHIFT") -> 1.45f
                     else -> 1f
                 }
                 val sizeKey = normalizeLayoutKey(key)
                 val widthPercent = (customKeyWidths[sizeKey] ?: 100).coerceIn(50, 200)
                 val adjustedWeight = weight * widthPercent / 100f
-                val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","1234","!?#","áé","🌐","😀","↵","=\\<","÷","×","−","+")
+                val isSpecial = key.isBlank() || key in listOf("⇧","⇪","⌫","?123","ABC","1234","!?#","SHIFT","áé","🌐","😀","↵","=\\<","÷","×","−","+")
                 val palette = when (keyboardTheme) {
                     "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
                     "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
@@ -808,10 +809,15 @@ class SuperKeyboardService : InputMethodService() {
                 keysContainer.setBackgroundColor(keyboardBg)
 
                 val btn = Button(this).apply {
-                    text = when (key) { "ESPAÇO" -> "Espaço"; "1234" -> "1 2\n3 4"; else -> key }
+                    text = when (key) { "ESPAÇO" -> "Espaço"; "1234" -> "1 2\n3 4"; "SHIFT" -> "Shift"; else -> key }
+                    if (key.isBlank()) {
+                        visibility = View.INVISIBLE
+                        isClickable = false
+                        isFocusable = false
+                    }
                     isAllCaps = false
                     setTextColor(textColor)
-                    val baseFontSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC" || key == "1234" || key == "!?#") 12f else 16f
+                    val baseFontSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC" || key == "1234" || key == "!?#" || key == "SHIFT") 12f else 16f
                     textSize = baseFontSize * keyFontScale / 100f
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
@@ -1392,7 +1398,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun onKeyTap(key: String) {
         when (key) {
-            "⇧", "⇪" -> {
+            "⇧", "⇪", "SHIFT" -> {
                 shiftState = (shiftState + 1) % 3
                 renderKeyboardKeys()
             }
