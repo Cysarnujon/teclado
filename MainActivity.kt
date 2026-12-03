@@ -728,10 +728,10 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
             )
             2 -> listOf(
-                // Segunda página de símbolos: ordem agrupada conforme a referência enviada.
-                listOf("√","π","÷","×","∆","∞","≠","≈"),
-                listOf("£","¢","€","¥","¶","§","^","°","~","|"),
-                listOf("©","®","™","✓","{","}","[","]","\\","⌫"),
+                // Ordem contínua por grupos, distribuída em fileiras equilibradas (10/9/9).
+                listOf("√","π","÷","×","∆","∞","≠","≈","£","¢"),
+                listOf("€","¥","¶","§","^","°","~","|","©"),
+                listOf("®","™","✓","{","}","[","]","\\","⌫"),
                 listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
             4 -> listOf(
@@ -768,13 +768,15 @@ class SuperKeyboardService : InputMethodService() {
         // grade 3x3 central, controles à direita e fileira inferior própria.
         // Personalizações salvas para outras camadas não devem deformar este arranjo.
         val displayRows = loadCustomKeyRows(rows)
-        displayRows.forEach { rowKeys ->
+        displayRows.forEachIndexed { rowIndex, rowKeys ->
             val baseRowHeight = rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight
             val rowHeight = if (keyLayer == 3) baseRowHeight + dp(12) else baseRowHeight
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(rowHeight)).apply {
+                val rowWidth = if (keyLayer == 2 && rowIndex in 1..2) (resources.displayMetrics.widthPixels * 0.90f).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
+                layoutParams = LinearLayout.LayoutParams(rowWidth, dp(rowHeight)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
                     bottomMargin = dp(4)
                 }
             }
@@ -783,9 +785,11 @@ class SuperKeyboardService : InputMethodService() {
                 val weight = when {
                     keyLayer == 3 && key in listOf("+","−","×","÷") -> 0.55f
                     keyLayer == 3 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 1.35f
-                    keyLayer == 3 && key == "ESPAÇO" -> 1.25f
+                    keyLayer == 3 && key == "ESPAÇO" -> 0.75f
                     keyLayer == 3 && key in listOf("%","⌫") -> 0.75f
+                    keyLayer == 3 && key == "0" -> 1.92f
                     keyLayer == 3 && key in listOf("ABC",",","!?#","=",".","SHIFT") -> 0.85f
+                    keyLayer == 2 -> 1f
                     key == "ESPAÇO" -> 3.6f
                     key in listOf("⇧", "⇪", "⌫", "?123", "ABC", "1234", "!?#", "↵", "SHIFT") -> 1.45f
                     else -> 1f
