@@ -2,7 +2,7 @@ name: Gerar APK Teclado Barra Pro
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'feature/**' ]
   workflow_dispatch:
 
 jobs:
@@ -27,6 +27,17 @@ jobs:
         run: |
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
+
+      - name: Restaurar as 100 fontes originais no APK
+        run: |
+          set -e
+          mkdir -p app/src/main/assets/fonts
+          test "$(find . -maxdepth 1 -type f -name '*.ttf' | wc -l)" -eq 100
+          cp ./*.ttf app/src/main/assets/fonts/
+          test "$(find app/src/main/assets/fonts -maxdepth 1 -type f -name '*.ttf' | wc -l)" -eq 100
+          cd app/src/main/assets
+          zip -qr "$GITHUB_WORKSPACE/fontes-100-ttf.zip" fonts
+          cd "$GITHUB_WORKSPACE"
 
       - name: Montar projeto Android
         run: |
@@ -100,6 +111,9 @@ jobs:
 
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.VIBRATE" />
               <application
                   android:allowBackup="true"
                   android:label="Teclado Barra Pro"
@@ -113,6 +127,10 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
+                  <activity
+                      android:name=".SpeechCaptureActivity"
+                      android:exported="false"
+                      android:theme="@style/Theme.AppCompat.Dialog.Alert" />
                   <service
                       android:name=".SuperKeyboardService"
                       android:exported="true"
@@ -137,3 +155,9 @@ jobs:
         with:
           name: teclado-barra-pro-release
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Disponibilizar pacote das 100 fontes TTF
+        uses: actions/upload-artifact@v4
+        with:
+          name: teclado-barra-pro-100-fontes-ttf
+          path: fontes-100-ttf.zip
