@@ -2822,6 +2822,250 @@ class SuperKeyboardService : InputMethodService() {
         prefs.apply()
     }
 
+
+    // ==================== ASSISTENTE DE IA ====================
+    // Usa endpoint compatível com OpenAI Chat Completions. A chave é cifrada
+    // com uma chave AES protegida pelo Android Keystore; nunca fica no código.
+    private fun showAiPanel() {
+        dropdownTitle.text = "Assistente de IA"
+        dropdownGrid.removeAllViews()
+        val hint = TextView(this).apply {
+            text = "Selecione um texto ou use o texto próximo ao cursor. A IA online só é chamada quando você escolhe uma ação."
+            setTextColor(Color.LTGRAY); textSize = 11f
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        dropdownGrid.addView(hint)
+        val actions = listOf(
+            "Corrigir" to "Corrija ortografia, gramática e pontuação. Preserve o sentido e o estilo do texto. Retorne somente o texto corrigido.",
+            "Melhorar" to "Reescreva para ficar mais claro, natural e fluido. Preserve o significado. Retorne somente o texto.",
+            "Profissional" to "Reescreva em tom profissional, educado e objetivo. Preserve os fatos. Retorne somente o texto.",
+            "Simplificar" to "Reescreva em português simples e fácil de entender, sem perder informações importantes. Retorne somente o texto.",
+            "Resumir" to "Faça um resumo fiel e conciso do texto. Retorne somente o resumo.",
+            "Espanhol" to "Traduza o texto para espanhol natural. Preserve o tom e o significado. Retorne somente a tradução.",
+            "Português" to "Traduza o texto para português brasileiro natural. Retorne somente a tradução."
+        )
+        var row: LinearLayout? = null
+        actions.forEachIndexed { index, pair ->
+            if (index % 3 == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                dropdownGrid.addView(row)
+            }
+            row?.addView(makeBarBtn(pair.first, "#312E81") {
+                closeDropdown()
+                runAiAction(pair.first, pair.second)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+            })
+        }
+        val config = makeBarBtn("⚙ Configurar provedor de IA", "#334155") { showAiSettings() }
+        config.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+        ).apply { setMargins(dp(3), dp(5), dp(3), dp(3)) }
+        dropdownGrid.addView(config)
+        dropdownPanel.visibility = View.VISIBLE
+    }
+
+    private fun showAiSettings() {
+        val prefs = getSharedPreferences("teclado_ia_prefs", Context.MODE_PRIVATE)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        fun field(hintText: String, value: String, inputType: Int = android.text.InputType.TYPE_CLASS_TEXT): android.widget.EditText {
+            return android.widget.EditText(this).apply {
+                hint = hintText; setText(value); setSingleLine(true); this.inputType = inputType
+                textSize = 14f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+            }
+        }
+        val endpoint = field("Endpoint HTTPS", prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions") ?: "")
+        val model = field("Modelo", prefs.getString("model", "gpt-4o-mini") ?: "")
+        val existingKey = decryptAiKey(prefs.getString("api_key_enc", null)).orEmpty()
+        val key = field("Chave API (fica cifrada neste aparelho)", existingKey,
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        container.addView(TextView(this).apply {
+            text = "Compatível com APIs no formato OpenAI Chat Completions. Use somente HTTPS. A chave é guardada cifrada pelo Android Keystore. O texto selecionado será enviado ao provedor quando você executar uma ação."
+            setTextColor(Color.LTGRAY); textSize = 11f
+        })
+        listOf(endpoint, model, key).forEach { edit ->
+            container.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Configurar IA online")
+            .setView(container)
+            .setPositiveButton("Salvar") { _, _ ->
+                val url = endpoint.text.toString().trim()
+                val modelName = model.text.toString().trim()
+                val apiKey = key.text.toString().trim()
+                if (!url.startsWith("https://", true) || modelName.isBlank()) {
+                    Toast.makeText(this, "Informe um endpoint HTTPS e um modelo.", Toast.LENGTH_LONG).show()
+                } else {
+                    try {
+                        val editor = prefs.edit().putString("endpoint", url).putString("model", modelName)
+                        if (apiKey.isNotBlank()) editor.putString("api_key_enc", encryptAiKey(apiKey))
+                        editor.apply()
+                        Toast.makeText(this, "Configuração da IA salva.", Toast.LENGTH_SHORT).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "Não foi possível proteger a chave neste aparelho.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNeutralButton("Apagar chave") { _, _ ->
+                prefs.edit().remove("api_key_enc").apply()
+                Toast.makeText(this, "Chave removida. A IA online ficou desativada.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun runAiAction(actionName: String, instruction: String) {
+        val info = currentInputEditorInfo
+        val inputType = info?.inputType ?: 0
+        val inputClass = inputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+        val sensitive = (inputClass == android.text.InputType.TYPE_CLASS_TEXT &&
+            variation in setOf(
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            )) || (inputClass == android.text.InputType.TYPE_CLASS_NUMBER &&
+            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        if (sensitive) {
+            Toast.makeText(this, "Por segurança, a IA não funciona em campos de senha, e-mail ou endereço.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        val hadSelection = selected.isNotBlank()
+        val source = if (hadSelection) selected else ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+        if (source.isBlank()) {
+            Toast.makeText(this, "Digite ou selecione um texto primeiro.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val prefs = getSharedPreferences("teclado_ia_prefs", Context.MODE_PRIVATE)
+        val endpoint = prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions").orEmpty()
+        val model = prefs.getString("model", "gpt-4o-mini").orEmpty()
+        val apiKey = decryptAiKey(prefs.getString("api_key_enc", null)).orEmpty()
+        if (apiKey.isBlank()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("IA ainda não configurada")
+                .setMessage("Para usar a IA online, configure um endpoint compatível e sua chave de API. A digitação normal continua funcionando sem IA.")
+                .setPositiveButton("Configurar") { _, _ -> showAiSettings() }
+                .setNegativeButton("Agora não", null).show()
+            return
+        }
+        Toast.makeText(this, "Processando com IA…", Toast.LENGTH_SHORT).show()
+        Thread {
+            var resultText: String? = null
+            var failure: String? = null
+            var connection: java.net.HttpURLConnection? = null
+            try {
+                if (!endpoint.startsWith("https://", true)) throw IllegalArgumentException("O endpoint precisa usar HTTPS.")
+                val url = java.net.URL(endpoint)
+                connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $apiKey")
+                }
+                val messages = org.json.JSONArray()
+                    .put(org.json.JSONObject().put("role", "system").put("content", instruction))
+                    .put(org.json.JSONObject().put("role", "user").put("content", source))
+                val payload = org.json.JSONObject()
+                    .put("model", model)
+                    .put("messages", messages)
+                    .put("temperature", 0.2)
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) throw IllegalStateException("O provedor retornou HTTP $status.")
+                val choices = org.json.JSONObject(response).getJSONArray("choices")
+                resultText = choices.getJSONObject(0).getJSONObject("message").getString("content").trim()
+                if (resultText.isNullOrBlank()) throw IllegalStateException("A IA retornou uma resposta vazia.")
+            } catch (e: Exception) {
+                failure = e.message ?: "Falha ao conectar com o provedor de IA."
+            } finally {
+                connection?.disconnect()
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val output = resultText
+                if (output.isNullOrBlank()) {
+                    Toast.makeText(this, failure ?: "Falha na IA.", Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("IA · $actionName")
+                    .setMessage(output)
+                    .setPositiveButton("Aplicar") { _, _ ->
+                        val unchanged = if (hadSelection) {
+                            ic.getSelectedText(0)?.toString() == source
+                        } else {
+                            ic.getTextBeforeCursor(source.length, 0)?.toString() == source
+                        }
+                        if (!unchanged) {
+                            Toast.makeText(this, "O texto mudou durante o processamento. Selecione-o novamente.", Toast.LENGTH_LONG).show()
+                        } else {
+                            ic.beginBatchEdit()
+                            try {
+                                if (!hadSelection) ic.deleteSurroundingText(source.length, 0)
+                                ic.commitText(output, 1)
+                            } finally { ic.endBatchEdit() }
+                            updateSuggestions()
+                        }
+                    }
+                    .setNegativeButton("Fechar", null)
+                    .show()
+            }
+        }.start()
+    }
+
+    private fun encryptAiKey(value: String): String {
+        val alias = "teclado_barra_pro_ai_key"
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!store.containsAlias(alias)) {
+            val generator = javax.crypto.KeyGenerator.getInstance(
+                android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+            )
+            generator.init(
+                android.security.keystore.KeyGenParameterSpec.Builder(
+                    alias,
+                    android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+                ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
+            )
+            generator.generateKey()
+        }
+        val secret = store.getKey(alias, null) as javax.crypto.SecretKey
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secret)
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val combined = cipher.iv + encrypted
+        return android.util.Base64.encodeToString(combined, android.util.Base64.NO_WRAP)
+    }
+
+    private fun decryptAiKey(encoded: String?): String? {
+        if (encoded.isNullOrBlank()) return null
+        return try {
+            val combined = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
+            if (combined.size <= 12) return null
+            val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val secret = store.getKey("teclado_barra_pro_ai_key", null) as? javax.crypto.SecretKey ?: return null
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secret, javax.crypto.spec.GCMParameterSpec(128, combined.copyOfRange(0, 12)))
+            String(cipher.doFinal(combined.copyOfRange(12, combined.size)), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
+
     private fun renderTabs() {
         tabsBar.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra superior"] ?: "#141417") }.getOrDefault(Color.parseColor("#141417")))
         tabsBar.removeAllViews()
@@ -2881,6 +3125,7 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.addView(makeBarBtn("🎙 Voz", "#334155") { launchVoiceInput() })
         toolsRow.addView(makeBarBtn("🌐 Traduzir", "#334155") { translateCurrentText() })
         toolsRow.addView(makeBarBtn("📋 Copiados", "#334155") { showMediaHub("Copiados") })
+        toolsRow.addView(makeBarBtn("✨ IA", "#5B21B6") { showAiPanel() })
     }
 
     private fun openDropdown(grp: ToolGroup) {
