@@ -181,7 +181,7 @@ class ConverterActivity : AppCompatActivity() {
             sourceUri = null
             sourceBytes = null
             sourceName = if (platform == "YouTube") "link_youtube" else "link_spotify"
-            sourceLabel.text = "Link reconhecido: $platform\\n$link"
+            sourceLabel.text = "Link reconhecido: $platform\n$link"
             platformOpenButton.text = "▶  Abrir no $platform"
             platformOpenButton.visibility = View.VISIBLE
             statusLabel.text = if (platform == "YouTube") "Link do YouTube reconhecido. Você pode abrir o vídeo, Short ou playlist no aplicativo ou navegador. O streaming não será baixado pelo conversor."
@@ -311,11 +311,11 @@ class ConverterActivity : AppCompatActivity() {
             "MD" -> if (extension == "html") plain else original
             "HTML" -> if (extension == "html") original else {
                 val escaped = plain.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                "<!doctype html><html><head><meta charset=\\"utf-8\\"><title>Documento convertido</title></head><body><pre>" + escaped + "</pre></body></html>"
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Documento convertido</title></head><body><pre>" + escaped + "</pre></body></html>"
             }
             "PDF" -> return createPdf(plain)
-            "CSV" -> convertDelimited(original, if (extension == "tsv") '\\t' else ',').toByteArray(Charsets.UTF_8)
-            "TSV" -> convertDelimited(original, if (extension == "csv") ',' else '\\t', '\\t').toByteArray(Charsets.UTF_8)
+            "CSV" -> convertDelimited(original, if (extension == "tsv") '\t' else ',').toByteArray(Charsets.UTF_8)
+            "TSV" -> convertDelimited(original, if (extension == "csv") ',' else '\t', '\t').toByteArray(Charsets.UTF_8)
             "JSON" -> {
                 if (extension != "json") throw IllegalArgumentException("Selecione um arquivo .json para formatar JSON.")
                 val value = org.json.JSONTokener(original).nextValue()
@@ -355,8 +355,8 @@ class ConverterActivity : AppCompatActivity() {
                 ch == '"' && quoted && i + 1 < text.length && text[i + 1] == '"' -> { cell.append('"'); i++ }
                 ch == '"' -> quoted = !quoted
                 ch == sourceDelimiter && !quoted -> { row.add(cell.toString()); cell.setLength(0) }
-                (ch == '\\n' || ch == '\\r') && !quoted -> {
-                    if (ch == '\\n' || i + 1 >= text.length || text[i + 1] != '\\n') {
+                (ch == '\n' || ch == '\r') && !quoted -> {
+                    if (ch == '\n' || i + 1 >= text.length || text[i + 1] != '\n') {
                         row.add(cell.toString()); rows.add(row.toList()); row.clear(); cell.setLength(0)
                     }
                 }
@@ -365,9 +365,9 @@ class ConverterActivity : AppCompatActivity() {
             i++
         }
         if (cell.isNotEmpty() || row.isNotEmpty()) { row.add(cell.toString()); rows.add(row.toList()) }
-        return rows.joinToString("\\n") { values ->
+        return rows.joinToString("\n") { values ->
             values.joinToString(targetDelimiter.toString()) { value ->
-                if (value.contains(targetDelimiter) || value.contains('"') || value.contains('\\n')) "\"" + value.replace("\"", "\"\"") + "\""
+                if (value.contains(targetDelimiter) || value.contains('"') || value.contains('\n')) "\"" + value.replace("\"", "\"\"") + "\""
                 else value
             }
         }
@@ -379,7 +379,7 @@ class ConverterActivity : AppCompatActivity() {
         val width = 595
         val height = 842
         val lines = mutableListOf<String>()
-        text.split("\\n").forEach { paragraph ->
+        text.split("\n").forEach { paragraph ->
             if (paragraph.isEmpty()) { lines.add(""); return@forEach }
             var current = ""
             paragraph.split(Regex("\\s+")).forEach { word ->
