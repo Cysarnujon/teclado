@@ -1941,27 +1941,34 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showFindReplaceDialog() {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
+        openDropdownTitle = "Localizar / substituir"
+        dropdownTitle.text = "Localizar e substituir"
+        dropdownGrid.removeAllViews()
+        val hint = TextView(this).apply {
+            text = "Substitui todas as ocorrências encontradas no trecho de texto disponibilizado pelo aplicativo"
+            setTextColor(Color.LTGRAY)
+            textSize = 11f
+            setPadding(dp(8), dp(4), dp(8), dp(8))
         }
-        val findInput = EditText(this).apply { hint = "Texto para localizar"; singleLine = true }
-        val replaceInput = EditText(this).apply { hint = "Substituir por"; singleLine = true }
-        container.addView(findInput)
-        container.addView(replaceInput)
-        AlertDialog.Builder(this)
-            .setTitle("Localizar e substituir")
-            .setView(container)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Substituir tudo") { _, _ ->
-                val needle = findInput.text.toString()
-                val replacement = replaceInput.text.toString()
-                val ic = currentInputConnection
-                val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
-                if (ic == null || extracted?.text == null || needle.isEmpty()) {
-                    Toast.makeText(this, "Informe um texto para localizar", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
+        dropdownGrid.addView(hint)
+        val findInput = EditText(this).apply {
+            hint = "Texto para localizar"
+            singleLine = true
+        }
+        val replaceInput = EditText(this).apply {
+            hint = "Substituir por"
+            singleLine = true
+        }
+        dropdownGrid.addView(findInput)
+        dropdownGrid.addView(replaceInput)
+        dropdownGrid.addView(makeBarBtn("Substituir tudo", "#263449") {
+            val needle = findInput.text.toString()
+            val replacement = replaceInput.text.toString()
+            val ic = currentInputConnection
+            val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+            if (ic == null || extracted?.text == null || needle.isEmpty()) {
+                Toast.makeText(this, "Informe um texto para localizar", Toast.LENGTH_SHORT).show()
+            } else {
                 val source = extracted.text.toString()
                 val updated = source.replace(needle, replacement)
                 if (updated == source) {
@@ -1973,7 +1980,11 @@ class SuperKeyboardService : InputMethodService() {
                     ic.endBatchEdit()
                     Toast.makeText(this, "Substituições aplicadas", Toast.LENGTH_SHORT).show()
                 }
-            }.show()
+            }
+        })
+        dropdownGrid.addView(makeBarBtn("Fechar", "#343A46") { closeDropdown() })
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
     }
 
     private fun showEditorPanel() {
