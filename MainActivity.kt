@@ -725,8 +725,7 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("+","1","2","3","%"),
                 listOf("−","4","5","6","ESPAÇO"),
                 listOf("×","7","8","9","⌫"),
-                listOf("÷"),
-                listOf("ABC",",","!?#","0","=",".","SHIFT")
+                listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
             )
             2 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
@@ -761,10 +760,10 @@ class SuperKeyboardService : InputMethodService() {
         // A camada numérica mantém a composição fixa: operações em coluna,
         // grade 3x3 central, controles à direita e fileira inferior própria.
         // Personalizações salvas para outras camadas não devem deformar este arranjo.
-        val displayRows = if (keyLayer == 3) rows else loadCustomKeyRows(rows)
+        val displayRows = loadCustomKeyRows(rows)
         displayRows.forEach { rowKeys ->
             val baseRowHeight = rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight
-            val rowHeight = if (keyLayer == 3) baseRowHeight + dp(6) else baseRowHeight
+            val rowHeight = if (keyLayer == 3) baseRowHeight + dp(12) else baseRowHeight
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -775,7 +774,11 @@ class SuperKeyboardService : InputMethodService() {
 
             rowKeys.forEach { key ->
                 val weight = when {
-                    keyLayer == 3 -> 1f
+                    keyLayer == 3 && key in listOf("+","−","×","÷") -> 0.55f
+                    keyLayer == 3 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 1.35f
+                    keyLayer == 3 && key == "ESPAÇO" -> 1.25f
+                    keyLayer == 3 && key in listOf("%","⌫") -> 0.75f
+                    keyLayer == 3 && key in listOf("ABC",",","!?#","=",".","SHIFT") -> 0.85f
                     key == "ESPAÇO" -> 3.6f
                     key in listOf("⇧", "⇪", "⌫", "?123", "ABC", "1234", "!?#", "↵", "SHIFT") -> 1.45f
                     else -> 1f
@@ -822,7 +825,7 @@ class SuperKeyboardService : InputMethodService() {
                     isAllCaps = false
                     setTextColor(textColor)
                     val baseFontSize = when {
-                        keyLayer == 3 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 22f
+                        keyLayer == 3 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 27f
                         keyLayer == 3 && key == "SHIFT" -> 22f
                         key == "ESPAÇO" || key == "?123" || key == "ABC" || key == "1234" || key == "!?#" || key == "SHIFT" -> 12f
                         else -> 16f
