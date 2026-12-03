@@ -1,0 +1,362 @@
+package com.wordkeyboard.ime
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.inputmethodservice.InputMethodService
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+class WordKeyboardService : InputMethodService() {
+    private lateinit var root: LinearLayout
+    private lateinit var inlineBar: LinearLayout
+    private lateinit var inlineLabel: TextView
+    private lateinit var fieldA: TextView
+    private lateinit var fieldB: TextView
+    private lateinit var actionButton: Button
+    private lateinit var panel: LinearLayout
+    private lateinit var panelTitle: TextView
+    private lateinit var panelGrid: LinearLayout
+    private lateinit var contextScroll: HorizontalScrollView
+    private lateinit var contextBar: LinearLayout
+    private lateinit var tabsBar: LinearLayout
+    private lateinit var toolsRow: LinearLayout
+    private lateinit var keys: LinearLayout
+
+    private var activeTab = "texto"
+    private var openGroup = ""
+    private var selectMode = true
+    private var richHost = false
+    private var lastSelection = false
+    private var layer = 0
+    private var shift = 1
+    private var mode = "none"
+    private val search = StringBuilder()
+    private val find = StringBuilder()
+    private val replace = StringBuilder()
+    private val repeatHandler = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+
+    private data class Group(val title:String,val items:List<Pair<String,()->Unit>>)
+    private data class Tab(val id:String,val label:String,val quick:List<Pair<String,()->Unit>>,val groups:List<Group>)
+
+    override fun onCreate() {
+        super.onCreate()
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt","BR")
+        }
+    }
+    override fun onDestroy() {
+        repeatHandler.removeCallbacksAndMessages(null)
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onCreateInputView(): View {
+        root = LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(18,18,21))
+            layoutParams=ViewGroup.LayoutParams(-1,-2)
+        }
+        inlineBar=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(6),dp(4),dp(6),dp(4)); setBackgroundColor(Color.rgb(30,27,75)); visibility=View.GONE }
+        inlineLabel=label("",11f)
+        fieldA=label("Digite...",12f).apply { setPadding(dp(7),dp(5),dp(7),dp(5)); setBackgroundColor(Color.BLACK); layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
+        fieldB=label("Substituir...",12f).apply { setPadding(dp(7),dp(5),dp(7),dp(5)); setBackgroundColor(Color.BLACK); layoutParams=LinearLayout.LayoutParams(0,-2,1f); visibility=View.GONE }
+        actionButton=barButton("Trocar","#2563EB"){ executeReplace() }
+        inlineBar.addView(inlineLabel); inlineBar.addView(fieldA); inlineBar.addView(fieldB); inlineBar.addView(actionButton); inlineBar.addView(barButton("✕","#7F1D1D"){ closeMode() })
+        root.addView(inlineBar)
+
+        panel=LinearLayout(this).apply { orientation=1; setPadding(dp(8),dp(5),dp(8),dp(5)); setBackgroundColor(Color.rgb(25,25,29)); visibility=View.GONE }
+        val header=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL }
+        panelTitle=label("",12f).apply { setTextColor(Color.rgb(147,197,253)); layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
+        header.addView(panelTitle); header.addView(barButton("✕","#7F1D1D"){ closePanel() }); panel.addView(header)
+        panelGrid=LinearLayout(this).apply { orientation=1 }
+        val panelScroll=ScrollView(this).apply { addView(panelGrid) }
+        panel.addView(panelScroll,LinearLayout.LayoutParams(-1,dp(138))); root.addView(panel)
+
+        contextScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(23,37,84)); visibility=View.GONE }
+        contextBar=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(5),dp(4),dp(5),dp(4)) }
+        contextScroll.addView(contextBar); root.addView(contextScroll)
+
+        val tabScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(20,20,23)) }
+        tabsBar=LinearLayout(this).apply { orientation=0; setPadding(dp(5),dp(4),dp(5),dp(4)) }
+        tabScroll.addView(tabsBar); root.addView(tabScroll)
+        val toolScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(28,28,31)) }
+        toolsRow=LinearLayout(this).apply { orientation=0; setPadding(dp(5),dp(4),dp(5),dp(4)) }
+        toolScroll.addView(toolsRow); root.addView(toolScroll)
+        keys=LinearLayout(this).apply { orientation=1; setPadding(dp(3),dp(5),dp(3),dp(7)); setBackgroundColor(Color.rgb(13,13,16)) }
+        root.addView(keys)
+        renderTabs(); renderTools(); renderKeys()
+        return root
+    }
+
+    override fun onStartInputView(info:EditorInfo?,restarting:Boolean) {
+        super.onStartInputView(info,restarting)
+        richHost=info?.privateImeOptions?.contains(WordKeyboardBridge.RICH_FLAG)==true
+        closeMode(); closePanel(); layer=0
+        shift=if(currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0)!=0) 1 else 0
+        renderKeys(); updateSelection()
+    }
+    override fun onUpdateSelection(oldSelStart:Int,oldSelEnd:Int,newSelStart:Int,newSelEnd:Int,candidatesStart:Int,candidatesEnd:Int) {
+        super.onUpdateSelection(oldSelStart,oldSelEnd,newSelStart,newSelEnd,candidatesStart,candidatesEnd)
+        updateSelection()
+        if(layer==0 && shift==0 && newSelStart==newSelEnd && mode=="none" &&
+            (currentInputConnection?.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) ?: 0)!=0) {
+            shift=1; renderKeys()
+        }
+    }
+
+    private fun sendRich(type:String,value:String="",fallback:()->Unit={}) {
+        if(!richHost) { fallback(); return }
+        val data=Bundle().apply { putString(WordKeyboardBridge.KEY_TYPE,type); putString(WordKeyboardBridge.KEY_VALUE,value) }
+        if(currentInputConnection?.performPrivateCommand(WordKeyboardBridge.ACTION_CMD,data)!=true) fallback()
+    }
+    private fun insert(value:String) { currentInputConnection?.commitText(value,1) }
+    private fun selected():String=currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+    private fun transformSelection(fn:(String)->String) { val s=selected(); if(s.isNotEmpty()) insert(fn(s)) }
+    private fun fullText():String=currentInputConnection?.getExtractedText(ExtractedTextRequest(),0)?.text?.toString().orEmpty()
+    private fun ctrl(code:Int,shifted:Boolean=false) {
+        val now=android.os.SystemClock.uptimeMillis()
+        val meta=KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or if(shifted) (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON) else 0
+        currentInputConnection?.sendKeyEvent(KeyEvent(now,now,KeyEvent.ACTION_DOWN,code,0,meta))
+        currentInputConnection?.sendKeyEvent(KeyEvent(now,now,KeyEvent.ACTION_UP,code,0,meta))
+    }
+    private fun undo() { if(currentInputConnection?.performContextMenuAction(android.R.id.undo)!=true) ctrl(KeyEvent.KEYCODE_Z) }
+    private fun redo() { if(currentInputConnection?.performContextMenuAction(android.R.id.redo)!=true) ctrl(KeyEvent.KEYCODE_Z,true) }
+    private fun host(type:String,value:String="") { sendRich(type,value){ toast("Ação disponível quando conectado ao editor nativo") } }
+
+    private fun tabs():List<Tab> {
+        fun group(title:String,vararg items:Pair<String,()->Unit>)=Group(title,items.toList())
+        val text=Tab("texto","Texto",listOf("↶" to {undo()},"↷" to {redo()},"N" to {sendRich("bold"){transformSelection(::unicodeBold)}},"I" to {sendRich("italic"){transformSelection(::unicodeItalic)}}),listOf(
+            group("Transferência ▾","Copiar" to {currentInputConnection?.performContextMenuAction(android.R.id.copy)},"Recortar" to {currentInputConnection?.performContextMenuAction(android.R.id.cut)},"Colar" to {currentInputConnection?.performContextMenuAction(android.R.id.paste)},"Selecionar tudo" to {currentInputConnection?.performContextMenuAction(android.R.id.selectAll)}),
+            Group("Fontes ▾",listOf("Sans-Serif","Serif","Monospace","Condensed","Light","Medium","Black","Cursiva","Casual","Negrito Unicode","Itálico Unicode").map { name -> name to { val v=when(name){"Serif"->"serif";"Monospace"->"monospace";"Condensed"->"condensed";"Light"->"light";"Medium"->"medium";"Black"->"black";"Cursiva"->"cursive";"Casual"->"casual";else->"sans-serif"}; if(name.endsWith("Unicode")) transformSelection(if(name.startsWith("Negrito")) ::unicodeBold else ::unicodeItalic) else sendRich("font_family",v) } }),
+            Group("Tamanho (pt) ▾",listOf("Aumentar" to {sendRich("size_step","2")},"Diminuir" to {sendRich("size_step","-2")})+(listOf(8,9,10,11,12,14,16,18,20,24,28,36,48,72).map { n -> "$n pt" to {sendRich("size_pt",n.toString())} })),
+            Group("Texto+ ▾",listOf("Sobrescrito" to {sendRich("sup"){transformSelection(::superscript)}},"Subscrito" to {sendRich("sub"){transformSelection(::subscript)}},"Maiúsculas" to {transformSelection{it.uppercase()}},"Minúsculas" to {transformSelection{it.lowercase()}},"Destaque" to {sendRich("bg_color","#FDE047"){transformSelection{"==$it=="}}},"Limpar formatação" to {sendRich("clear"){transformSelection(::stripUnicode)}})),
+            Group("Cores ▾",listOf("#E4E4E7","#71717A","#B45309","#EA580C","#FACC15","#22C55E","#3B82F6","#A855F7","#EC4899","#EF4444").mapIndexed { i,c -> "Texto cor ${i+1}" to {sendRich("fg_color",c)} }+listOf("#FACC15","#4ADE80","#60A5FA","#F472B6").mapIndexed {i,c->"Marca ${i+1}" to {sendRich("bg_color",c)}}+listOf("Sem marca" to {sendRich("bg_color","transparent")})),
+            group("Parágrafo ▾","Esquerda" to {sendRich("align","left")},"Centro" to {sendRich("align","center")},"Direita" to {sendRich("align","right")},"Aumentar recuo" to {sendRich("indent")},"Remover recuo" to {sendRich("outdent")},"Espaço 1.0" to {sendRich("line_spacing","1.0")},"Espaço 1.5" to {sendRich("line_spacing","1.5")},"Espaço 2.0" to {sendRich("line_spacing","2.0")}),
+            Group("Estilos ▾",listOf("Normal" to {sendRich("clear")},"Título 1" to {sendRich("heading","26"){insert("# ")}},"Título 2" to {sendRich("heading","21"){insert("## ")}},"Título 3" to {sendRich("heading","18"){insert("### ")}},"Citação" to {sendRich("quote"){insert("> ")}},"Código inline" to {transformSelection{"`$it`"}},"Bloco Kotlin" to {insert("```kotlin\n// código\n```\n")})),
+            group("Listas & Tarefas ▾","Marcadores" to {sendRich("bullet"){insert("• ")}},"Numerada" to {insert("1. ")},"Pendente" to {insert("- [ ] ")},"Feita" to {insert("- [x] ")},"Em andamento" to {insert("- [/] ")},"Importante" to {insert("- [!] ")}),
+            group("Assistente ▾","Localizar/Substituir" to {openFind()},"Tom profissional" to {insert("Prezado(a), conforme alinhado:\n")},"Virar lista" to {transformSelection{it.lines().joinToString("\n"){"• $it"}}})
+        ))
+        val blocks=Tab("blocos","Blocos",emptyList(),listOf(
+            group("Estruturas ▾","Divisor" to {insert("\n────────────────────────\n")},"Toggle H1" to {insert("<details open>\n<summary># Título</summary>\nConteúdo...\n</details>\n")},"2 Colunas" to {insert("\nColuna 1 | Coluna 2\nTexto 1 | Texto 2\n")},"Breadcrumb" to {insert("Workspace / Projetos / Página atual\n")}),
+            Group("Callouts ▾",listOf("note","abstract","info","todo","tip","success","question","warning","failure","danger","bug","example","quote").map { t -> "[!$t]" to {insert("\n> [!$t]+ ${t.uppercase()}\n> Escreva aqui...\n")} }),
+            group("Databases ▾","Kanban" to {insert("\n🔴 A Fazer\n- [ ] Tarefa\n🟡 Fazendo\n- [/] Tarefa\n🟢 Feito\n- [x] Tarefa\n")},"Tabela DB" to {insert("\n| Nome | Tags | Status | Data |\n|---|---|---|---|\n| Projeto | #foco | Ativo | hoje |\n")},"Calendário" to {insert("\nDom | Seg | Ter | Qua | Qui | Sex | Sáb\n")})
+        ))
+        val insertTab=Tab("inserir","Inserir",emptyList(),listOf(
+            group("Tabelas ▾","Tabela 2x2" to {insert("\n| Coluna 1 | Coluna 2 |\n|---|---|\n| Dado | Dado |\n")},"Tabela 3x3" to {insert("\n| A | B | C |\n|---|---|---|\n| 1 | 2 | 3 |\n")},"Tabela Markdown" to {insert("\n| Campo | Valor |\n|---|---|\n")}),
+            group("Mídia & Desenho ▾","Galeria imagem" to {host("host_pick_image")},"Gravar áudio" to {host("host_record_audio")},"Canvas desenho" to {host("host_open_canvas")}),
+            group("Páginas & Formas ▾","Folha de rosto" to {insert("\n════════════════════\nTÍTULO DO DOCUMENTO\nAutor · ${year()}\n════════════════════\n")},"Quebra de página" to {insert("\n════════ Quebra de Página ════════\n")},"Cabeçalho" to {host("host_toggle_header")},"Rodapé" to {host("host_toggle_footer")},"Data hoje" to {insert(date("dd/MM/yyyy")+" ")},"Data e hora" to {insert(date("dd/MM/yyyy HH:mm")+" ")},"Caixa de texto" to {transformSelection{"\n╔══════════════╗\n║ $it\n╚══════════════╝\n"}}),
+            group("Equações & LaTeX ▾","LaTeX Inline" to {insert("$"+"E = mc^2"+"$ ")},"LaTeX Bloco" to {insert("\n$$\n\\int_a^b f(x)\\,dx = F(b)-F(a)\n$$\n")},"Bhaskara" to {insert("x = (-b ± √(b² - 4ac)) / 2a ")},"Integral" to {insert("∫ f(x) dx ")},"Somatório" to {insert("∑(xᵢ) ")}),
+            Group("Símbolos ▾",listOf("Ω","©","®","™","€","£","§","¶","±","≠","≤","≥","≈","∞","→","←","↑","↓","★","✓","✖").map { s->s to {insert(s)} }),
+            group("Diagramas & Query ▾","Mermaid fluxo" to {insert("```mermaid\ngraph TD;\n Inicio-->Fim;\n```\n")},"Mermaid sequência" to {insert("```mermaid\nsequenceDiagram\n Alice->>Bob: Olá\n```\n")},"Dataview LIST" to {insert("```dataview\nLIST FROM #projeto\n```\n")},"Dataview TABLE" to {insert("```dataview\nTABLE status, date FROM \"Projetos\"\n```\n")})
+        ))
+        val links=Tab("conexoes","Conexões",emptyList(),listOf(
+            group("Links & Tags ▾","Nova nota" to {insert("[[Nova Nota]] ")},"Nota seção" to {insert("[[Nota#Seção]] ")},"Alias" to {insert("[[Nome Real|Apelido]] ")},"Embed" to {insert("![[Nota]] ")},"Link Markdown" to {insert("[texto](https://) ")},"Tag" to {insert("#projeto ")},"ID bloco" to {insert(" ^"+UUID.randomUUID().toString().take(6))},"Pessoa" to {insert("@Pessoa ")},"Hoje" to {insert("@"+date("dd/MM/yyyy")+" ")}),
+            group("Grafo & Cofre ▾","Abrir grafo" to {host("host_graph")},"Backlinks" to {host("host_backlinks")},"Dataview ao vivo" to {host("host_dataview")}),
+            group("YAML & Templates ▾","Bloco YAML" to {insert("---\ntitle: Nota\ndate: ${date("yyyy-MM-dd")}\ntags: [nota]\naliases: []\n---\n")},"Nota diária" to {insert("# Nota Diária — ${date("dd/MM/yyyy")}\n- [ ] Prioridade 1\n")},"Zettel ID" to {insert("[[${date("yyyyMMddHHmm")} Nota]] ")},"Ata reunião" to {insert("## Ata de Reunião\n**Participantes:**\n**Decisões:**\n- \n")},"Resumo livro" to {insert("## Resumo de Livro\n**Autor:**\n**Ideia central:**\n")})
+        ))
+        val page=Tab("pagina","Página",emptyList(),listOf(
+            group("Arquivo & Exportar ▾","Nova nota" to {host("host_new_note")},"Exportar DOC" to {host("host_export_doc")},"Exportar Markdown" to {host("host_export_md")},"Exportar HTML" to {host("host_export_html")},"Imprimir/PDF" to {host("host_print")}),
+            group("Design & Layout ▾","Tema escuro" to {host("host_theme","dark")},"Papel creme" to {host("host_theme","cream")},"Azul noite" to {host("host_theme","blue")},"Marca d'água" to {insert("[MARCA D'ÁGUA: RASCUNHO]\n")},"Moldura dupla" to {insert("\n╔══════════════════╗\n║ Texto aqui       ║\n╚══════════════════╝\n")})
+        ))
+        val refs=Tab("referencias","Referências",emptyList(),listOf(
+            group("Sumário & Citações ▾","Sumário modelo" to {insert("\nSUMÁRIO\n1. Introdução ........ 1\n2. Desenvolvimento .. 2\n3. Conclusão ......... 3\n")},"Nota rodapé" to {insert("¹")},"Rodapé Markdown" to {insert("[^1]")},"Citação ABNT" to {insert("(SOBRENOME, ${year()}, p. 12) ")},"Citação APA" to {insert("(Author, ${year()}) ")},"Bibliografia" to {insert("\nREFERÊNCIAS\nSOBRENOME, Nome. Título. Editora.\n")},"Legenda" to {insert("\nFigura 1 — Descrição.\n")}),
+            group("Mala Direta ▾","Nome" to {insert("{{Nome}} ")},"Sobrenome" to {insert("{{Sobrenome}} ")},"Email" to {insert("{{Email}} ")},"Empresa" to {insert("{{Empresa}} ")},"Cargo" to {insert("{{Cargo}} ")},"CPF" to {insert("{{CPF}} ")},"Data" to {insert("{{Data}} ")},"Envelope" to {insert("\nREMETENTE: Sua Empresa\nDESTINATÁRIO: {{Nome}} {{Sobrenome}}\n")})
+        ))
+        val review=Tab("revisao","Revisão",emptyList(),listOf(
+            group("Controle & Voz ▾","Track changes" to {host("host_track_changes")},"Aceitar alteração" to {host("host_accept_changes")},"Rejeitar alteração" to {host("host_reject_changes")},"Comentário" to {insert("[💬 Comentário: ] ")},"Ler em voz alta" to {speak()},"Parar voz" to {tts?.stop()},"Contar palavras" to {val t=fullText();toast("${if(t.isBlank())0 else t.trim().split(Regex("\\s+")).size} palavras · ${t.length} caracteres")}),
+            group("Exibir & Cursor ▾","Régua" to {host("host_ruler")},"Navegação" to {host("host_nav")},"Zoom +" to {host("host_zoom","0.1")},"Zoom -" to {host("host_zoom","-0.1")},"Cursor esquerda" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)},"Cursor direita" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)},"Cursor cima" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP)},"Cursor baixo" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN)},"Início linha" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME)},"Fim linha" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END)})
+        ))
+        return listOf(text,blocks,insertTab,links,page,refs,review)
+    }
+
+    private fun updateSelection() {
+        val has=selected().isNotEmpty()
+        if(has==lastSelection) return
+        lastSelection=has; contextBar.removeAllViews()
+        if(!has) {contextScroll.visibility=View.GONE;return}
+        contextScroll.visibility=View.VISIBLE
+        contextBar.addView(barButton("✦ Seleção","#1E3A8A"){})
+        contextBar.addView(barButton("N","#27272A"){sendRich("bold"){transformSelection(::unicodeBold)}})
+        contextBar.addView(barButton("I","#27272A"){sendRich("italic"){transformSelection(::unicodeItalic)}})
+        contextBar.addView(barButton("S","#27272A"){sendRich("underline"){transformSelection{it.map{c->if(c.isWhitespace()) c else "$c̲"}.joinToString("")}}})
+        contextBar.addView(barButton("abc","#27272A"){sendRich("strike"){transformSelection{it.map{c->if(c.isWhitespace()) c else "$c̶"}.joinToString("")}}})
+        contextBar.addView(barButton("Marca","#CA8A04"){sendRich("bg_color","#FDE047"){transformSelection{"==$it=="}}})
+        contextBar.addView(barButton("[[Nota]]","#4C1D95"){transformSelection{"[[$it]]"}})
+        contextBar.addView(barButton("#Tag","#312E81"){transformSelection{"#"+it.trim().replace(" ","-")}})
+        contextBar.addView(barButton("MAIÚS","#27272A"){transformSelection{it.uppercase()}})
+        contextBar.addView(barButton("minús","#27272A"){transformSelection{it.lowercase()}})
+        contextBar.addView(barButton("Copiar","#27272A"){currentInputConnection?.performContextMenuAction(android.R.id.copy)})
+        contextBar.addView(barButton("Limpar","#27272A"){sendRich("clear"){transformSelection(::stripUnicode)}})
+    }
+
+    private fun renderTabs() {
+        tabsBar.removeAllViews()
+        tabsBar.addView(barButton("🔍","#27272A"){if(mode=="search") closeMode() else openSearch()})
+        tabsBar.addView(barButton(if(selectMode)"📦" else "🔘","#2563EB"){selectMode=!selectMode;closePanel();renderTabs();renderTools()})
+        tabs().forEach { tab -> tabsBar.addView(barButton(tab.label,if(tab.id==activeTab)"#2563EB" else "#18181B"){activeTab=tab.id;closePanel();renderTabs();renderTools()}) }
+        tabsBar.addView(barButton("⌨⌄","#991B1B"){requestHideSelf(0)})
+    }
+    private fun renderTools() {
+        toolsRow.removeAllViews()
+        val tab=tabs().firstOrNull{it.id==activeTab}?:return
+        tab.quick.forEach{(name,action)->toolsRow.addView(barButton(name,"#27272A",action))}
+        tab.groups.forEach { group ->
+            if(selectMode) toolsRow.addView(barButton(group.title,if(openGroup==group.title && panel.visibility==View.VISIBLE)"#2563EB" else "#27272A"){openGroup=group.title;panelTitle.text=group.title.removeSuffix(" ▾");populate(group.items)})
+            else group.items.forEach{(name,action)->toolsRow.addView(barButton(name,"#27272A",action))}
+        }
+    }
+    private fun populate(items:List<Pair<String,()->Unit>>,after:(()->Unit)?=null) {
+        panelGrid.removeAllViews()
+        items.forEachIndexed { index,item ->
+            if(index%3==0) panelGrid.addView(LinearLayout(this).apply{orientation=0})
+            val row=panelGrid.getChildAt(panelGrid.childCount-1) as LinearLayout
+            row.addView(barButton(item.first,"#27272A"){closePanel();after?.invoke();item.second()}.apply{
+                layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(0,0,dp(4),dp(4))}
+                maxLines=1;ellipsize=TextUtils.TruncateAt.END
+            })
+        }
+        panel.visibility=View.VISIBLE;renderTools()
+    }
+    private fun closePanel(){openGroup="";panel.visibility=View.GONE; if(::toolsRow.isInitialized)renderTools()}
+
+    private fun openSearch(){mode="search";search.setLength(0);refreshInline();showSearch("")}
+    private fun openFind(){mode="find_a";find.setLength(0);replace.setLength(0);closePanel();refreshInline()}
+    private fun closeMode(){mode="none";if(::inlineBar.isInitialized)inlineBar.visibility=View.GONE;if(openGroup=="__SEARCH__")closePanel()}
+    private fun refreshInline(){
+        if(mode=="none"){inlineBar.visibility=View.GONE;return}
+        inlineBar.visibility=View.VISIBLE
+        if(mode=="search"){inlineLabel.text="🔍";fieldA.text=if(search.isEmpty())"Digite no teclado..." else search.toString();fieldB.visibility=View.GONE;actionButton.visibility=View.GONE}
+        else{inlineLabel.text="Localizar:";fieldA.text=if(find.isEmpty())"Localizar..." else find.toString();fieldB.text=if(replace.isEmpty())"Por..." else replace.toString();fieldB.visibility=View.VISIBLE;actionButton.visibility=View.VISIBLE}
+    }
+    private fun showSearch(q:String){
+        val matches=mutableListOf<Pair<String,()->Unit>>()
+        tabs().forEach{t->t.groups.forEach{g->g.items.forEach{item->if((item.first+" "+t.label).contains(q,true))matches.add("[${t.label}] ${item.first}" to item.second)}}}
+        openGroup="__SEARCH__";panelTitle.text="Resultados (${matches.size})";populate(matches.take(30)){closeMode()}
+    }
+    private fun executeReplace(){
+        val a=find.toString();val b=replace.toString();val all=fullText()
+        if(a.isEmpty()||!all.contains(a)){toast("Texto não encontrado");return}
+        val ic=currentInputConnection?:return
+        ic.beginBatchEdit();ic.performContextMenuAction(android.R.id.selectAll);ic.commitText(all.replace(a,b),1);ic.endBatchEdit()
+        closeMode();toast("Substituição concluída")
+    }
+
+    private fun renderKeys(){
+        keys.removeAllViews()
+        val rows=when(layer){
+            1->listOf(listOf("1","2","3","4","5","6","7","8","9","0"),listOf("@","#","$","_","&","-","+","(",")","/"),listOf("=\\<","*","\"","'",":",";","!","?","⌫"),listOf("ABC","áé","🌐","ESPAÇO",".",",","↵"))
+            2->listOf(listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),listOf("ú","ü","ç","Á","À","Â","Ã","É","Ê","Í"),listOf("Ó","Ô","Õ","Ú","Ü","Ç","°","º","⌫"),listOf("ABC","?123","🌐","ESPAÇO",".",",","↵"))
+            else->{
+                val upper=shift>0
+                val a=listOf("q","w","e","r","t","y","u","i","o","p").map{if(upper)it.uppercase() else it}
+                val b=listOf("a","s","d","f","g","h","j","k","l","ç").map{if(upper)it.uppercase() else it}
+                val c=listOf(if(shift==2)"⇪" else "⇧")+listOf("z","x","c","v","b","n","m").map{if(upper)it.uppercase() else it}+listOf("⌫")
+                listOf(a,b,c,listOf("?123","áé","🌐","ESPAÇO",".",",","↵"))
+            }
+        }
+        rows.forEach{row->
+            val line=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER;layoutParams=LinearLayout.LayoutParams(-1,dp(42)).apply{bottomMargin=dp(4)}}
+            row.forEach{key->
+                val weight=when(key){"ESPAÇO"->3.6f;"⇧","⇪","⌫","?123","ABC","↵"->1.45f;else->1f}
+                val special=key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","↵","=\\<")
+                val bg=when(key){"↵"->"#2563EB";"⇪"->"#1D4ED8";else->if(special)"#1E1E24" else "#2C2C34"}
+                val button=Button(this).apply{
+                    text=if(key=="ESPAÇO")"Espaço" else key;isAllCaps=false;setTextColor(Color.WHITE)
+                    textSize=if(key in listOf("ESPAÇO","?123","ABC"))12f else 16f
+                    minimumWidth=0;minWidth=0;minimumHeight=0;minHeight=0;setPadding(0,0,0,0)
+                    background=GradientDrawable().apply{setColor(Color.parseColor(bg));cornerRadius=dp(6).toFloat()}
+                    layoutParams=LinearLayout.LayoutParams(0,-1,weight).apply{setMargins(dp(2),0,dp(2),0)}
+                }
+                if(key=="⌫") setupBackspace(button) else button.setOnClickListener{onKey(key)}
+                line.addView(button)
+            }
+            keys.addView(line)
+        }
+    }
+    private fun onKey(key:String){
+        when(key){
+            "⇧","⇪"->{shift=if(shift==0)1 else if(shift==1)2 else 0;renderKeys()}
+            "?123"->{layer=1;renderKeys()}
+            "ABC"->{layer=0;renderKeys()}
+            "áé"->{layer=if(layer==2)0 else 2;renderKeys()}
+            "=\\<"->{layer=2;renderKeys()}
+            "🌐"->{(getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()}
+            "ESPAÇO"->route(" ")
+            "↵"->when(mode){"find_a"->{mode="find_b";refreshInline()} "find_b"->executeReplace();"search"->closeMode();else->enterKey()}
+            else->{route(key);if(layer==0&&shift==1){shift=0;renderKeys()}}
+        }
+    }
+    private fun route(ch:String){
+        when(mode){"search"->{search.append(ch);refreshInline();showSearch(search.toString())};"find_a"->{find.append(ch);refreshInline()};"find_b"->{replace.append(ch);refreshInline()};else->insert(ch)}
+    }
+    private fun enterKey(){
+        val info=currentInputEditorInfo
+        val multi=info!=null&&(info.inputType and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE)!=0
+        val action=info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)?:EditorInfo.IME_ACTION_NONE
+        if(!multi&&action!=EditorInfo.IME_ACTION_NONE&&action!=EditorInfo.IME_ACTION_UNSPECIFIED)currentInputConnection?.performEditorAction(action)
+        else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+    }
+    private fun setupBackspace(button:Button){
+        val delete={when(mode){"search"->{if(search.isNotEmpty())search.deleteCharAt(search.length-1);refreshInline();showSearch(search.toString())};"find_a"->{if(find.isNotEmpty())find.deleteCharAt(find.length-1);refreshInline()};"find_b"->{if(replace.isNotEmpty())replace.deleteCharAt(replace.length-1);refreshInline()};else->{if(selected().isNotEmpty())insert("") else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)}}}
+        val repeat=object:Runnable{override fun run(){delete();repeatHandler.postDelayed(this,55)}}
+        button.setOnTouchListener{v,event->when(event.action){MotionEvent.ACTION_DOWN->{v.isPressed=true;delete();repeatHandler.postDelayed(repeat,350);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{v.isPressed=false;repeatHandler.removeCallbacks(repeat);true};else->false}}
+    }
+
+    private fun speak(){val text=selected().ifEmpty{fullText()};if(text.isNotBlank())tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"word_keyboard_tts")}
+    private fun date(pattern:String)=SimpleDateFormat(pattern,Locale.getDefault()).format(Date())
+    private fun year()=date("yyyy")
+    private fun unicodeBold(s:String)=mapUnicode(s,0x1D400,0x1D41A,0x1D7CE)
+    private fun unicodeItalic(s:String)=mapUnicode(s,0x1D434,0x1D44E,null,mapOf('h' to 0x210E))
+    private fun mapUnicode(s:String,u:Int,l:Int,d:Int?,special:Map<Char,Int> = emptyMap()):String{
+        val out=StringBuilder()
+        s.forEach{c->when{special.containsKey(c)->out.appendCodePoint(special[c]!!);c in 'A'..'Z'->out.appendCodePoint(u+c-'A');c in 'a'..'z'->out.appendCodePoint(l+c-'a');d!=null&&c in '0'..'9'->out.appendCodePoint(d+c-'0');else->out.append(c)}}
+        return out.toString()
+    }
+    private fun superscript(s:String)=s.map{mapOf('0' to '⁰','1' to '¹','2' to '²','3' to '³','4' to '⁴','5' to '⁵','6' to '⁶','7' to '⁷','8' to '⁸','9' to '⁹','a' to 'ᵃ','b' to 'ᵇ','c' to 'ᶜ','x' to 'ˣ')[it.lowercaseChar()]?:it}.joinToString("")
+    private fun subscript(s:String)=s.map{mapOf('0' to '₀','1' to '₁','2' to '₂','3' to '₃','4' to '₄','5' to '₅','6' to '₆','7' to '₇','8' to '₈','9' to '₉','a' to 'ₐ','e' to 'ₑ','i' to 'ᵢ','o' to 'ₒ','x' to 'ₓ')[it.lowercaseChar()]?:it}.joinToString("")
+    private fun stripUnicode(s:String):String{
+        val out=StringBuilder();var i=0
+        while(i<s.length){val cp=s.codePointAt(i);val mapped=when(cp){
+            in 0x1D400..0x1D419->'A'+cp-0x1D400;in 0x1D41A..0x1D433->'a'+cp-0x1D41A
+            in 0x1D434..0x1D44D->'A'+cp-0x1D434;in 0x1D44E..0x1D467->'a'+cp-0x1D44E
+            in 0x1D7CE..0x1D7D7->'0'+cp-0x1D7CE;0x210E->'h'.code;else->-1}
+            if(mapped>=0)out.append(mapped.toChar()) else if(cp!=0x0332&&cp!=0x0336)out.appendCodePoint(cp)
+            i+=Character.charCount(cp)
+        };return out.toString()
+    }
+    private fun label(text:String,size:Float)=TextView(this).apply{this.text=text;textSize=size;setTextColor(Color.WHITE);setTypeface(null,Typeface.BOLD)}
+    private fun barButton(text:String,color:String,action:()->Unit)=Button(this).apply{
+        this.text=text;isAllCaps=false;setTextColor(Color.WHITE);textSize=11f;minimumWidth=0;minWidth=0;minimumHeight=0;minHeight=0
+        setPadding(dp(7),dp(5),dp(7),dp(5))
+        background=GradientDrawable().apply{setColor(Color.parseColor(color));cornerRadius=dp(6).toFloat();setStroke(1,Color.rgb(63,63,70))}
+        layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(0,0,dp(4),0)}
+        setOnClickListener{action()}
+    }
+    private fun dp(value:Int)=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,value.toFloat(),resources.displayMetrics).toInt()
+    private fun toast(message:String)=Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
+}
