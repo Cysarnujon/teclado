@@ -78,36 +78,36 @@ class WordKeyboardService : InputMethodService() {
     override fun onCreateInputView(): View {
         root = LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(18,18,21))
+            setBackgroundColor(Color.rgb(243,246,250))
             layoutParams=ViewGroup.LayoutParams(-1,-2)
         }
-        inlineBar=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(6),dp(4),dp(6),dp(4)); setBackgroundColor(Color.rgb(30,27,75)); visibility=View.GONE }
+        inlineBar=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(6),dp(4),dp(6),dp(4)); setBackgroundColor(Color.rgb(219,234,254)); visibility=View.GONE }
         inlineLabel=label("",11f)
-        fieldA=label("Digite...",12f).apply { setPadding(dp(7),dp(5),dp(7),dp(5)); setBackgroundColor(Color.BLACK); layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
-        fieldB=label("Substituir...",12f).apply { setPadding(dp(7),dp(5),dp(7),dp(5)); setBackgroundColor(Color.BLACK); layoutParams=LinearLayout.LayoutParams(0,-2,1f); visibility=View.GONE }
+        fieldA=label("Digite...",12f).apply { setPadding(dp(7),dp(5),dp(7),dp(5)); setBackgroundColor(Color.WHITE); layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
+        fieldB=label("Substituir...",12f).apply { setPadding(dp(7),dp(5),dp(7),dp(5)); setBackgroundColor(Color.WHITE); layoutParams=LinearLayout.LayoutParams(0,-2,1f); visibility=View.GONE }
         actionButton=barButton("Trocar","#2563EB"){ executeReplace() }
         inlineBar.addView(inlineLabel); inlineBar.addView(fieldA); inlineBar.addView(fieldB); inlineBar.addView(actionButton); inlineBar.addView(barButton("✕","#7F1D1D"){ closeMode() })
         root.addView(inlineBar)
 
-        panel=LinearLayout(this).apply { orientation=1; setPadding(dp(8),dp(5),dp(8),dp(5)); setBackgroundColor(Color.rgb(25,25,29)); visibility=View.GONE }
+        panel=LinearLayout(this).apply { orientation=1; setPadding(dp(8),dp(5),dp(8),dp(5)); setBackgroundColor(Color.rgb(255,255,255)); visibility=View.GONE }
         val header=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL }
-        panelTitle=label("",12f).apply { setTextColor(Color.rgb(147,197,253)); layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
+        panelTitle=label("",12f).apply { setTextColor(Color.rgb(24,90,189)); layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
         header.addView(panelTitle); header.addView(barButton("✕","#7F1D1D"){ closePanel() }); panel.addView(header)
         panelGrid=LinearLayout(this).apply { orientation=1 }
         val panelScroll=ScrollView(this).apply { addView(panelGrid) }
         panel.addView(panelScroll,LinearLayout.LayoutParams(-1,dp(138))); root.addView(panel)
 
-        contextScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(23,37,84)); visibility=View.GONE }
+        contextScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(220,234,250)); visibility=View.GONE }
         contextBar=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(5),dp(4),dp(5),dp(4)) }
         contextScroll.addView(contextBar); root.addView(contextScroll)
 
-        val tabScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(20,20,23)) }
+        val tabScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(242,245,249)) }
         tabsBar=LinearLayout(this).apply { orientation=0; setPadding(dp(5),dp(4),dp(5),dp(4)) }
         tabScroll.addView(tabsBar); root.addView(tabScroll)
-        val toolScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(28,28,31)) }
+        val toolScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(234,240,246)) }
         toolsRow=LinearLayout(this).apply { orientation=0; setPadding(dp(5),dp(4),dp(5),dp(4)) }
         toolScroll.addView(toolsRow); root.addView(toolScroll)
-        keys=LinearLayout(this).apply { orientation=1; setPadding(dp(3),dp(5),dp(3),dp(7)); setBackgroundColor(Color.rgb(13,13,16)) }
+        keys=LinearLayout(this).apply { orientation=1; setPadding(dp(3),dp(5),dp(3),dp(7)); setBackgroundColor(Color.rgb(230,235,242)) }
         root.addView(keys)
         renderTabs(); renderTools(); renderKeys()
         return root
@@ -284,12 +284,13 @@ class WordKeyboardService : InputMethodService() {
             row.forEach{key->
                 val weight=when(key){"ESPAÇO"->3.6f;"⇧","⇪","⌫","?123","ABC","↵"->1.45f;else->1f}
                 val special=key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","↵","=\\<")
-                val bg=when(key){"↵"->"#2563EB";"⇪"->"#1D4ED8";else->if(special)"#1E1E24" else "#2C2C34"}
+                val bg=when(key){"↵"->"#185ABD";"⇪"->"#DCEBFA";else->if(special)"#E1EAF4" else "#FFFFFF"}
                 val button=Button(this).apply{
-                    text=if(key=="ESPAÇO")"Espaço" else key;isAllCaps=false;setTextColor(Color.WHITE)
+                    text=if(key=="ESPAÇO")"Espaço" else key;isAllCaps=false
+                    setTextColor(if(key=="↵")Color.WHITE else Color.rgb(31,41,55))
                     textSize=if(key in listOf("ESPAÇO","?123","ABC"))12f else 16f
                     minimumWidth=0;minWidth=0;minimumHeight=0;minHeight=0;setPadding(0,0,0,0)
-                    background=GradientDrawable().apply{setColor(Color.parseColor(bg));cornerRadius=dp(6).toFloat()}
+                    background=GradientDrawable().apply{setColor(Color.parseColor(bg));cornerRadius=dp(6).toFloat();setStroke(dp(1),Color.rgb(203,213,225))}
                     layoutParams=LinearLayout.LayoutParams(0,-1,weight).apply{setMargins(dp(2),0,dp(2),0)}
                 }
                 if(key=="⌫") setupBackspace(button) else button.setOnClickListener{onKey(key)}
@@ -362,11 +363,20 @@ class WordKeyboardService : InputMethodService() {
             i+=Character.charCount(cp)
         };return out.toString()
     }
-    private fun label(text:String,size:Float)=TextView(this).apply{this.text=text;textSize=size;setTextColor(Color.WHITE);setTypeface(null,Typeface.BOLD)}
+    private fun label(text:String,size:Float)=TextView(this).apply{this.text=text;textSize=size;setTextColor(Color.rgb(31,41,55));setTypeface(null,Typeface.BOLD)}
     private fun barButton(text:String,color:String,action:()->Unit)=Button(this).apply{
-        this.text=text;isAllCaps=false;setTextColor(Color.WHITE);textSize=11f;minimumWidth=0;minWidth=0;minimumHeight=0;minHeight=0
+        val officeFill=when(color.uppercase(Locale.ROOT)){
+            "#2563EB","#1E3A8A","#1D4ED8"->"#185ABD"
+            "#7F1D1D"->"#FCE8E6"
+            "#CA8A04"->"#FFF4CE"
+            "#4C1D95","#312E81"->"#E8EAF6"
+            else->"#FFFFFF"
+        }
+        this.text=text;isAllCaps=false
+        setTextColor(if(officeFill=="#185ABD")Color.WHITE else if(color=="#7F1D1D")Color.rgb(180,35,24) else Color.rgb(31,41,55))
+        textSize=11f;minimumWidth=0;minWidth=0;minimumHeight=0;minHeight=0
         setPadding(dp(7),dp(5),dp(7),dp(5))
-        background=GradientDrawable().apply{setColor(Color.parseColor(color));cornerRadius=dp(6).toFloat();setStroke(1,Color.rgb(63,63,70))}
+        background=GradientDrawable().apply{setColor(Color.parseColor(officeFill));cornerRadius=dp(6).toFloat();setStroke(dp(1),Color.rgb(203,213,225))}
         layoutParams=LinearLayout.LayoutParams(-2,-2).apply{setMargins(0,0,dp(4),0)}
         setOnClickListener{action()}
     }
