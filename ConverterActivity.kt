@@ -101,6 +101,12 @@ class ConverterActivity : AppCompatActivity() {
         platformOpenButton.visibility = View.GONE
         content.addView(platformOpenButton)
 
+        content.addView(sectionTitle("Conversão avançada gratuita (opcional)"))
+        content.addView(infoText("Conecte ao ConvertX instalado no seu computador. O servidor faz conversões avançadas; os arquivos serão enviados pela rede local ao servidor configurado."))
+        content.addView(actionButton("⚙  Configurar endereço do ConvertX") { configureConvertX() })
+        content.addView(actionButton("↗  Abrir conversor avançado") { openConvertX() })
+        content.addView(infoText("O ConvertX abre no navegador. Faça o envio e a conversão pela página dele. Não é necessário cadastrar chave de API."))
+
         content.addView(sectionTitle("2. Categoria"))
         categorySpinner = Spinner(this)
         categorySpinner.adapter = spinnerAdapter(categories.keys.toList())
@@ -154,6 +160,61 @@ class ConverterActivity : AppCompatActivity() {
 
     private fun spinnerAdapter(values: List<String>) = ArrayAdapter(this, android.R.layout.simple_spinner_item, values).also {
         it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+    }
+
+    private fun convertXUrl(): String =
+        getSharedPreferences("converter_settings", MODE_PRIVATE)
+            .getString("convertx_server_url", "")
+            ?.trim()
+            .orEmpty()
+
+    private fun configureConvertX() {
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            hint = "http://192.168.0.100:3000"
+            setText(convertXUrl())
+            setSelection(text.length)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Servidor ConvertX")
+            .setMessage("Informe o endereço do ConvertX no computador. Exemplo: http://192.168.0.100:3000")
+            .setView(input)
+            .setPositiveButton("Salvar") { _, _ ->
+                val raw = input.text.toString().trim().trimEnd('/')
+                val parsed = runCatching { Uri.parse(raw) }.getOrNull()
+                if (parsed == null || parsed.host.isNullOrBlank() ||
+                    (parsed.scheme != "http" && parsed.scheme != "https")) {
+                    statusLabel.text = "Endereço inválido. Use um endereço HTTP ou HTTPS completo."
+                    return@setPositiveButton
+                }
+                getSharedPreferences("converter_settings", MODE_PRIVATE)
+                    .edit().putString("convertx_server_url", raw).apply()
+                statusLabel.text = "Endereço do ConvertX salvo neste celular."
+                Toast.makeText(this, "Servidor ConvertX configurado.", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Limpar") { _, _ ->
+                getSharedPreferences("converter_settings", MODE_PRIVATE)
+                    .edit().remove("convertx_server_url").apply()
+                statusLabel.text = "Endereço do ConvertX removido."
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun openConvertX() {
+        val address = convertXUrl()
+        if (address.isBlank()) {
+            configureConvertX()
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+            statusLabel.text = "ConvertX aberto no navegador. Selecione o arquivo e faça a conversão no servidor."
+        } catch (_: Exception) {
+            statusLabel.text = "Não foi possível abrir o ConvertX. Confira o endereço e a conexão com o computador."
+        }
     }
 
     private fun chooseFile() {
