@@ -582,8 +582,8 @@ class SuperKeyboardService : InputMethodService() {
 
         renderTabs()
         renderToolsRow()
-        renderKeyboardKeys()
-        updateSuggestions()
+        // As teclas são montadas em onStartInputView, já com o estado correto
+        // de maiúsculas do campo atual. Evita criar a árvore inteira duas vezes.
         return root
     }
 
@@ -1457,8 +1457,28 @@ class SuperKeyboardService : InputMethodService() {
 
     private val correctionCache = LinkedHashMap<String, String?>()
     private val personalWords = linkedSetOf<String>()
-    private fun dictionaryWords(): List<String> =
-        (commonWords + extendedWords + personalWords + learnedWords.keys).toList()
+    // Cache do dicionário e das formas normalizadas: não reconstruir e normalizar
+    // centenas de palavras a cada toque no teclado.
+    private var dictionaryCache: List<String>? = null
+    private var foldedDictionaryCache: List<Pair<String, String>>? = null
+
+    private fun invalidateDictionaryCache() {
+        dictionaryCache = null
+        foldedDictionaryCache = null
+        correctionCache.clear()
+    }
+
+    private fun dictionaryWords(): List<String> {
+        dictionaryCache?.let { return it }
+        return (commonWords + extendedWords + personalWords + learnedWords.keys).toList()
+            .also { dictionaryCache = it }
+    }
+
+    private fun foldedDictionaryWords(): List<Pair<String, String>> {
+        foldedDictionaryCache?.let { return it }
+        return dictionaryWords().map { it to foldWord(it) }
+            .also { foldedDictionaryCache = it }
+    }
 
     private fun previousWord(): String {
         val before = currentInputConnection?.getTextBeforeCursor(180, 0)?.toString().orEmpty().trimEnd()
@@ -1475,18 +1495,20 @@ class SuperKeyboardService : InputMethodService() {
         val result = linkedSetOf<String>()
         commonCorrections[low]?.let { result.add(matchWordCase(word, it)) }
         if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
-        dictionaryWords().filter { foldWord(it) == folded }
-            .forEach { result.add(matchWordCase(word, it)) }
-        dictionaryWords().asSequence()
-            .filter { foldWord(it).startsWith(folded) && foldWord(it) != folded }
-            .sortedWith(compareBy<String> { it.length }.thenByDescending { learnedWords[it.lowercase(Locale.ROOT)] ?: 0 })
-            .take(8).forEach { result.add(matchWordCase(word, it)) }
+        val dictionary = foldedDictionaryWords()
+        dictionary.asSequence().filter { it.second == folded }
+            .forEach { result.add(matchWordCase(word, it.first)) }
+        dictionary.asSequence()
+            .filter { it.second.startsWith(folded) && it.second != folded }
+            .sortedWith(compareBy<Pair<String, String>> { it.first.length }
+                .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
+            .take(8).forEach { result.add(matchWordCase(word, it.first)) }
         if (result.size < 5 && folded.length >= 3) {
             val maxDistance = if (folded.length >= 6) 2 else 1
-            dictionaryWords().asSequence()
-                .filter { kotlin.math.abs(foldWord(it).length - folded.length) <= maxDistance }
-                .map { it to editDistance(folded, foldWord(it)) }
-                .filter { it.second in 1..maxDistance && foldWord(it.first) != folded }
+            dictionary.asSequence()
+                .filter { kotlin.math.abs(it.second.length - folded.length) <= maxDistance && it.second != folded }
+                .map { it.first to editDistance(folded, it.second) }
+                .filter { it.second in 1..maxDistance }
                 .sortedWith(compareBy<Pair<String, Int>> { it.second }
                     .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
                 .take(6).forEach { result.add(matchWordCase(word, it.first)) }
@@ -1498,7 +1520,7 @@ class SuperKeyboardService : InputMethodService() {
         val low = typed.lowercase(Locale.ROOT)
         if (commonCorrections.containsKey(low)) return true
         val folded = foldWord(low)
-        if (dictionaryWords().any { foldWord(it) == folded }) return false
+        if (foldedDictionaryWords().any { it.second == folded }) return false
         val target = foldWord(candidate)
         val distance = editDistance(folded, target)
         return folded.length >= 3 && distance == 1 &&
@@ -1519,6 +1541,7 @@ class SuperKeyboardService : InputMethodService() {
         if (clean.length < 2 || !clean.all { it.isLetter() }) return
         val key = clean.lowercase(Locale.ROOT)
         learnedWords[key] = (learnedWords[key] ?: 0) + 1
+        invalidateDictionaryCache()
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         prefs.edit().putStringSet("learned_words_pt", learnedWords.entries
             .sortedByDescending { it.value }.take(500).map { it.key }.toSet()).apply()
@@ -1592,13 +1615,19 @@ class SuperKeyboardService : InputMethodService() {
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
         val trimmed = before.trimEnd()
-        val rawWord = currentWord()
+        // Uma única leitura do campo fornece palavra atual e anterior. Antes,
+        // currentWord() e previousWord() faziam chamadas IPC adicionais ao app.
+        val rawWord = Regex("[\\p{L}]+$").find(trimmed)?.value.orEmpty()
         val word = rawWord.lowercase(Locale("pt", "BR"))
         requestSystemSpellCheck(word)
         val completedWord = if (word.isBlank() && trimmed.length < before.length)
             Regex("[\\p{L}]+$").find(trimmed)?.value?.lowercase(Locale("pt", "BR")).orEmpty() else ""
+        val previous = run {
+            val withoutCurrent = if (rawWord.isNotEmpty() && trimmed.endsWith(rawWord))
+                trimmed.dropLast(rawWord.length).trimEnd() else trimmed
+            Regex("[\\p{L}]+$").find(withoutCurrent)?.value.orEmpty()
+        }
         val choices = linkedSetOf<String>()
-        val previous = previousWord()
         if (word.isBlank()) {
             learnedNextWords[foldWord(previous)]?.forEach { choices.add(it) }
             nextWordPredictions[foldWord(previous)]?.forEach { choices.add(it) }
@@ -1622,6 +1651,7 @@ class SuperKeyboardService : InputMethodService() {
             }.apply {
                 setOnLongClickListener {
                     personalWords.add(flaggedWord)
+                    invalidateDictionaryCache()
                     getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
                         .putStringSet("personal_words_pt", personalWords.toSet()).apply()
                     correctionCache.remove(flaggedWord)
