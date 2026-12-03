@@ -788,9 +788,11 @@ class SuperKeyboardService : InputMethodService() {
                                     spaceGesture = true
                                     v.isPressed = false
                                     val delta = event.rawX - spaceLastX
-                                    val steps = (kotlin.math.abs(delta) / dp(12)).toInt().coerceIn(1, 8)
-                                    repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
-                                    spaceLastX = event.rawX
+                                    val steps = (kotlin.math.abs(delta) / dp(12)).toInt().coerceAtMost(8)
+                                    if (steps > 0) {
+                                        repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+                                        spaceLastX += if (delta < 0) -dp(12) * steps else dp(12) * steps
+                                    }
                                 }
                                 if (letterKey && keyLayer == 0) {
                                     val last = swipePath.lastOrNull()
