@@ -131,8 +131,8 @@ class ConverterActivity : AppCompatActivity() {
         convertButton = actionButton("Converter arquivo") { startConversion() }
         content.addView(convertButton)
         content.addView(sectionTitle("Recursos desta versão"))
-        content.addView(infoText("Conversão ativa: imagens JPG, PNG e WEBP; documentos de texto TXT, HTML e MD."))
-        content.addView(infoText("As demais categorias aparecem no catálogo, mas precisam de motores próprios. O app não simula conversões indisponíveis."))
+        content.addView(infoText("Conversão offline ativa: imagens JPG/PNG/WEBP; documentos TXT/HTML/MD para PDF; planilhas CSV/TSV; formatação JSON/XML."))
+        content.addView(infoText("DOCX, XLSX/ODS, áudio, vídeo, compactados avançados e modelos 3D ainda precisam de motores próprios. O app não simula conversões indisponíveis."))
         content.addView(infoText("Links aceitos: arquivos diretos, vídeos do YouTube, Shorts, playlists e vídeos; Spotify: músicas, álbuns, artistas, playlists e podcasts. Links de streaming são reconhecidos e abertos no serviço, não convertidos ou baixados."))
         setContentView(root)
         refreshSupport()
