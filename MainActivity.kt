@@ -1706,7 +1706,8 @@ class SuperKeyboardService : InputMethodService() {
                     true
                 }
             }
-            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+            warning.textSize = 16f * keyFontScale / 100f
+            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
             candidateRow.addView(warning)
@@ -1728,7 +1729,9 @@ class SuperKeyboardService : InputMethodService() {
                 commitText(" ")
                 updateSuggestions()
             }
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+            // Usa o mesmo tamanho tipográfico das letras do teclado.
+            button.textSize = 16f * keyFontScale / 100f
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
             candidateRow.addView(button)
@@ -4419,13 +4422,10 @@ class SuperKeyboardService : InputMethodService() {
         }
         activeAlternativePopup = popup
         row.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(dp(56), View.MeasureSpec.AT_MOST))
-        val location = IntArray(2)
-        anchor.getLocationOnScreen(location)
         val popupWidth = row.measuredWidth.coerceAtLeast(dp(48))
-        val x = (location[0] + anchor.width / 2 - popupWidth / 2).coerceIn(dp(4), (resources.displayMetrics.widthPixels - popupWidth - dp(4)).coerceAtLeast(dp(4)))
-        val y = (location[1] - dp(54)).coerceAtLeast(dp(4))
         popup.width = popupWidth
-        popup.showAtLocation(anchor.rootView, Gravity.TOP or Gravity.START, x, y)
+        // Ancoragem direta à tecla: a faixa de acentos sempre abre acima dela.
+        popup.showAsDropDown(anchor, 0, -anchor.height - dp(54), Gravity.CENTER_HORIZONTAL)
         row.post {
             activeAlternativeBounds = activeAlternativeViews.map { item ->
                 val p = IntArray(2)
