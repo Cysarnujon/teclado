@@ -360,6 +360,11 @@ class SuperKeyboardService : InputMethodService() {
     private val characterUsage = mutableMapOf<String, Int>()
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
+    private var activeAlternativePopup: PopupWindow? = null
+    private var activeAlternativeViews: List<TextView> = emptyList()
+    private var activeAlternativeValues: List<String> = emptyList()
+    private var activeAlternativeBounds: List<RectF> = emptyList()
+    private var activeAlternativeIndex: Int = -1
     private var spellCheckerSession: SpellCheckerSession? = null
     private var lastSpellQuery = ""
     private var systemSpellWord = ""
@@ -726,8 +731,8 @@ class SuperKeyboardService : InputMethodService() {
             )
             2 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
-                listOf("ú","ü","ç","Á","À","Â","Ã","É","Ê","Í"),
-                listOf("Ó","Ô","Õ","Ú","Ü","Ç","°","º","⌫"),
+                listOf("ú","ü","Á","À","Â","Ã","É","Ê","Í","Ó"),
+                listOf("Ô","Õ","Ú","Ü","°","º","⌫"),
                 listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
             else -> {
@@ -738,11 +743,9 @@ class SuperKeyboardService : InputMethodService() {
                     "DVORAK" -> listOf("p y f g c r l a o e".split(" "), "a o e u i d h t n s".split(" "), "q j k x b m w v z".split(" "))
                     else -> listOf("q w e r t y u i o p".split(" "), "a s d f g h j k l".split(" "), "z x c v b n m".split(" "))
                 }
-                val extra = when (keyboardLanguage) {
-                    "Espanhol" -> "ñ"
-                    "Inglês" -> ""
-                    else -> "ç"
-                }
+                // O ç não ocupa mais uma tecla: fica disponível no atalho da tecla C.
+                // O ñ continua como tecla extra quando o idioma espanhol está ativo.
+                val extra = if (keyboardLanguage == "Espanhol") "ñ" else ""
                 val l1 = letterRows[0].map { if (upper) it.uppercase() else it }
                 val l2Base = letterRows[1] + if (extra.isNotEmpty()) listOf(extra) else emptyList()
                 val l2 = l2Base.map { if (upper) it.uppercase() else it }
@@ -869,14 +872,7 @@ class SuperKeyboardService : InputMethodService() {
                         }
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
-                            val popup = android.widget.PopupMenu(this@SuperKeyboardService, btn)
-                            alternatives.forEach { popup.menu.add(it) }
-                            popup.setOnMenuItemClickListener { item ->
-                                commitTypedText(item.title.toString())
-                                updateSuggestions()
-                                true
-                            }
-                            popup.show()
+                            showAlternativeStrip(btn, alternatives)
                         }
                     }
                     if (letterKey) btn.post {
@@ -900,6 +896,10 @@ class SuperKeyboardService : InputMethodService() {
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
+                                if (longPressTriggered) {
+                                    updateAlternativeSelection(event.rawX, event.rawY)
+                                    return@setOnTouchListener true
+                                }
                                 if (kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
                                 if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(12)) {
                                     spaceGesture = true
@@ -922,6 +922,13 @@ class SuperKeyboardService : InputMethodService() {
                             MotionEvent.ACTION_UP -> {
                                 repeatHandler.removeCallbacks(longPressAction)
                                 if (longPressTriggered) {
+                                    val chosen = activeAlternativeValues.getOrNull(activeAlternativeIndex)
+                                        ?: activeAlternativeValues.firstOrNull()
+                                    dismissAlternativeStrip()
+                                    if (!chosen.isNullOrBlank()) {
+                                        commitTypedText(chosen)
+                                        updateSuggestions()
+                                    }
                                     v.isPressed = false
                                     swipePath.clear()
                                     return@setOnTouchListener true
@@ -3097,53 +3104,63 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun renderTabs() {
-        tabsBar.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra superior"] ?: "#141417") }.getOrDefault(Color.parseColor("#141417")))
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra superior"] ?: if (light) "#F1F3F4" else "#15161B") }.getOrDefault(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#15161B"))
+        val active = if (light) "#DCE8FC" else "#263B61"
+        val idle = if (light) "#FFFFFF" else "#24262D"
+        val accent = if (light) "#E8EEF9" else "#303541"
+        tabsBar.setBackgroundColor(surface)
+        tabsBar.setPadding(dp(8), dp(6), dp(8), dp(6))
         tabsBar.removeAllViews()
-        tabsBar.addView(makeBarBtn(if (viewModeSelects) "📦" else "🔘", "#2563EB") {
+        tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", accent) {
             viewModeSelects = !viewModeSelects
             closeDropdown()
             renderTabs()
             renderToolsRow()
         })
-
         getTabs().forEach { tab ->
-            val active = tab.id == activeTabId
-            tabsBar.addView(makeBarBtn(tab.name, if (active) "#2563EB" else "#18181B") {
+            val selected = tab.id == activeTabId
+            tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, if (light) "#202124" else Color.WHITE) {
                 activeTabId = tab.id
                 closeDropdown()
                 renderTabs()
                 renderToolsRow()
-            })
+            }.apply { alpha = if (selected) 1f else 0.88f })
         }
-
-        tabsBar.addView(makeBarBtn("⚙ Teclado", "#374151") { showKeyboardSettings() })
-        tabsBar.addView(makeBarBtn("⌨⌄", "#991B1B") { requestHideSelf(0) })
+        tabsBar.addView(makeBarBtn("⚙", accent) { showKeyboardSettings() })
+        tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
     }
 
     private fun renderToolsRow() {
-        toolsRow.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: "#1C1C1F") }.getOrDefault(Color.parseColor("#1C1C1F")))
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23") }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
+        val idle = if (light) "#FFFFFF" else "#292C34"
+        val selectedBg = if (light) "#D7E5FC" else "#254A7D"
+        val utilityBg = if (light) "#E1E7F0" else "#343A46"
+        toolsRow.setBackgroundColor(surface)
+        toolsRow.setPadding(dp(8), dp(6), dp(8), dp(6))
         toolsRow.removeAllViews()
         val tab = getTabs().find { it.id == activeTabId } ?: return
+        val labelColor = if (light) Color.parseColor("#202124") else Color.WHITE
         tab.quickBtns.forEach { (lbl, fn) ->
             val style = when (lbl) { "N" -> "Negrito"; "I" -> "Itálico"; "S" -> "Sublinhado"; "abc" -> "Riscado"; else -> "" }
             val selected = style.isNotEmpty() && activeInlineStyles.contains(style)
-            toolsRow.addView(makeBarBtn(lbl, if (selected || activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
+            toolsRow.addView(makeBarBtn(lbl, if (selected || activeFormatButton == lbl) selectedBg else idle, labelColor) {
                 fn()
                 renderToolsRow()
             })
         }
-
         if (viewModeSelects) {
             tab.groups.forEach { grp ->
                 val isOpen = grp.title == openDropdownTitle && dropdownPanel.visibility == View.VISIBLE
-                toolsRow.addView(makeBarBtn(grp.title, if (isOpen) "#2563EB" else "#27272A") {
+                toolsRow.addView(makeBarBtn(grp.title, if (isOpen) selectedBg else idle, labelColor) {
                     if (isOpen) closeDropdown() else openDropdown(grp)
                 })
             }
         } else {
             tab.groups.forEach { grp ->
                 grp.items.forEach { (lbl, fn) ->
-                    toolsRow.addView(makeBarBtn(lbl, if (activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
+                    toolsRow.addView(makeBarBtn(lbl, if (activeFormatButton == lbl) selectedBg else idle, labelColor) {
                         activeFormatButton = lbl
                         fn()
                         renderToolsRow()
@@ -3151,11 +3168,11 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
-        toolsRow.addView(makeBarBtn("✎ Editar", "#1D4ED8") { showEditorPanel() })
-        toolsRow.addView(makeBarBtn("🎙 Voz", "#334155") { launchVoiceInput() })
-        toolsRow.addView(makeBarBtn("🌐 Traduzir", "#334155") { translateCurrentText() })
-        toolsRow.addView(makeBarBtn("📋 Copiados", "#334155") { showMediaHub("Copiados") })
-        toolsRow.addView(makeBarBtn("✨ IA", "#5B21B6") { showAiPanel() })
+        toolsRow.addView(makeBarBtn("✎ Editar", selectedBg, labelColor) { showEditorPanel() })
+        toolsRow.addView(makeBarBtn("🎙 Voz", utilityBg, labelColor) { launchVoiceInput() })
+        toolsRow.addView(makeBarBtn("🌐 Traduzir", utilityBg, labelColor) { translateCurrentText() })
+        toolsRow.addView(makeBarBtn("📋 Copiados", utilityBg, labelColor) { showMediaHub("Copiados") })
+        toolsRow.addView(makeBarBtn("✨ IA", if (light) "#E9DDFB" else "#49316E", labelColor) { showAiPanel() })
     }
 
     private fun openDropdown(grp: ToolGroup) {
@@ -3689,6 +3706,90 @@ class SuperKeyboardService : InputMethodService() {
         return Normalizer.normalize(sb.toString(), Normalizer.Form.NFC)
     }
 
+    private fun showAlternativeStrip(anchor: View, alternatives: List<String>) {
+        dismissAlternativeStrip()
+        activeAlternativeValues = alternatives
+        activeAlternativeIndex = -1
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = GradientDrawable().apply {
+                setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.parseColor("#202127"))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#DADCE0") else Color.parseColor("#52525B"))
+            }
+        }
+        activeAlternativeViews = alternatives.mapIndexed { index, value ->
+            TextView(this).apply {
+                text = value
+                gravity = Gravity.CENTER
+                textSize = 20f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE)
+                minWidth = dp(42)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
+                    cornerRadius = dp(9).toFloat()
+                }
+                setOnClickListener {
+                    commitTypedText(value)
+                    updateSuggestions()
+                    dismissAlternativeStrip()
+                }
+            }.also { row.addView(it) }
+        }
+        val popup = PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT, dp(48), false).apply {
+            isOutsideTouchable = false
+            isTouchable = true
+            elevation = dp(10).toFloat()
+            setBackgroundDrawable(GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = dp(14).toFloat()
+            })
+        }
+        activeAlternativePopup = popup
+        row.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(dp(56), View.MeasureSpec.AT_MOST))
+        val location = IntArray(2)
+        anchor.getLocationOnScreen(location)
+        val popupWidth = row.measuredWidth.coerceAtLeast(dp(48))
+        val x = (location[0] + anchor.width / 2 - popupWidth / 2).coerceIn(dp(4), (resources.displayMetrics.widthPixels - popupWidth - dp(4)).coerceAtLeast(dp(4)))
+        val y = (location[1] - dp(54)).coerceAtLeast(dp(4))
+        popup.width = popupWidth
+        popup.showAtLocation(anchor.rootView, Gravity.TOP or Gravity.START, x, y)
+        row.post {
+            activeAlternativeBounds = activeAlternativeViews.map { item ->
+                val p = IntArray(2)
+                item.getLocationOnScreen(p)
+                RectF(p[0].toFloat(), p[1].toFloat(), (p[0] + item.width).toFloat(), (p[1] + item.height).toFloat())
+            }
+        }
+    }
+
+    private fun updateAlternativeSelection(rawX: Float, rawY: Float) {
+        val index = activeAlternativeBounds.indexOfFirst { rawX >= it.left && rawX <= it.right && rawY >= it.top - dp(8) && rawY <= it.bottom + dp(8) }
+        if (index < 0 || index == activeAlternativeIndex) return
+        activeAlternativeIndex = index
+        activeAlternativeViews.forEachIndexed { i, view ->
+            val selected = i == index
+            view.background = GradientDrawable().apply {
+                setColor(if (selected) Color.parseColor("#2563EB") else Color.TRANSPARENT)
+                cornerRadius = dp(9).toFloat()
+            }
+            view.setTextColor(if (selected) Color.WHITE else if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE)
+        }
+    }
+
+    private fun dismissAlternativeStrip() {
+        activeAlternativePopup?.dismiss()
+        activeAlternativePopup = null
+        activeAlternativeViews = emptyList()
+        activeAlternativeValues = emptyList()
+        activeAlternativeBounds = emptyList()
+        activeAlternativeIndex = -1
+    }
+
     private fun makeBarBtn(label: String, bgHex: String, onClick: () -> Unit): Button =
         makeBarBtn(label, bgHex, Color.WHITE, onClick)
 
@@ -3696,13 +3797,14 @@ class SuperKeyboardService : InputMethodService() {
         text = label
         isAllCaps = false
         setTextColor(textColor)
-        textSize = 11f
+        textSize = 11.5f
         minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
-        setPadding(dp(8), dp(5), dp(8), dp(5))
+        minHeight = dp(34)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
         background = GradientDrawable().apply {
             setColor(Color.parseColor(bgHex))
-            cornerRadius = dp(6).toFloat()
-            setStroke(1, Color.parseColor("#3F3F46"))
+            cornerRadius = dp(11).toFloat()
+            setStroke(dp(1), Color.parseColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") "#DADCE0" else "#3F3F46"))
         }
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             setMargins(0, 0, dp(4), 0)
