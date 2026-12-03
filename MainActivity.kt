@@ -725,8 +725,7 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("+","1","2","3","%"),
                 listOf("−","4","5","6","ESPAÇO"),
                 listOf("×","7","8","9","⌫"),
-                listOf("÷","","","",""),
-                listOf("ABC",",","!?#","0","=",".","SHIFT")
+                listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
             )
             2 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
@@ -760,7 +759,8 @@ class SuperKeyboardService : InputMethodService() {
 
         val displayRows = loadCustomKeyRows(rows)
         displayRows.forEach { rowKeys ->
-            val rowHeight = rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight
+            val baseRowHeight = rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight
+            val rowHeight = if (keyLayer == 3) baseRowHeight + dp(6) else baseRowHeight
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -809,7 +809,7 @@ class SuperKeyboardService : InputMethodService() {
                 keysContainer.setBackgroundColor(keyboardBg)
 
                 val btn = Button(this).apply {
-                    text = when (key) { "ESPAÇO" -> "Espaço"; "1234" -> "1 2\n3 4"; "SHIFT" -> "Shift"; else -> key }
+                    text = when (key) { "ESPAÇO" -> "Espaço"; "1234" -> "1 2\n3 4"; "SHIFT" -> "⇧"; else -> key }
                     if (key.isBlank()) {
                         visibility = View.INVISIBLE
                         isClickable = false
@@ -817,7 +817,12 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     isAllCaps = false
                     setTextColor(textColor)
-                    val baseFontSize = if (key == "ESPAÇO" || key == "?123" || key == "ABC" || key == "1234" || key == "!?#" || key == "SHIFT") 12f else 16f
+                    val baseFontSize = when {
+                        keyLayer == 3 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 22f
+                        keyLayer == 3 && key == "SHIFT" -> 22f
+                        key == "ESPAÇO" || key == "?123" || key == "ABC" || key == "1234" || key == "!?#" || key == "SHIFT" -> 12f
+                        else -> 16f
+                    }
                     textSize = baseFontSize * keyFontScale / 100f
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
