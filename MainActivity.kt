@@ -32,6 +32,11 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
+import android.view.textservice.TextServicesManager
+import android.view.textservice.SpellCheckerSession
+import android.view.textservice.SuggestionsInfo
+import android.view.textservice.SentenceSuggestionsInfo
+import android.view.textservice.TextInfo
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -355,6 +360,36 @@ class SuperKeyboardService : InputMethodService() {
     private val characterUsage = mutableMapOf<String, Int>()
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
+    private var spellCheckerSession: SpellCheckerSession? = null
+    private var lastSpellQuery = ""
+    private var systemSpellWord = ""
+    private var systemSpellSuggestions = emptyList<String>()
+    private val spellListener = object : SpellCheckerSession.SpellCheckerSessionListener {
+        override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
+            val info = results?.firstOrNull() ?: return
+            val values = (0 until info.suggestionsCount).mapNotNull { index ->
+                info.getSuggestionAt(index)?.takeIf { it.isNotBlank() }
+            }.distinct()
+            systemSpellWord = lastSpellQuery
+            systemSpellSuggestions = values
+            correctionCache.remove(systemSpellWord)
+            if (::candidateRow.isInitialized) renderSuggestionsNow()
+        }
+        override fun onGetSentenceSuggestions(results: Array<SentenceSuggestionsInfo>?) {}
+    }
+
+    private fun requestSystemSpellCheck(word: String) {
+        if (word.length < 3) {
+            lastSpellQuery = ""
+            systemSpellWord = ""
+            systemSpellSuggestions = emptyList()
+            return
+        }
+        if (lastSpellQuery == word) return
+        lastSpellQuery = word
+        systemSpellSuggestions = emptyList()
+        runCatching { spellCheckerSession?.getSuggestions(TextInfo(word), 5) }
+    }
 
     data class ToolGroup(val title: String, val items: List<Pair<String, () -> Unit>>)
     data class FuncTab(val id: String, val name: String, val quickBtns: List<Pair<String, () -> Unit>>, val groups: List<ToolGroup>)
@@ -411,6 +446,10 @@ class SuperKeyboardService : InputMethodService() {
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
+        val textServices = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
+        spellCheckerSession = runCatching {
+            textServices?.newSpellCheckerSession(null, Locale("pt", "BR"), spellListener, true)
+        }.getOrNull()
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
@@ -419,6 +458,8 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        spellCheckerSession?.close()
+        spellCheckerSession = null
         tts?.shutdown()
         repeatHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -1340,6 +1381,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun dictionaryWords(): List<String> = (commonWords + extendedWords + personalWords).toList()
     private fun bestCorrection(word: String): String? {
         val w = word.lowercase(Locale("pt", "BR"))
+        if (systemSpellWord == w && systemSpellSuggestions.isNotEmpty()) return systemSpellSuggestions.first()
         if (correctionCache.containsKey(w)) return correctionCache[w]
         val result = commonCorrections[w] ?: if (w.length < 4 || w.length > 24 || w in personalWords) null else {
             dictionaryWords().asSequence()
@@ -1411,6 +1453,7 @@ class SuperKeyboardService : InputMethodService() {
         val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
         val trimmed = before.trimEnd()
         val word = currentWord().lowercase(Locale("pt", "BR"))
+        requestSystemSpellCheck(word)
         val completedWord = if (word.isBlank() && trimmed.length < before.length) trimmed.takeLastWhile { it.isLetter() }.lowercase(Locale("pt", "BR")) else ""
         val choices = linkedSetOf<String>()
         val previous = trimmed.lowercase(Locale("pt", "BR")).split(Regex("\\s+")).filter { it.isNotBlank() }.takeLast(2)
@@ -1421,6 +1464,7 @@ class SuperKeyboardService : InputMethodService() {
             // Mantém a faixa viva mesmo quando não existe uma previsão contextual.
             nextWordFallback.forEach { choices.add(it) }
         } else {
+            if (systemSpellWord == word) systemSpellSuggestions.forEach { if (it != word) choices.add(it) }
             commonCorrections[word]?.let { choices.add(it) }
             bestCorrection(word)?.let { if (it != word) choices.add(it) }
             dictionaryWords().asSequence()
@@ -1432,7 +1476,7 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         val flaggedWord = when {
-            word.isNotBlank() && (commonCorrections.containsKey(word) || bestCorrection(word) != null) -> word
+            word.isNotBlank() && (commonCorrections.containsKey(word) || bestCorrection(word) != null || (systemSpellWord == word && systemSpellSuggestions.isNotEmpty())) -> word
             completedWord.isNotBlank() && (commonCorrections.containsKey(completedWord) || bestCorrection(completedWord) != null) -> completedWord
             else -> ""
         }
@@ -1481,6 +1525,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun showWordCorrections(word: String, completedWithSpace: Boolean) {
         val normalized = word.lowercase(Locale("pt", "BR"))
         val options = linkedSetOf<String>()
+        if (systemSpellWord == normalized) systemSpellSuggestions.forEach { options.add(it) }
         commonCorrections[normalized]?.let { options.add(it) }
         bestCorrection(normalized)?.let { if (it != normalized) options.add(it) }
         dictionaryWords().asSequence()
