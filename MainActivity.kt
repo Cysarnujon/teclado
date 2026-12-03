@@ -188,6 +188,7 @@ class SuperKeyboardService : InputMethodService() {
     private val swipeKeyRects = mutableMapOf<String, RectF>()
     private val swipePath = mutableListOf<PointF>()
     private var swipeDeleteTriggered = false
+    private val suggestionHandler = Handler(Looper.getMainLooper())
     private var autoCorrectEnabled = true
     private var suggestionsEnabled = true
     private var numberRowEnabled = true
@@ -1296,16 +1297,20 @@ class SuperKeyboardService : InputMethodService() {
         "a gente vamos" to "a gente vai", "a gente fomos" to "a gente foi"
     )
 
+    private val correctionCache = LinkedHashMap<String, String?>()
     private fun bestCorrection(word: String): String? {
         val w = word.lowercase(Locale("pt", "BR"))
-        commonCorrections[w]?.let { return it }
-        if (w.length < 4) return null
-        return (commonWords + extendedWords).asSequence()
-            .filter { kotlin.math.abs(it.length - w.length) <= 1 }
-            .map { it to editDistance(w, it) }
-            .filter { it.second == 1 && it.first != w }
-            .sortedBy { it.second }
-            .firstOrNull()?.first
+        if (correctionCache.containsKey(w)) return correctionCache[w]
+        val result = commonCorrections[w] ?: if (w.length < 4 || w.length > 24) null else {
+            (commonWords + extendedWords).asSequence()
+                .filter { kotlin.math.abs(it.length - w.length) <= 1 }
+                .map { it to editDistance(w, it) }
+                .filter { it.second == 1 && it.first != w }
+                .minByOrNull { it.second }?.first
+        }
+        if (correctionCache.size > 300) correctionCache.clear()
+        correctionCache[w] = result
+        return result
     }
 
     private val nextWordPredictions = mapOf(
@@ -1349,6 +1354,12 @@ class SuperKeyboardService : InputMethodService() {
     )
 
     private fun updateSuggestions() {
+        if (!::candidateRow.isInitialized) return
+        suggestionHandler.removeCallbacksAndMessages(null)
+        suggestionHandler.postDelayed({ renderSuggestionsNow() }, 100)
+    }
+
+    private fun renderSuggestionsNow() {
         if (!::candidateRow.isInitialized || !::candidateScroll.isInitialized) return
         candidateRow.removeAllViews()
         if (!suggestionsEnabled || emojiPanelActive || settingsPageActive) {
@@ -1581,32 +1592,58 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         val repeater = object : Runnable {
-            override fun run() { deleteOne(); repeatHandler.postDelayed(this, 55) }
+            override fun run() { deleteOne(); repeatHandler.postDelayed(this, 90) }
         }
+        var anchor = -1
+        var selectionStarted = false
         var downX = 0f
+        var downY = 0f
+        var lastTarget = -1
         btn.setOnTouchListener { v, ev ->
-            when (ev.action) {
+            when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    val extracted = runCatching { currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0) }.getOrNull()
+                    anchor = extracted?.selectionEnd ?: 0
+                    lastTarget = anchor
+                    selectionStarted = false
                     downX = ev.rawX
+                    downY = ev.rawY
                     swipeDeleteTriggered = false
                     v.isPressed = true
                     playKeyFeedback(v)
-                    repeatHandler.postDelayed(repeater, 250)
+                    repeatHandler.postDelayed(repeater, 450)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!swipeDeleteTriggered && downX - ev.rawX > dp(38)) {
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                    if (distance > dp(16) && anchor >= 0) {
+                        selectionStarted = true
                         swipeDeleteTriggered = true
                         repeatHandler.removeCallbacks(repeater)
-                        deletePreviousWord()
+                        val before = currentInputConnection?.getTextBeforeCursor(12000, 0)?.length ?: 0
+                        val charCount = ((-dx / dp(8).toFloat()) + (-dy / dp(34).toFloat()) * 36f).toInt().coerceIn(0, before)
+                        val target = (anchor - charCount).coerceAtLeast(0)
+                        if (target != lastTarget) {
+                            runCatching { currentInputConnection?.setSelection(target, anchor) }
+                            lastTarget = target
+                        }
                     }
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
                     v.isPressed = false
-                    val wasSwipe = swipeDeleteTriggered
                     repeatHandler.removeCallbacks(repeater)
-                    if (!wasSwipe) deleteOne()
+                    if (selectionStarted) {
+                        currentInputConnection?.commitText("", 1)
+                        updateSuggestions()
+                    } else deleteOne()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    repeatHandler.removeCallbacks(repeater)
                     true
                 }
                 else -> false
