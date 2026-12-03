@@ -615,8 +615,8 @@ class SuperKeyboardService : InputMethodService() {
     private fun inlineTransform(style: String, value: String): String = when (style) {
         "Negrito" -> toUnicodeBold(value)
         "Itálico" -> toUnicodeItalic(value)
-        "Sublinhado" -> addCombining(value, '\\u0332')
-        "Riscado" -> addCombining(value, '\\u0336')
+        "Sublinhado" -> addCombining(value, '\u0332')
+        "Riscado" -> addCombining(value, '\u0336')
         else -> value
     }
 
