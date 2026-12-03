@@ -364,13 +364,19 @@ class SuperKeyboardService : InputMethodService() {
     private var lastSpellQuery = ""
     private var systemSpellWord = ""
     private var systemSpellSuggestions = emptyList<String>()
+    private var lastCorrection: Pair<String, String>? = null
+    private val learnedWords = linkedMapOf<String, Int>()
+    private val learnedNextWords = mutableMapOf<String, MutableList<String>>()
     private val spellListener = object : SpellCheckerSession.SpellCheckerSessionListener {
         override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
             val info = results?.firstOrNull() ?: return
             val values = (0 until info.suggestionsCount).mapNotNull { index ->
                 info.getSuggestionAt(index)?.takeIf { it.isNotBlank() }
             }.distinct()
-            systemSpellWord = lastSpellQuery
+            val requestedWord = lastSpellQuery
+            val current = currentWord().lowercase(Locale("pt", "BR"))
+            if (requestedWord.isBlank() || current != requestedWord) return
+            systemSpellWord = requestedWord
             systemSpellSuggestions = values
             correctionCache.remove(systemSpellWord)
             if (::candidateRow.isInitialized) renderSuggestionsNow()
@@ -444,6 +450,11 @@ class SuperKeyboardService : InputMethodService() {
         autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
+        prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
+        prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
+            val parts = entry.split("|", limit = 2)
+            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
+        }
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         val textServices = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
@@ -581,6 +592,7 @@ class SuperKeyboardService : InputMethodService() {
         lastSpellQuery = ""
         systemSpellWord = ""
         systemSpellSuggestions = emptyList()
+        lastCorrection = null
         closeDropdown()
         keyLayer = 0
         shiftState = if (currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0) != 0) 1 else 0
@@ -1402,21 +1414,38 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private val commonWords = setOf("a","o","as","os","de","do","da","e","é","em","um","uma","para","por","com","que","não","sim","eu","você","voce","ele","ela","nós","eles","elas","meu","minha","seu","sua","isso","essa","aqui","como","quando","onde","porque","mas","mais","muito","bem","bom","boa","dia","noite","hoje","amanhã","obrigado","obrigada","tudo","casa","trabalho","amor","vida","tempo","fazer","ser","estar","ter","ir","vai","vou","foi","está","estou","quero","quer","pode","posso","favor","mensagem","texto","teclado","celular","água","comida","preciso","ajuda","consegue","agora","depois","antes","também","ainda","sempre","nunca","talvez","certo","errado","gosto","gostei","amo","amigo","amiga","família","filho","filha","mãe","pai","mulher","homem","pessoa","carro","rua","cidade","Brasil","português","inglês","espanhol","dinheiro","conta","comprar","vender","estudar","aprender","trabalhar","completo","projeto","ideia","ferramenta","palavra","palavras","correção","automática","sugestão","digitação")
-    private val commonCorrections = mapOf("vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque", "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado")
+    private val commonCorrections = mapOf("vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque", "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado", "obgd" to "obrigado", "blz" to "beleza", "msg" to "mensagem", "hj" to "hoje", "qtd" to "quantidade", "n" to "não", "td" to "tudo", "cmg" to "comigo", "ctg" to "contigo", "mds" to "meu Deus", "pfv" to "por favor", "pf" to "por favor", "msm" to "mesmo", "dps" to "depois", "agr" to "agora", "aq" to "aqui", "att" to "atenciosamente", "abs" to "abraços", "vdd" to "verdade", "nd" to "nada", "p" to "para")
     private val extendedWords = ("agora ainda alguém alguma algumas alguns antes depois acima abaixo abrir abraço aceitar achar acordar adicionar ajudar alegria amanhã amor amigos amizade ano anos aprender atenção atividade atualizar aula aulas beleza bom bons buscar cabeça cada caminho caminhos capaz carinho casa casas celular certeza chegar cidade cidades claro clicar cliente comigo começar comentário comprar computador conseguir continuar contar conversa coração correção correto criar criança crianças curso cursos dar data deixar dentro desenvolvimento dia dias diferente dinheiro direito dizer dúvida dúvidas editar educação ela elas ele eles encontrar energia entender então escrever exemplo explicar fácil família favor felicidade ferramenta ferramentas fazer falar falta favor favorito feliz ficar filho filha final funcionar futuro ganhar gente gostar grande grupo guardar hoje homem hora horas ideia ideias importante incluir informação instalar internet jogo jogar junto lado ler legal lembrar livre lugar lugares mãe maior mais melhor mensagem mesmo meu minha minhas meus momento mundo música nada negócio nome normal novo nova nunca número obrigado obrigada onde online opção opções palavra palavras papel parar parte passar pedir pensar pessoa pessoas pessoas pequena pequeno poder possível próximo próxima quando quero receber reconhecer rede resposta resolver resultado rotina saber sair saúde semana sempre ser serviço sistema situação sobre só solução som texto textos trabalho trabalhador trabalhar traduzir tudo último usar usuário usuário usuários valor vários você vocês vida vídeo vídeos voltar voltar")
         .split(Regex("\\s+")).toSet()
     private val nextWordFallback = ("que você e de para com não eu um uma o a os as por em no na do da dos das isso esse essa este esta ele ela nós vocês eles elas meu minha seu sua sua que como quando onde porque mas também muito bem bom boa agora hoje amanhã depois antes aqui ali fazer saber poder quero preciso estou está vai vou foi será pode consegue ajuda favor obrigado obrigada tudo certo mesmo mais ainda sempre talvez").split(Regex("\\s+")).distinct()
-    private fun currentWord(): String = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty().takeLastWhile { it.isLetter() }
+    private fun currentWord(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty()
+        return Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
+    }
 
+    private fun foldWord(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+
+    private fun matchWordCase(source: String, target: String): String = when {
+        source.isNotEmpty() && source.all { it.isUpperCase() } -> target.uppercase(Locale.ROOT)
+        source.firstOrNull()?.isUpperCase() == true -> target.replaceFirstChar { it.uppercase(Locale.ROOT) }
+        else -> target
+    }
+
+    // Distância de Damerau-Levenshtein: também reconhece letras digitadas invertidas.
     private fun editDistance(a: String, b: String): Int {
-        var prev = IntArray(b.length + 1) { it }
-        for (i in a.indices) {
-            val cur = IntArray(b.length + 1)
-            cur[0] = i + 1
-            for (j in b.indices) cur[j + 1] = minOf(cur[j] + 1, prev[j + 1] + 1, prev[j] + if (a[i] == b[j]) 0 else 1)
-            prev = cur
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length) {
+            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+            var best = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                best = minOf(best, d[i - 2][j - 2] + 1)
+            d[i][j] = best
         }
-        return prev[b.length]
+        return d[a.length][b.length]
     }
 
     private val phraseCorrections = mapOf(
@@ -1428,22 +1457,83 @@ class SuperKeyboardService : InputMethodService() {
 
     private val correctionCache = LinkedHashMap<String, String?>()
     private val personalWords = linkedSetOf<String>()
-    private fun dictionaryWords(): List<String> = (commonWords + extendedWords + personalWords).toList()
+    private fun dictionaryWords(): List<String> =
+        (commonWords + extendedWords + personalWords + learnedWords.keys).toList()
+
+    private fun previousWord(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(180, 0)?.toString().orEmpty().trimEnd()
+        val withoutCurrent = currentWord().let { current ->
+            if (current.isNotEmpty() && before.endsWith(current)) before.dropLast(current.length).trimEnd() else before
+        }
+        return Regex("[\\p{L}]+$").find(withoutCurrent)?.value.orEmpty()
+    }
+
+    private fun candidatesFor(word: String): List<String> {
+        if (word.isBlank()) return emptyList()
+        val low = word.lowercase(Locale.ROOT)
+        val folded = foldWord(low)
+        val result = linkedSetOf<String>()
+        commonCorrections[low]?.let { result.add(matchWordCase(word, it)) }
+        if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
+        dictionaryWords().filter { foldWord(it) == folded }
+            .forEach { result.add(matchWordCase(word, it)) }
+        dictionaryWords().asSequence()
+            .filter { foldWord(it).startsWith(folded) && foldWord(it) != folded }
+            .sortedWith(compareBy<String> { it.length }.thenByDescending { learnedWords[it.lowercase(Locale.ROOT)] ?: 0 })
+            .take(8).forEach { result.add(matchWordCase(word, it)) }
+        if (result.size < 5 && folded.length >= 3) {
+            val maxDistance = if (folded.length >= 6) 2 else 1
+            dictionaryWords().asSequence()
+                .filter { kotlin.math.abs(foldWord(it).length - folded.length) <= maxDistance }
+                .map { it to editDistance(folded, foldWord(it)) }
+                .filter { it.second in 1..maxDistance && foldWord(it.first) != folded }
+                .sortedWith(compareBy<Pair<String, Int>> { it.second }
+                    .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
+                .take(6).forEach { result.add(matchWordCase(word, it.first)) }
+        }
+        return result.take(12)
+    }
+
+    private fun confidentCorrection(typed: String, candidate: String): Boolean {
+        val low = typed.lowercase(Locale.ROOT)
+        if (commonCorrections.containsKey(low)) return true
+        val folded = foldWord(low)
+        if (dictionaryWords().any { foldWord(it) == folded }) return false
+        val target = foldWord(candidate)
+        val distance = editDistance(folded, target)
+        return folded.length >= 3 && distance == 1 &&
+            (systemSpellWord == low || candidate in candidatesFor(typed))
+    }
+
     private fun bestCorrection(word: String): String? {
         val w = word.lowercase(Locale("pt", "BR"))
-        if (systemSpellWord == w && systemSpellSuggestions.isNotEmpty()) return systemSpellSuggestions.first()
         if (correctionCache.containsKey(w)) return correctionCache[w]
-        val result = commonCorrections[w] ?: if (w.length < 4 || w.length > 24 || w in personalWords) null else {
-            dictionaryWords().asSequence()
-                .filter { candidate -> candidate != w && kotlin.math.abs(candidate.length - w.length) <= 1 }
-                .filter { candidate -> candidate.firstOrNull() == w.firstOrNull() }
-                .map { it to editDistance(w, it) }
-                .filter { it.second == 1 }
-                .minByOrNull { it.second }?.first
-        }
-        if (correctionCache.size > 300) correctionCache.clear()
+        val result = candidatesFor(word).firstOrNull { it != word && confidentCorrection(word, it) }
+        if (correctionCache.size > 500) correctionCache.clear()
         correctionCache[w] = result
         return result
+    }
+
+    private fun learnWord(word: String) {
+        val clean = word.trim()
+        if (clean.length < 2 || !clean.all { it.isLetter() }) return
+        val key = clean.lowercase(Locale.ROOT)
+        learnedWords[key] = (learnedWords[key] ?: 0) + 1
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        prefs.edit().putStringSet("learned_words_pt", learnedWords.entries
+            .sortedByDescending { it.value }.take(500).map { it.key }.toSet()).apply()
+    }
+
+    private fun learnBigram(previous: String, next: String) {
+        val key = foldWord(previous)
+        if (key.length < 2 || next.length < 2) return
+        val list = learnedNextWords.getOrPut(key) { mutableListOf() }
+        list.remove(next)
+        list.add(0, next)
+        while (list.size > 6) list.removeAt(list.lastIndex)
+        val saved = learnedNextWords.flatMap { (word, values) -> values.map { "$word|$it" } }.toSet()
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putStringSet("learned_bigrams_pt", saved).apply()
     }
 
     private val nextWordPredictions = mapOf(
@@ -1502,27 +1592,21 @@ class SuperKeyboardService : InputMethodService() {
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
         val trimmed = before.trimEnd()
-        val word = currentWord().lowercase(Locale("pt", "BR"))
+        val rawWord = currentWord()
+        val word = rawWord.lowercase(Locale("pt", "BR"))
         requestSystemSpellCheck(word)
-        val completedWord = if (word.isBlank() && trimmed.length < before.length) trimmed.takeLastWhile { it.isLetter() }.lowercase(Locale("pt", "BR")) else ""
+        val completedWord = if (word.isBlank() && trimmed.length < before.length)
+            Regex("[\\p{L}]+$").find(trimmed)?.value?.lowercase(Locale("pt", "BR")).orEmpty() else ""
         val choices = linkedSetOf<String>()
-        val previous = trimmed.lowercase(Locale("pt", "BR")).split(Regex("\\s+")).filter { it.isNotBlank() }.takeLast(2)
-        val key = previous.joinToString(" ")
+        val previous = previousWord()
         if (word.isBlank()) {
-            nextWordPredictions[key]?.forEach { choices.add(it) }
-            if (choices.isEmpty()) previous.lastOrNull()?.let { nextWordPredictions[it]?.forEach { p -> choices.add(p) } }
-            // Mantém a faixa viva mesmo quando não existe uma previsão contextual.
-            nextWordFallback.forEach { choices.add(it) }
+            learnedNextWords[foldWord(previous)]?.forEach { choices.add(it) }
+            nextWordPredictions[foldWord(previous)]?.forEach { choices.add(it) }
+            if (choices.isEmpty()) nextWordPredictions[previous.lowercase(Locale("pt", "BR"))]?.forEach { choices.add(it) }
+            nextWordFallback.take(8).forEach { choices.add(it) }
         } else {
-            if (systemSpellWord == word) systemSpellSuggestions.forEach { if (it != word) choices.add(it) }
-            commonCorrections[word]?.let { choices.add(it) }
-            bestCorrection(word)?.let { if (it != word) choices.add(it) }
-            dictionaryWords().asSequence()
-                .filter { it.startsWith(word) && it != word }
-                .sortedBy { it.length }
-                .take(12)
-                .forEach { choices.add(it) }
-            if (choices.size < 8) nextWordFallback.filter { it.startsWith(word) }.forEach { choices.add(it) }
+            candidatesFor(rawWord).forEach { if (!it.equals(rawWord, true)) choices.add(it) }
+            if (choices.size < 8) nextWordFallback.filter { foldWord(it).startsWith(foldWord(word)) }.forEach { choices.add(it) }
         }
 
         val flaggedWord = when {
@@ -1556,11 +1640,15 @@ class SuperKeyboardService : InputMethodService() {
         candidateScroll.visibility = View.VISIBLE
         candidateScroll.post { candidateScroll.fullScroll(View.FOCUS_LEFT) }
         choices.take(24).forEach { candidate ->
-            val isCorrection = word.isNotBlank() && (commonCorrections[word] == candidate || bestCorrection(word) == candidate)
+            val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
             val button = makeBarBtn(candidate, if (isCorrection) "#1D4ED8" else "#27272A") {
                 val connection = currentInputConnection ?: return@makeBarBtn
-                if (word.isNotBlank()) connection.deleteSurroundingText(word.length, 0)
+                val previousWord = previous
+                if (word.isNotBlank()) connection.deleteSurroundingText(rawWord.length, 0)
                 commitTypedText(candidate)
+                learnWord(candidate)
+                learnBigram(previousWord, candidate)
+                lastCorrection = null
                 // Cada seleção conclui a palavra e já prepara a próxima.
                 commitText(" ")
                 updateSuggestions()
@@ -1578,12 +1666,7 @@ class SuperKeyboardService : InputMethodService() {
         if (systemSpellWord == normalized) systemSpellSuggestions.forEach { options.add(it) }
         commonCorrections[normalized]?.let { options.add(it) }
         bestCorrection(normalized)?.let { if (it != normalized) options.add(it) }
-        dictionaryWords().asSequence()
-            .filter { it.firstOrNull() == normalized.firstOrNull() && kotlin.math.abs(it.length - normalized.length) <= 1 }
-            .map { it to editDistance(normalized, it) }
-            .filter { it.second == 1 && it.first != normalized }
-            .take(5)
-            .forEach { options.add(it.first) }
+        candidatesFor(word).filter { !it.equals(word, true) }.forEach { options.add(it) }
         if (options.isEmpty()) {
             Toast.makeText(this, "Não encontrei uma correção segura para essa palavra.", Toast.LENGTH_SHORT).show()
             return
@@ -1594,7 +1677,10 @@ class SuperKeyboardService : InputMethodService() {
                 val ic = currentInputConnection ?: return@setItems
                 val extraSpace = if (completedWithSpace) 1 else 0
                 ic.deleteSurroundingText(word.length + extraSpace, 0)
-                commitTypedText(options.elementAt(index))
+                val chosen = options.elementAt(index)
+                commitTypedText(chosen)
+                learnWord(chosen)
+                learnBigram(previousWord(), chosen)
                 commitText(" ")
                 updateSuggestions()
             }
@@ -1608,17 +1694,28 @@ class SuperKeyboardService : InputMethodService() {
         val before = ic?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
         val lower = before.lowercase(Locale("pt", "BR"))
         val phrase = phraseCorrections.entries.firstOrNull { lower.endsWith(it.key) }
+        val previous = previousWord()
         if (phrase != null) {
             ic?.deleteSurroundingText(phrase.key.length, 0)
             commitTypedText(phrase.value)
+            lastCorrection = phrase.key to (phrase.value + " ")
+            learnWord(phrase.value)
         } else if (autoCorrectEnabled && word.isNotBlank()) {
             val corrected = bestCorrection(word)
-            if (corrected != null && corrected != word.lowercase(Locale("pt", "BR"))) {
+            if (corrected != null && corrected != word) {
                 ic?.deleteSurroundingText(word.length, 0)
                 commitTypedText(corrected)
+                lastCorrection = word to (corrected + " ")
+                learnWord(corrected)
+            } else {
+                learnWord(word)
             }
+        } else if (word.isNotBlank()) {
+            learnWord(word)
         }
         commitText(" ")
+        val completed = phrase?.value ?: (lastCorrection?.second?.removeSuffix(" ") ?: word)
+        if (completed.isNotBlank()) learnBigram(previous, completed)
         updateSuggestions()
     }
 
@@ -1659,6 +1756,20 @@ class SuperKeyboardService : InputMethodService() {
         val manager = clipboardManager ?: return
         val value = runCatching { if (manager.hasPrimaryClip() && manager.primaryClip!!.itemCount > 0) manager.primaryClip!!.getItemAt(0).coerceToText(this).toString() else "" }.getOrDefault("")
         if (value.isNotBlank() && getSharedPreferences("teclado_midia", Context.MODE_PRIVATE).getString("clip_0", null) != value) saveMediaHistory(value)
+    }
+
+    private fun undoLastCorrection(): Boolean {
+        val record = lastCorrection ?: return false
+        val ic = currentInputConnection ?: return false
+        val after = ic.getTextBeforeCursor(record.second.length, 0)?.toString().orEmpty()
+        if (!after.endsWith(record.second)) { lastCorrection = null; return false }
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(record.second.length, 0)
+        ic.commitText(record.first, 1)
+        ic.endBatchEdit()
+        lastCorrection = null
+        updateSuggestions()
+        return true
     }
 
     private fun deletePreviousWord() {
@@ -1735,7 +1846,7 @@ class SuperKeyboardService : InputMethodService() {
             if (ic != null) {
                 val selected = ic.getSelectedText(0)
                 if (!selected.isNullOrEmpty()) ic.commitText("", 1)
-                else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                else if (!undoLastCorrection()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }
         }
         val repeater = object : Runnable {
