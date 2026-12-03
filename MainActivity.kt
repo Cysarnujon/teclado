@@ -236,6 +236,7 @@ class SuperKeyboardService : InputMethodService() {
     private var showOnlyFavoriteOpenFonts = false
     private val fontStyleUsage = mutableMapOf<String, Int>()
     private var activeFontStyleName = ""
+    private val activeInlineStyles = linkedSetOf<String>()
     private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Circundadas", "Símbolos", "Invertidas", "Espaçadas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     data class OpenFontFamily(val name: String, val asset: String, val category: String)
@@ -399,6 +400,7 @@ class SuperKeyboardService : InputMethodService() {
         activeOpenFontName = prefs.getString("active_open_font_name", "") ?: ""
         activeOpenFontAsset = prefs.getString("active_open_font_asset", "") ?: ""
         activeFontStyleName = prefs.getString("active_font_style", "") ?: ""
+        activeInlineStyles.addAll(prefs.getStringSet("active_inline_styles", emptySet()) ?: emptySet())
         getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).getStringSet("usage", emptySet())?.forEach { entry ->
             val parts = entry.split("|")
             if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
@@ -609,9 +611,32 @@ class SuperKeyboardService : InputMethodService() {
 
     // Aplica o estilo ativo somente às teclas digitadas; outras ferramentas
     // continuam inserindo texto normalmente.
+    private fun inlineTransform(style: String, value: String): String = when (style) {
+        "Negrito" -> toUnicodeBold(value)
+        "Itálico" -> toUnicodeItalic(value)
+        "Sublinhado" -> addCombining(value, '\\u0332')
+        "Riscado" -> addCombining(value, '\\u0336')
+        else -> value
+    }
+
+    private fun toggleInlineStyle(style: String) {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString()
+        if (!selected.isNullOrEmpty()) {
+            transformSel { inlineTransform(style, it) }
+        } else {
+            if (!activeInlineStyles.add(style)) activeInlineStyles.remove(style)
+            getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                .putStringSet("active_inline_styles", activeInlineStyles.toSet()).apply()
+            activeFormatButton = style
+            renderToolsRow()
+        }
+    }
+
     private fun commitTypedText(txt: String) {
-        val transform = fontStyles.firstOrNull { it.name == activeFontStyleName }?.transform
-        commitText(if (transform != null) transform(txt) else txt)
+        var output = txt
+        fontStyles.firstOrNull { it.name == activeFontStyleName }?.let { output = it.transform(output) }
+        activeInlineStyles.forEach { style -> output = inlineTransform(style, output) }
+        commitText(output)
     }
 
     private fun getFullFieldText(): String {
@@ -1598,60 +1623,27 @@ class SuperKeyboardService : InputMethodService() {
         val deleteOne = {
             val ic = currentInputConnection
             if (ic != null) {
-                val sel = ic.getSelectedText(0)
-                if (!sel.isNullOrEmpty()) ic.commitText("", 1)
+                val selected = ic.getSelectedText(0)
+                if (!selected.isNullOrEmpty()) ic.commitText("", 1)
                 else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }
         }
         val repeater = object : Runnable {
-            override fun run() { deleteOne(); repeatHandler.postDelayed(this, 90) }
+            override fun run() { deleteOne(); repeatHandler.postDelayed(this, 85) }
         }
-        var anchor = -1
-        var selectionStarted = false
-        var downX = 0f
-        var downY = 0f
-        var lastTarget = -1
         btn.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    val extracted = runCatching { currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0) }.getOrNull()
-                    anchor = if (extracted != null) extracted.startOffset + extracted.selectionEnd else 0
-                    lastTarget = anchor
-                    selectionStarted = false
-                    downX = ev.rawX
-                    downY = ev.rawY
-                    swipeDeleteTriggered = false
                     v.isPressed = true
                     playKeyFeedback(v)
-                    repeatHandler.postDelayed(repeater, 450)
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = ev.rawX - downX
-                    val dy = ev.rawY - downY
-                    val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                    if (distance > dp(16) && anchor >= 0) {
-                        selectionStarted = true
-                        swipeDeleteTriggered = true
-                        repeatHandler.removeCallbacks(repeater)
-                        val before = currentInputConnection?.getTextBeforeCursor(12000, 0)?.length ?: 0
-                        val after = currentInputConnection?.getTextAfterCursor(12000, 0)?.length ?: 0
-                        val charCount = ((-dx / dp(8).toFloat()) + (-dy / dp(34).toFloat()) * 36f).toInt()
-                        val target = (anchor + charCount).coerceIn((anchor - before).coerceAtLeast(0), anchor + after)
-                        if (target != lastTarget) {
-                            runCatching { currentInputConnection?.setSelection(target, anchor) }
-                            lastTarget = target
-                        }
-                    }
+                    deleteOne()
+                    repeatHandler.postDelayed(repeater, 420)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     v.isPressed = false
                     repeatHandler.removeCallbacks(repeater)
-                    if (selectionStarted) {
-                        currentInputConnection?.commitText("", 1)
-                        updateSuggestions()
-                    } else deleteOne()
+                    v.performClick()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
@@ -1659,19 +1651,88 @@ class SuperKeyboardService : InputMethodService() {
                     repeatHandler.removeCallbacks(repeater)
                     true
                 }
-                else -> false
+                else -> true
             }
         }
+    }
+
+    private fun showEditorPanel() {
+        dropdownTitle.text = "Painel de edição"
+        dropdownGrid.removeAllViews()
+        val hint = TextView(this).apply {
+            text = "Cursor, seleção precisa e ações de texto — separado da tecla apagar"
+            setTextColor(Color.LTGRAY)
+            textSize = 11f
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        dropdownGrid.addView(hint)
+        fun action(label: String, callback: () -> Unit) {
+            val button = makeBarBtn(label, "#263449", callback)
+            button.layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            }
+            currentRow?.addView(button)
+            if (currentRow == null || currentRow!!.childCount >= 3) {
+                currentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                dropdownGrid.addView(currentRow)
+                currentRow?.addView(button)
+            }
+        }
+        var row: LinearLayout? = null
+        fun addAction(label: String, callback: () -> Unit) {
+            if (row == null || row!!.childCount >= 3) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                dropdownGrid.addView(row)
+            }
+            val button = makeBarBtn(label, "#263449", callback).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+            }
+            row?.addView(button)
+        }
+        fun moveCursor(key: Int) = sendDownUpKeyEvents(key)
+        fun selectRange(toStart: Boolean) {
+            val ic = currentInputConnection ?: return
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+            val cursor = extracted.startOffset + extracted.selectionEnd
+            val before = ic.getTextBeforeCursor(100000, 0)?.length ?: extracted.selectionEnd
+            val target = if (toStart) (cursor - before).coerceAtLeast(0) else cursor + (ic.getTextAfterCursor(100000, 0)?.length ?: 0)
+            ic.setSelection(if (toStart) target else cursor, if (toStart) cursor else target)
+        }
+        addAction("← Cursor", { moveCursor(KeyEvent.KEYCODE_DPAD_LEFT) })
+        addAction("Cursor →", { moveCursor(KeyEvent.KEYCODE_DPAD_RIGHT) })
+        addAction("↑ Linha", { moveCursor(KeyEvent.KEYCODE_DPAD_UP) })
+        addAction("↓ Linha", { moveCursor(KeyEvent.KEYCODE_DPAD_DOWN) })
+        addAction("Selecionar tudo", { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) })
+        addAction("Selecionar início", { selectRange(true) })
+        addAction("Selecionar fim", { selectRange(false) })
+        addAction("Selecionar palavra", {
+            val ic = currentInputConnection ?: return@addAction
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return@addAction
+            val text = extracted.text?.toString().orEmpty()
+            val cursor = extracted.selectionEnd.coerceIn(0, text.length)
+            var start = cursor
+            var end = cursor
+            while (start > 0 && text[start - 1].isLetterOrDigit()) start--
+            while (end < text.length && text[end].isLetterOrDigit()) end++
+            if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
+        })
+        addAction("Copiar", { currentInputConnection?.performContextMenuAction(android.R.id.copy) })
+        addAction("Recortar", { currentInputConnection?.performContextMenuAction(android.R.id.cut) })
+        addAction("Colar", { currentInputConnection?.performContextMenuAction(android.R.id.paste) })
+        addAction("Apagar seleção", { currentInputConnection?.commitText("", 1) })
+        addAction("Fechar", { closeDropdown() })
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
     }
 
     // ==================== ABAS E FERRAMENTAS DA BARRA ====================
     private fun getTabs(): List<FuncTab> = listOf(
         FuncTab("texto", "Texto",
             listOf(
-                "N" to { transformSel { toUnicodeBold(it) } },
-                "I" to { transformSel { toUnicodeItalic(it) } },
-                "S" to { transformSel { addCombining(it, '\u0332') } },
-                "abc" to { transformSel { addCombining(it, '\u0336') } }
+                "N" to { toggleInlineStyle("Negrito") },
+                "I" to { toggleInlineStyle("Itálico") },
+                "S" to { toggleInlineStyle("Sublinhado") },
+                "abc" to { toggleInlineStyle("Riscado") }
             ),
             listOf(
                 ToolGroup("Transferência ▾", listOf(
@@ -2558,8 +2619,9 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.removeAllViews()
         val tab = getTabs().find { it.id == activeTabId } ?: return
         tab.quickBtns.forEach { (lbl, fn) ->
-            toolsRow.addView(makeBarBtn(lbl, if (activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
-                activeFormatButton = lbl
+            val style = when (lbl) { "N" -> "Negrito"; "I" -> "Itálico"; "S" -> "Sublinhado"; "abc" -> "Riscado"; else -> "" }
+            val selected = style.isNotEmpty() && activeInlineStyles.contains(style)
+            toolsRow.addView(makeBarBtn(lbl, if (selected || activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
                 fn()
                 renderToolsRow()
             })
@@ -2583,6 +2645,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
+        toolsRow.addView(makeBarBtn("✎ Editar", "#1D4ED8") { showEditorPanel() })
         toolsRow.addView(makeBarBtn("🎙 Voz", "#334155") { launchVoiceInput() })
         toolsRow.addView(makeBarBtn("🌐 Traduzir", "#334155") { translateCurrentText() })
         toolsRow.addView(makeBarBtn("📋 Copiados", "#334155") { showMediaHub("Copiados") })
