@@ -18,6 +18,8 @@ import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Vibrator
+import android.os.VibrationEffect
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.text.TextUtils
@@ -188,6 +190,7 @@ class SuperKeyboardService : InputMethodService() {
     private val swipeKeyRects = mutableMapOf<String, RectF>()
     private val swipePath = mutableListOf<PointF>()
     private var swipeDeleteTriggered = false
+    private var activeFormatButton = ""
     private val suggestionHandler = Handler(Looper.getMainLooper())
     private var autoCorrectEnabled = true
     private var suggestionsEnabled = true
@@ -761,6 +764,7 @@ class SuperKeyboardService : InputMethodService() {
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
                     var spaceStartX = 0f
+                    var spaceLastX = 0f
                     var spaceGesture = false
                     val letterKey = key.length == 1 && key[0].isLetter()
                     if (letterKey) btn.post {
@@ -775,14 +779,18 @@ class SuperKeyboardService : InputMethodService() {
                                 v.isPressed = true
                                 playKeyFeedback(v)
                                 v.setTag(false)
-                                if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceGesture = false }
+                                if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
                                 if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
-                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(24)) {
+                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(12)) {
                                     spaceGesture = true
                                     v.isPressed = false
+                                    val delta = event.rawX - spaceLastX
+                                    val steps = (kotlin.math.abs(delta) / dp(12)).toInt().coerceIn(1, 8)
+                                    repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+                                    spaceLastX = event.rawX
                                 }
                                 if (letterKey && keyLayer == 0) {
                                     val last = swipePath.lastOrNull()
@@ -794,9 +802,6 @@ class SuperKeyboardService : InputMethodService() {
                             }
                             MotionEvent.ACTION_UP -> {
                                 if (key == "ESPAÇO" && spaceGesture) {
-                                    val delta = event.rawX - spaceStartX
-                                    val steps = (kotlin.math.abs(delta) / dp(22)).toInt().coerceIn(1, 12)
-                                    repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
                                     v.isPressed = false
                                     return@setOnTouchListener true
                                 }
@@ -1129,8 +1134,13 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun playKeyFeedback(view: View) {
         if (keyVibrationEnabled) {
-            // LONG_PRESS gera um retorno tátil mais perceptível que KEYBOARD_TAP.
-            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            runCatching {
+                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                if (vibrator != null && vibrator.hasVibrator()) {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE))
+                    else vibrator.vibrate(18)
+                } else view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            }
         }
         if (keySoundEnabled) playKeyboardSound()
     }
@@ -2543,7 +2553,13 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: "#1C1C1F") }.getOrDefault(Color.parseColor("#1C1C1F")))
         toolsRow.removeAllViews()
         val tab = getTabs().find { it.id == activeTabId } ?: return
-        tab.quickBtns.forEach { (lbl, fn) -> toolsRow.addView(makeBarBtn(lbl, "#27272A", fn)) }
+        tab.quickBtns.forEach { (lbl, fn) ->
+            toolsRow.addView(makeBarBtn(lbl, if (activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
+                activeFormatButton = lbl
+                fn()
+                renderToolsRow()
+            })
+        }
 
         if (viewModeSelects) {
             tab.groups.forEach { grp ->
@@ -2554,7 +2570,13 @@ class SuperKeyboardService : InputMethodService() {
             }
         } else {
             tab.groups.forEach { grp ->
-                grp.items.forEach { (lbl, fn) -> toolsRow.addView(makeBarBtn(lbl, "#27272A", fn)) }
+                grp.items.forEach { (lbl, fn) ->
+                    toolsRow.addView(makeBarBtn(lbl, if (activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
+                        activeFormatButton = lbl
+                        fn()
+                        renderToolsRow()
+                    })
+                }
             }
         }
         toolsRow.addView(makeBarBtn("🎙 Voz", "#334155") { launchVoiceInput() })
