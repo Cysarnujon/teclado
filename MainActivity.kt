@@ -753,7 +753,7 @@ class SuperKeyboardService : InputMethodService() {
 
         val displayRows = loadCustomKeyRows(rows)
         displayRows.forEach { rowKeys ->
-            val rowHeight = rowKeys.maxOfOrNull { customKeyHeights[it] ?: keyHeight } ?: keyHeight
+            val rowHeight = rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -768,7 +768,8 @@ class SuperKeyboardService : InputMethodService() {
                     "⇧", "⇪", "⌫", "?123", "ABC", "↵" -> 1.45f
                     else -> 1f
                 }
-                val widthPercent = (customKeyWidths[key] ?: 100).coerceIn(50, 200)
+                val sizeKey = normalizeLayoutKey(key)
+                val widthPercent = (customKeyWidths[sizeKey] ?: 100).coerceIn(50, 200)
                 val adjustedWeight = weight * widthPercent / 100f
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","😀","↵","=\\<")
                 val palette = when (keyboardTheme) {
@@ -836,7 +837,7 @@ class SuperKeyboardService : InputMethodService() {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(customKeyHeights[key] ?: rowHeight), adjustedWeight).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(customKeyHeights[sizeKey] ?: rowHeight), adjustedWeight).apply {
                         gravity = Gravity.CENTER_VERTICAL
                         setMargins(0, 0, 0, 0)
                     }
@@ -2510,7 +2511,7 @@ class SuperKeyboardService : InputMethodService() {
 
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(0 to "Letras", 1 to "Símbolos", 2 to "Acentos").forEach { (layer, label) ->
-            val b = makeBarBtn(label, if (layoutEditorLayer == layer) "#2563EB" else "#334155")
+            val b = makeBarBtn(label, if (layoutEditorLayer == layer) "#2563EB" else "#334155") { }
             b.layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2), 0, dp(2), dp(6)) }
             b.setOnClickListener {
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
@@ -2562,7 +2563,7 @@ class SuperKeyboardService : InputMethodService() {
                 val selected = selectedLayoutPosition == (rowIndex to keyIndex)
                 val chip = makeBarBtn(if (key == "ESPAÇO") "Espaço" else key,
                     if (selected) "#2563EB" else "#FFFFFF",
-                    Color.parseColor(if (selected) "#FFFFFF" else "#1F2937"))
+                    Color.parseColor(if (selected) "#FFFFFF" else "#1F2937")) { }
                 val width = (customKeyWidths[key] ?: 100).coerceIn(50, 200) / 100f
                 chip.layoutParams = LinearLayout.LayoutParams(0, dp(customKeyHeights[key] ?: 40), width).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -2615,7 +2616,7 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(selectedLabel)
 
         fun control(label: String, action: () -> Unit) {
-            val button = makeBarBtn(label, "#334155")
+            val button = makeBarBtn(label, "#334155") { }
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
@@ -2707,12 +2708,18 @@ class SuperKeyboardService : InputMethodService() {
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
                 val snapshot = org.json.JSONObject()
                 pendingKeyLayouts.forEach { (layer, rows) -> snapshot.put(layer.toString(), rowsToJson(rows)) }
+                val savedWidths = org.json.JSONObject()
+                customKeyWidths.forEach { (key, value) -> savedWidths.put(key, value) }
+                val savedHeights = org.json.JSONObject()
+                customKeyHeights.forEach { (key, value) -> savedHeights.put(key, value) }
+                snapshot.put("_widths", savedWidths)
+                snapshot.put("_heights", savedHeights)
                 val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
                 val names = prefs.getStringSet("custom_layout_names", emptySet())?.toMutableSet() ?: mutableSetOf()
                 names.add(name)
                 prefs.edit().putStringSet("custom_layout_names", names)
                     .putString("custom_named_layout_$name", snapshot.toString()).apply()
-                Toast.makeText(this, "Layout "$name" salvo.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Layout \"$name\" salvo.", Toast.LENGTH_SHORT).show()
             }.show()
     }
 
@@ -2732,6 +2739,12 @@ class SuperKeyboardService : InputMethodService() {
                             pendingKeyLayouts[layer] = jsonToRows(snapshot.getJSONArray(layer.toString()))
                         }
                     }
+                    customKeyWidths.clear()
+                    customKeyHeights.clear()
+                    val savedWidths = snapshot.optJSONObject("_widths")
+                    savedWidths?.keys()?.forEach { key -> customKeyWidths[key] = savedWidths.optInt(key, 100).coerceIn(50, 200) }
+                    val savedHeights = snapshot.optJSONObject("_heights")
+                    savedHeights?.keys()?.forEach { key -> customKeyHeights[key] = savedHeights.optInt(key, keyHeight).coerceIn(24, 72) }
                     layoutEditorRows = pendingKeyLayouts[layoutEditorLayer]?.map { it.toMutableList() }?.toMutableList()
                         ?: layoutEditorRows
                     selectedLayoutPosition = null
