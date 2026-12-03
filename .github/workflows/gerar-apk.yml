@@ -44,6 +44,7 @@ jobs:
           mkdir -p app/src/main/java/com/meueditor/app
           mkdir -p app/src/main/res/xml
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
+          cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 
           cat << 'EOF' > gradle.properties
           android.useAndroidX=true
@@ -128,6 +129,10 @@ jobs:
                       </intent-filter>
                   </activity>
                   <activity
+    android:name=".ConverterActivity"
+    android:exported="false"
+    android:windowSoftInputMode="adjustResize" />
+<activity
                       android:name=".SpeechCaptureActivity"
                       android:exported="false"
                       android:theme="@style/Theme.AppCompat.Dialog.Alert" />
