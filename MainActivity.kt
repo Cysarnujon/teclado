@@ -708,6 +708,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     // ==================== RENDERIZAÇÃO DAS TECLAS QWERTY ====================
+    // A árvore das teclas só é reconstruída quando o layout/estado visual realmente muda.
     private fun renderKeyboardKeys() {
         keysContainer.removeAllViews()
         swipeKeyRects.clear()
