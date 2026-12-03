@@ -759,6 +759,8 @@ class SuperKeyboardService : InputMethodService() {
                     btn.isClickable = true
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
+                    var spaceStartX = 0f
+                    var spaceGesture = false
                     val letterKey = key.length == 1 && key[0].isLetter()
                     if (letterKey) btn.post {
                         val loc = IntArray(2)
@@ -772,10 +774,15 @@ class SuperKeyboardService : InputMethodService() {
                                 v.isPressed = true
                                 playKeyFeedback(v)
                                 v.setTag(false)
+                                if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceGesture = false }
                                 if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
+                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(24)) {
+                                    spaceGesture = true
+                                    v.isPressed = false
+                                }
                                 if (letterKey && keyLayer == 0) {
                                     val last = swipePath.lastOrNull()
                                     if (last == null || kotlin.math.hypot((event.rawX-last.x).toDouble(),(event.rawY-last.y).toDouble()) > dp(12)) swipePath.add(PointF(event.rawX,event.rawY))
@@ -785,6 +792,13 @@ class SuperKeyboardService : InputMethodService() {
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
+                                if (key == "ESPAÇO" && spaceGesture) {
+                                    val delta = event.rawX - spaceStartX
+                                    val steps = (kotlin.math.abs(delta) / dp(22)).toInt().coerceIn(1, 12)
+                                    repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+                                    v.isPressed = false
+                                    return@setOnTouchListener true
+                                }
                                 val path = swipePath.toList()
                                 val distance = path.zipWithNext().sumOf { kotlin.math.hypot((it.second.x-it.first.x).toDouble(),(it.second.y-it.first.y).toDouble()) }
                                 val swiped = letterKey && keyLayer == 0 && path.size >= 4 && distance > dp(65)
@@ -1577,7 +1591,6 @@ class SuperKeyboardService : InputMethodService() {
                     swipeDeleteTriggered = false
                     v.isPressed = true
                     playKeyFeedback(v)
-                    deleteOne()
                     repeatHandler.postDelayed(repeater, 250)
                     true
                 }
@@ -1591,7 +1604,9 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
+                    val wasSwipe = swipeDeleteTriggered
                     repeatHandler.removeCallbacks(repeater)
+                    if (!wasSwipe) deleteOne()
                     true
                 }
                 else -> false
