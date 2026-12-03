@@ -1772,9 +1772,8 @@ class SuperKeyboardService : InputMethodService() {
         val before = ic?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
         val lower = before.lowercase(Locale("pt", "BR"))
         val phrase = if (autoCorrectEnabled) phraseCorrections.entries.firstOrNull { (key, _) ->
-            lower.endsWith(key) && lower.length > key.length &&
-                !lower[lower.length - key.length - 1].isLetterOrDigit() &&
-                (lower.length == key.length + 1 || lower[lower.length - key.length - 1].isWhitespace())
+            lower.endsWith(key) &&
+                (lower.length == key.length || lower[lower.length - key.length - 1].isWhitespace())
         } else null
         val previous = previousWord()
         if (phrase != null) {
