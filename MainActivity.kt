@@ -832,6 +832,8 @@ class SuperKeyboardService : InputMethodService() {
                     btn.isSoundEffectsEnabled = false
                     var spaceStartX = 0f
                     var spaceLastX = 0f
+                    var touchStartX = 0f
+                    var touchStartY = 0f
                     var spaceGesture = false
                     val letterKey = key.length == 1 && key[0].isLetter()
                     var longPressTriggered = false
@@ -874,13 +876,15 @@ class SuperKeyboardService : InputMethodService() {
                                 playKeyFeedback(v)
                                 v.setTag(false)
                                 longPressTriggered = false
+                                touchStartX = event.rawX
+                                touchStartY = event.rawY
                                 if (letterKey || key in listOf(".", "0")) repeatHandler.postDelayed(longPressAction, 430)
                                 if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
                                 if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
-                                if (kotlin.math.hypot((event.rawX - (swipePath.firstOrNull()?.x ?: event.rawX)).toDouble(), (event.rawY - (swipePath.firstOrNull()?.y ?: event.rawY)).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
+                                if (kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
                                 if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(12)) {
                                     spaceGesture = true
                                     v.isPressed = false
