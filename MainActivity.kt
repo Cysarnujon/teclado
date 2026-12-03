@@ -575,7 +575,7 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(5), dp(2), dp(5), dp(2))
         }
         candidateScroll.addView(candidateRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
+        root.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
 
         // 5. Corpo do Teclado QWERTY Nativo
         keysContainer = LinearLayout(this).apply {
@@ -628,37 +628,31 @@ class SuperKeyboardService : InputMethodService() {
 
     // ==================== MANIPULAÇÃO DIRETA NO CAMPO DE QUALQUER APP ====================
     private fun updateSelectionContext() {
-        val sel = currentInputConnection?.getSelectedText(0)
-        val hasSel = !sel.isNullOrEmpty()
+        val hasSel = !currentInputConnection?.getSelectedText(0).isNullOrEmpty()
         if (hasSel == lastHasSelection) return
         lastHasSelection = hasSel
-
-        ctxBar.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra contextual"] ?: "#172554") }.getOrDefault(Color.parseColor("#172554")))
         ctxBar.removeAllViews()
         if (!hasSel) {
             ctxScroll.visibility = View.GONE
             return
         }
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val surface = runCatching {
+            Color.parseColor(customPaletteComponents["Barra contextual"] ?: if (light) "#E8EEF7" else "#172554")
+        }.getOrDefault(if (light) Color.parseColor("#E8EEF7") else Color.parseColor("#172554"))
+        ctxBar.setBackgroundColor(surface)
         ctxScroll.visibility = View.VISIBLE
         ctxBar.addView(TextView(this).apply {
-            text = "✦ Seleção"
-            setTextColor(Color.parseColor("#93C5FD"))
-            setBackgroundColor(Color.parseColor("#1E3A8A"))
-            textSize = 10f
+            text = "✦ Texto selecionado"
+            setTextColor(if (light) Color.parseColor("#202124") else Color.parseColor("#BFDBFE"))
+            textSize = 11f
             setTypeface(null, Typeface.BOLD)
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            setPadding(dp(8), dp(5), dp(8), dp(5))
         })
-        ctxBar.addView(makeBarBtn("N", "#27272A") { transformSel { toUnicodeBold(it) } })
-        ctxBar.addView(makeBarBtn("I", "#27272A") { transformSel { toUnicodeItalic(it) } })
-        ctxBar.addView(makeBarBtn("S", "#27272A") { transformSel { addCombining(it, '\u0332') } })
-        ctxBar.addView(makeBarBtn("abc", "#27272A") { transformSel { addCombining(it, '\u0336') } })
-        ctxBar.addView(makeBarBtn("MAIÚS", "#27272A") { transformSel { it.uppercase() } })
-        ctxBar.addView(makeBarBtn("minús", "#27272A") { transformSel { it.lowercase() } })
-        ctxBar.addView(makeBarBtn("====", "#CA8A04") { transformSel { "==$it==" } })
-        ctxBar.addView(makeBarBtn("[[Nota]]", "#4C1D95") { transformSel { "[[$it]]" } })
-        ctxBar.addView(makeBarBtn("#Tag", "#312E81") { transformSel { "#${it.trim().replace(" ", "-")}" } })
-        ctxBar.addView(makeBarBtn("Copiar", "#27272A") { currentInputConnection?.performContextMenuAction(android.R.id.copy) })
-        ctxBar.addView(makeBarBtn("Limpar", "#27272A") { transformSel { stripUnicodeStyles(it) } })
+        ctxBar.addView(makeBarBtn("Abrir ferramentas de seleção", if (light) "#FFFFFF" else "#263449") {
+            activeTabId = "texto"
+            showEditorPanel()
+        })
     }
 
     private fun transformSel(fn: (String) -> String) {
@@ -1616,6 +1610,32 @@ class SuperKeyboardService : InputMethodService() {
     private fun renderSuggestionsNow() {
         if (!::candidateRow.isInitialized || !::candidateScroll.isInitialized) return
         candidateRow.removeAllViews()
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val suggestionSurface = runCatching {
+            Color.parseColor(customPaletteComponents["Barra de sugestões"] ?: when (keyboardTheme) {
+                "Google" -> "#D3D9E3"
+                "Claro" -> "#E5E7EB"
+                "Azul" -> "#172554"
+                "Roxo" -> "#2E1065"
+                else -> "#15161B"
+            })
+        }.getOrDefault(if (light) Color.LTGRAY else Color.DKGRAY)
+        val suggestionButton = when (keyboardTheme) {
+            "Google", "Claro" -> "#FFFFFF"
+            "Azul" -> "#1E40AF"
+            "Roxo" -> "#4C1D95"
+            else -> "#292C34"
+        }
+        val suggestionAccent = when (keyboardTheme) {
+            "Google" -> "#AECBFA"
+            "Claro" -> "#2563EB"
+            "Azul" -> "#38BDF8"
+            "Roxo" -> "#A78BFA"
+            else -> "#2563EB"
+        }
+        val suggestionText = if (light) Color.parseColor("#202124") else Color.WHITE
+        candidateScroll.setBackgroundColor(suggestionSurface)
+        candidateRow.setBackgroundColor(suggestionSurface)
         if (!suggestionsEnabled || emojiPanelActive || settingsPageActive) {
             candidateScroll.visibility = View.GONE
             return
@@ -1654,7 +1674,7 @@ class SuperKeyboardService : InputMethodService() {
         if (flaggedWord.isNotBlank()) {
             val best = bestCorrection(flaggedWord)
             val warningLabel = if (best != null && best != flaggedWord) "⚠ " + flaggedWord + " → " + best else "⚠ " + flaggedWord
-            val warning = makeBarBtn(warningLabel, "#7F1D1D") {
+            val warning = makeBarBtn(warningLabel, suggestionAccent) {
                 showWordCorrections(flaggedWord, word.isBlank())
             }.apply {
                 setOnLongClickListener {
@@ -1668,7 +1688,7 @@ class SuperKeyboardService : InputMethodService() {
                     true
                 }
             }
-            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
+            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
             candidateRow.addView(warning)
@@ -1678,7 +1698,7 @@ class SuperKeyboardService : InputMethodService() {
         candidateScroll.visibility = View.VISIBLE
         choices.take(8).forEach { candidate ->
             val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
-            val button = makeBarBtn(candidate, if (isCorrection) "#1D4ED8" else "#27272A") {
+            val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && keyboardTheme == "Claro") Color.WHITE else suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
                 val previousWord = previous
                 if (word.isNotBlank()) connection.deleteSurroundingText(rawWord.length, 0)
@@ -1690,7 +1710,7 @@ class SuperKeyboardService : InputMethodService() {
                 commitText(" ")
                 updateSuggestions()
             }
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
             candidateRow.addView(button)
@@ -1914,6 +1934,48 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    private fun sendEditorShortcut(keyCode: Int) {
+        val ic = currentInputConnection ?: return
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode, 0, KeyEvent.META_CTRL_ON))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode, 0, KeyEvent.META_CTRL_ON))
+    }
+
+    private fun showFindReplaceDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val findInput = EditText(this).apply { hint = "Texto para localizar"; singleLine = true }
+        val replaceInput = EditText(this).apply { hint = "Substituir por"; singleLine = true }
+        container.addView(findInput)
+        container.addView(replaceInput)
+        AlertDialog.Builder(this)
+            .setTitle("Localizar e substituir")
+            .setView(container)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Substituir tudo") { _, _ ->
+                val needle = findInput.text.toString()
+                val replacement = replaceInput.text.toString()
+                val ic = currentInputConnection
+                val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+                if (ic == null || extracted?.text == null || needle.isEmpty()) {
+                    Toast.makeText(this, "Informe um texto para localizar", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val source = extracted.text.toString()
+                val updated = source.replace(needle, replacement)
+                if (updated == source) {
+                    Toast.makeText(this, "Nenhuma ocorrência encontrada", Toast.LENGTH_SHORT).show()
+                } else {
+                    ic.beginBatchEdit()
+                    ic.setSelection(extracted.startOffset, extracted.startOffset + source.length)
+                    ic.commitText(updated, 1)
+                    ic.endBatchEdit()
+                    Toast.makeText(this, "Substituições aplicadas", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
     private fun showEditorPanel() {
         dropdownTitle.text = "Painel de edição"
         dropdownGrid.removeAllViews()
@@ -1948,7 +2010,6 @@ class SuperKeyboardService : InputMethodService() {
         addAction("Cursor →", { moveCursor(KeyEvent.KEYCODE_DPAD_RIGHT) })
         addAction("↑ Linha", { moveCursor(KeyEvent.KEYCODE_DPAD_UP) })
         addAction("↓ Linha", { moveCursor(KeyEvent.KEYCODE_DPAD_DOWN) })
-        addAction("Selecionar tudo", { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) })
         addAction("Selecionar início", { selectRange(true) })
         addAction("Selecionar fim", { selectRange(false) })
         addAction("Selecionar palavra", {
@@ -1976,16 +2037,22 @@ class SuperKeyboardService : InputMethodService() {
                 if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
             }
         })
-        addAction("Copiar", { currentInputConnection?.performContextMenuAction(android.R.id.copy) })
-        addAction("Recortar", { currentInputConnection?.performContextMenuAction(android.R.id.cut) })
-        addAction("Colar", { currentInputConnection?.performContextMenuAction(android.R.id.paste) })
         addAction("Apagar seleção", { currentInputConnection?.commitText("", 1) })
+        addAction("Desfazer", { sendEditorShortcut(KeyEvent.KEYCODE_Z) })
+        addAction("Refazer", { sendEditorShortcut(KeyEvent.KEYCODE_Y) })
+        addAction("Localizar / substituir", { showFindReplaceDialog() })
+        addAction("Contar palavras", {
+            val txt = getFullFieldText()
+            val count = if (txt.isBlank()) 0 else txt.trim().split(Regex("\\s+")).size
+            Toast.makeText(this, "$count palavras · ${txt.length} caracteres", Toast.LENGTH_SHORT).show()
+        })
         addAction("Fechar", { closeDropdown() })
         dropdownPanel.visibility = View.VISIBLE
         renderToolsRow()
     }
 
-    // ==================== ABAS E FERRAMENTAS DA BARRA ====================
+    
+// ==================== ABAS E FERRAMENTAS DA BARRA ====================
     private fun getTabs(): List<FuncTab> = listOf(
         FuncTab("texto", "Texto",
             listOf(
@@ -2022,23 +2089,36 @@ class SuperKeyboardService : InputMethodService() {
                     "`Código Inline`" to { transformSel { "`$it`" } },
                     "```Bloco Código" to { commitText("```javascript\n// código\n```\n") }
                 )),
-                ToolGroup("Listas & Tarefas ▾", listOf(
-                    "• Marcador" to { commitText("• ") },
-                    "1. Numerada" to { commitText("1. ") },
-                    "[ ] Pendente" to { commitText("- [ ] ") },
-                    "[x] Feita" to { commitText("- [x] ") },
-                    "[/] Em andamento" to { commitText("- [/] ") },
-                    "[-] Cancelada" to { commitText("- [-] ") },
-                    "[>] Adiada" to { commitText("- [>] ") },
-                    "[!] Importante" to { commitText("- [!] ") },
-                    "[?] Dúvida" to { commitText("- [?] ") }
-                )),
                 ToolGroup("Assistente ▾", listOf(
                     "• Virar Lista" to { transformSel { it.split("\n").joinToString("\n") { l -> "• ${l.trim()}" } } },
                     "👔 Saudação Formal" to { commitText("Prezado(a), conforme alinhado:\n") }
                 ))
             )
         ),
+        FuncTab("paragrafo", "Parágrafo", emptyList(), listOf(
+            ToolGroup("Listas & Tarefas ▾", listOf(
+                                "• Marcador" to { commitText("• ") },
+                                "1. Numerada" to { commitText("1. ") },
+                                "[ ] Pendente" to { commitText("- [ ] ") },
+                                "[x] Feita" to { commitText("- [x] ") },
+                                "[/] Em andamento" to { commitText("- [/] ") },
+                                "[-] Cancelada" to { commitText("- [-] ") },
+                                "[>] Adiada" to { commitText("- [>] ") },
+                                "[!] Importante" to { commitText("- [!] ") },
+                                "[?] Dúvida" to { commitText("- [?] ") }
+                            )),
+            ToolGroup("Recuo & Organização ▾", listOf(
+                "↦ Aumentar recuo" to { commitText("    ") },
+                "↤ Diminuir recuo" to { transformSel { it.lines().joinToString("\n") { line -> line.removePrefix("    ") } } },
+                "↵ Nova linha" to { commitText("\n") },
+                "Espaço entre blocos" to { commitText("\n\n") }
+            )),
+            ToolGroup("Alinhamento em texto ▾", listOf(
+                "Citação" to { commitText("> ") },
+                "Centralizar (marcador)" to { commitText("<center></center>") },
+                "Separador" to { commitText("\n────────────────────────\n") }
+            ))
+        )),
         FuncTab("blocos", "Blocos", emptyList(), listOf(
             ToolGroup("Estruturas ▾", listOf(
                 "— Divisor" to { commitText("\n────────────────────────\n") },
@@ -3169,6 +3249,8 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         toolsRow.addView(makeBarBtn("✎ Editar", selectedBg, labelColor) { showEditorPanel() })
+        toolsRow.addView(makeBarBtn("↶", utilityBg, labelColor) { sendEditorShortcut(KeyEvent.KEYCODE_Z) })
+        toolsRow.addView(makeBarBtn("↷", utilityBg, labelColor) { sendEditorShortcut(KeyEvent.KEYCODE_Y) })
         toolsRow.addView(makeBarBtn("🎙 Voz", utilityBg, labelColor) { launchVoiceInput() })
         toolsRow.addView(makeBarBtn("🌐 Traduzir", utilityBg, labelColor) { translateCurrentText() })
         toolsRow.addView(makeBarBtn("📋 Copiados", utilityBg, labelColor) { showMediaHub("Copiados") })
