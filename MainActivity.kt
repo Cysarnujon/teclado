@@ -784,10 +784,10 @@ class SuperKeyboardService : InputMethodService() {
             rowKeys.forEach { key ->
                 val weight = when {
                     keyLayer == 3 && key in listOf("+","−","×","÷") -> 0.55f
-                    keyLayer == 3 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 1.35f
+                    keyLayer == 3 && key == "0" -> 1.92f
+                    keyLayer == 3 && key in listOf("1","2","3","4","5","6","7","8","9") -> 1.35f
                     keyLayer == 3 && key == "ESPAÇO" -> 0.75f
                     keyLayer == 3 && key in listOf("%","⌫") -> 0.75f
-                    keyLayer == 3 && key == "0" -> 1.92f
                     keyLayer == 3 && key in listOf("ABC",",","!?#","=",".","SHIFT") -> 0.85f
                     keyLayer == 2 -> 1f
                     key == "ESPAÇO" -> 3.6f
