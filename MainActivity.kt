@@ -1613,7 +1613,7 @@ class SuperKeyboardService : InputMethodService() {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     val extracted = runCatching { currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0) }.getOrNull()
-                    anchor = extracted?.selectionEnd ?: 0
+                    anchor = if (extracted != null) extracted.startOffset + extracted.selectionEnd else 0
                     lastTarget = anchor
                     selectionStarted = false
                     downX = ev.rawX
@@ -1633,8 +1633,9 @@ class SuperKeyboardService : InputMethodService() {
                         swipeDeleteTriggered = true
                         repeatHandler.removeCallbacks(repeater)
                         val before = currentInputConnection?.getTextBeforeCursor(12000, 0)?.length ?: 0
-                        val charCount = ((-dx / dp(8).toFloat()) + (-dy / dp(34).toFloat()) * 36f).toInt().coerceIn(0, before)
-                        val target = (anchor - charCount).coerceAtLeast(0)
+                        val after = currentInputConnection?.getTextAfterCursor(12000, 0)?.length ?: 0
+                        val charCount = ((-dx / dp(8).toFloat()) + (-dy / dp(34).toFloat()) * 36f).toInt()
+                        val target = (anchor + charCount).coerceIn((anchor - before).coerceAtLeast(0), anchor + after)
                         if (target != lastTarget) {
                             runCatching { currentInputConnection?.setSelection(target, anchor) }
                             lastTarget = target
