@@ -3120,7 +3120,7 @@ class SuperKeyboardService : InputMethodService() {
         })
         getTabs().forEach { tab ->
             val selected = tab.id == activeTabId
-            tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, if (light) "#202124" else Color.WHITE) {
+            tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, if (light) Color.parseColor("#202124") else Color.WHITE) {
                 activeTabId = tab.id
                 closeDropdown()
                 renderTabs()
