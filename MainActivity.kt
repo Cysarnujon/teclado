@@ -1666,18 +1666,6 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(8), dp(4), dp(8), dp(8))
         }
         dropdownGrid.addView(hint)
-        fun action(label: String, callback: () -> Unit) {
-            val button = makeBarBtn(label, "#263449", callback)
-            button.layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                setMargins(dp(3), dp(3), dp(3), dp(3))
-            }
-            currentRow?.addView(button)
-            if (currentRow == null || currentRow!!.childCount >= 3) {
-                currentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                dropdownGrid.addView(currentRow)
-                currentRow?.addView(button)
-            }
-        }
         var row: LinearLayout? = null
         fun addAction(label: String, callback: () -> Unit) {
             if (row == null || row!!.childCount >= 3) {
@@ -1706,15 +1694,17 @@ class SuperKeyboardService : InputMethodService() {
         addAction("Selecionar início", { selectRange(true) })
         addAction("Selecionar fim", { selectRange(false) })
         addAction("Selecionar palavra", {
-            val ic = currentInputConnection ?: return@addAction
-            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return@addAction
-            val text = extracted.text?.toString().orEmpty()
-            val cursor = extracted.selectionEnd.coerceIn(0, text.length)
-            var start = cursor
-            var end = cursor
-            while (start > 0 && text[start - 1].isLetterOrDigit()) start--
-            while (end < text.length && text[end].isLetterOrDigit()) end++
-            if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
+            val ic = currentInputConnection
+            val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+            if (ic != null && extracted != null) {
+                val text = extracted.text?.toString().orEmpty()
+                val cursor = extracted.selectionEnd.coerceIn(0, text.length)
+                var start = cursor
+                var end = cursor
+                while (start > 0 && text[start - 1].isLetterOrDigit()) start--
+                while (end < text.length && text[end].isLetterOrDigit()) end++
+                if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
+            }
         })
         addAction("Copiar", { currentInputConnection?.performContextMenuAction(android.R.id.copy) })
         addAction("Recortar", { currentInputConnection?.performContextMenuAction(android.R.id.cut) })
