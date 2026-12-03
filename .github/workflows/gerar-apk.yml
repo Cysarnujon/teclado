@@ -1,4 +1,5 @@
 name: Gerar APK Teclado Barra Pro
+# Conversor Universal: incluir a Activity e o código-fonte no APK
 
 on:
   push:
