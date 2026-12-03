@@ -216,7 +216,7 @@ class SuperKeyboardService : InputMethodService() {
     private var lastHasSelection = false
 
     // Estado das teclas QWERTY
-    private var keyLayer = 0 // 0=letras, 1=símbolos(?123), 2=acentos(áé)
+    private var keyLayer = 0 // 0=letras, 1=símbolos básicos, 2=segunda página de símbolos (=\\<), 3=números, 4=acentos (áé)
     private var shiftState = 1 // 0=minúscula, 1=shift 1 letra, 2=caps lock
     private var keyboardLayout = "QWERTY"
     private var keyboardLanguage = "Português"
@@ -728,10 +728,16 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
             )
             2 -> listOf(
+                listOf("~","\\u0060","|","•","√","π","÷","×","^","°"),
+                listOf("£","¢","€","¥","{","}","[","]","<",">"),
+                listOf("?123","©","®","™","℅","¶","§","∆","∞","⌫"),
+                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
+            )
+            4 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
                 listOf("ú","ü","ç","Á","À","Â","Ã","É","Ê","Í"),
                 listOf("Ó","Ô","Õ","Ú","Ü","Ç","°","º","⌫"),
-                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
+                listOf("ABC", "1234", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
             else -> {
                 val upper = shiftState > 0
@@ -1418,8 +1424,9 @@ class SuperKeyboardService : InputMethodService() {
             "1234" -> { keyLayer = 3; renderKeyboardKeys() }
             "!?#" -> { keyLayer = 1; renderKeyboardKeys() }
             "ABC" -> { keyLayer = 0; renderKeyboardKeys() }
-            "áé" -> { keyLayer = if (keyLayer == 2) 0 else 2; renderKeyboardKeys() }
+            "áé" -> { keyLayer = if (keyLayer == 4) 0 else 4; renderKeyboardKeys() }
             "=\\<" -> { keyLayer = 2; renderKeyboardKeys() }
+            "?123" -> { keyLayer = 1; renderKeyboardKeys() }
             "🌐" -> {
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showInputMethodPicker()
