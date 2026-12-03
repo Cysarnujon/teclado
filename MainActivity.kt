@@ -2881,6 +2881,11 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.addView(makeBarBtn("🎙 Voz", "#334155") { launchVoiceInput() })
         toolsRow.addView(makeBarBtn("🌐 Traduzir", "#334155") { translateCurrentText() })
         toolsRow.addView(makeBarBtn("📋 Copiados", "#334155") { showMediaHub("Copiados") })
+        toolsRow.addView(makeBarBtn("🔄 Conversor", "#334155") {
+            val intent = Intent(this@SuperKeyboardService, ConverterActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        })
     }
 
     private fun openDropdown(grp: ToolGroup) {
