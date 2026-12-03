@@ -2078,7 +2078,8 @@ class SuperKeyboardService : InputMethodService() {
             activeCategory = content
         }
         fun setting(label: String, action: () -> Unit) {
-            val button = makeBarBtn(label, "#F1F5F9", Color.parseColor("#1F2937")) { action() }
+            val selected = label.contains("✓") || label.endsWith(": Ligada") || label.endsWith(": Ligado") || label.endsWith(": Visível") || label.endsWith(": Claro")
+            val button = makeBarBtn(label, if (selected) "#DBEAFE" else "#F1F5F9", Color.parseColor(if (selected) "#1D4ED8" else "#1F2937")) { action() }
             button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
                 setMargins(dp(3), dp(3), dp(3), dp(3))
