@@ -663,15 +663,15 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun toggleInlineStyle(style: String) {
         val selected = currentInputConnection?.getSelectedText(0)?.toString()
-        if (!selected.isNullOrEmpty()) {
+        val wasActive = activeInlineStyles.contains(style)
+        if (!selected.isNullOrEmpty() && !wasActive) {
             transformSel { inlineTransform(style, it) }
-        } else {
-            if (!activeInlineStyles.add(style)) activeInlineStyles.remove(style)
-            getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                .putStringSet("active_inline_styles", activeInlineStyles.toSet()).apply()
-            activeFormatButton = style
-            renderToolsRow()
         }
+        if (wasActive) activeInlineStyles.remove(style) else activeInlineStyles.add(style)
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putStringSet("active_inline_styles", activeInlineStyles.toSet()).apply()
+        activeFormatButton = style
+        renderToolsRow()
     }
 
     private fun commitTypedText(txt: String) {
@@ -1803,6 +1803,18 @@ class SuperKeyboardService : InputMethodService() {
                 var end = cursor
                 while (start > 0 && text[start - 1].isLetterOrDigit()) start--
                 while (end < text.length && text[end].isLetterOrDigit()) end++
+                if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
+            }
+        })
+        addAction("Selecionar linha", {
+            val ic = currentInputConnection
+            val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+            if (ic != null && extracted != null) {
+                val text = extracted.text?.toString().orEmpty()
+                val cursor = extracted.selectionEnd.coerceIn(0, text.length)
+                val start = (text.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0)) + 1).coerceAtLeast(0)
+                val nextBreak = text.indexOf('\n', cursor)
+                val end = if (nextBreak >= 0) nextBreak else text.length
                 if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
             }
         })
