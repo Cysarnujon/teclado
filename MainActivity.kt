@@ -2038,8 +2038,6 @@ class SuperKeyboardService : InputMethodService() {
             }
         })
         addAction("Apagar seleção", { currentInputConnection?.commitText("", 1) })
-        addAction("Desfazer", { sendEditorShortcut(KeyEvent.KEYCODE_Z) })
-        addAction("Refazer", { sendEditorShortcut(KeyEvent.KEYCODE_Y) })
         addAction("Localizar / substituir", { showFindReplaceDialog() })
         addAction("Contar palavras", {
             val txt = getFullFieldText()
@@ -2113,7 +2111,7 @@ class SuperKeyboardService : InputMethodService() {
                 "↵ Nova linha" to { commitText("\n") },
                 "Espaço entre blocos" to { commitText("\n\n") }
             )),
-            ToolGroup("Alinhamento em texto ▾", listOf(
+            ToolGroup("Estrutura e separação ▾", listOf(
                 "Citação" to { commitText("> ") },
                 "Centralizar (marcador)" to { commitText("<center></center>") },
                 "Separador" to { commitText("\n────────────────────────\n") }
@@ -2186,6 +2184,24 @@ class SuperKeyboardService : InputMethodService() {
             ))
         )),
         FuncTab("revisao", "Revisão", emptyList(), listOf(
+            ToolGroup("Correção inteligente ▾", listOf(
+                "🔎 Revisar palavra atual" to {
+                    val word = currentWord()
+                    if (word.isBlank()) Toast.makeText(this, "Posicione o cursor em uma palavra", Toast.LENGTH_SHORT).show()
+                    else showWordCorrections(word, false)
+                },
+                "💡 Atualizar sugestões" to { updateSuggestions() },
+                "✓ Adicionar ao dicionário" to {
+                    val word = currentWord()
+                    if (word.isNotBlank()) {
+                        personalWords.add(word)
+                        invalidateDictionaryCache()
+                        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                            .putStringSet("personal_words_pt", personalWords.toSet()).apply()
+                        Toast.makeText(this, "Palavra adicionada ao dicionário", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )),
             ToolGroup("Voz & Contagem ▾", listOf(
                 "🔊 Ler Texto" to { speakActiveText() },
                 "⏹ Parar Voz" to { tts?.stop() },
