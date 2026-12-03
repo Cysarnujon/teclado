@@ -86,7 +86,7 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
         "você" to mutableListOf("pode","está","vai")
     )
 
-    private var activeTab = "texto"
+    private var activeTab = "pagina_inicial"
     private var openGroup = ""
     private var selectMode = true
     private var richHost = false
@@ -204,7 +204,7 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
 
     private fun tabs():List<Tab> {
         fun group(title:String,vararg items:Pair<String,()->Unit>)=Group(title,items.toList())
-        val text=Tab("texto","Texto",listOf("↶" to {undo()},"↷" to {redo()},"N" to {sendRich("bold"){transformSelection(::unicodeBold)}},"I" to {sendRich("italic"){transformSelection(::unicodeItalic)}}),listOf(
+        val text=Tab("pagina_inicial","Página Inicial",listOf("↶" to {undo()},"↷" to {redo()},"N" to {sendRich("bold"){transformSelection(::unicodeBold)}},"I" to {sendRich("italic"){transformSelection(::unicodeItalic)}}),listOf(
             group("Transferência ▾","Copiar" to {currentInputConnection?.performContextMenuAction(android.R.id.copy)},"Recortar" to {currentInputConnection?.performContextMenuAction(android.R.id.cut)},"Colar" to {currentInputConnection?.performContextMenuAction(android.R.id.paste)},"Selecionar tudo" to {currentInputConnection?.performContextMenuAction(android.R.id.selectAll)}),
             Group("Fontes ▾",listOf("Sans-Serif","Serif","Monospace","Condensed","Light","Medium","Black","Cursiva","Casual","Negrito Unicode","Itálico Unicode").map { name -> name to { val v=when(name){"Serif"->"serif";"Monospace"->"monospace";"Condensed"->"condensed";"Light"->"light";"Medium"->"medium";"Black"->"black";"Cursiva"->"cursive";"Casual"->"casual";else->"sans-serif"}; if(name.endsWith("Unicode")) transformSelection(if(name.startsWith("Negrito")) ::unicodeBold else ::unicodeItalic) else sendRich("font_family",v) } }),
             Group("Tamanho (pt) ▾",listOf("Aumentar" to {sendRich("size_step","2")},"Diminuir" to {sendRich("size_step","-2")})+(listOf(8,9,10,11,12,14,16,18,20,24,28,36,48,72).map { n -> "$n pt" to {sendRich("size_pt",n.toString())} })),
@@ -245,7 +245,13 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
             group("Controle & Voz ▾","Track changes" to {host("host_track_changes")},"Aceitar alteração" to {host("host_accept_changes")},"Rejeitar alteração" to {host("host_reject_changes")},"Comentário" to {insert("[💬 Comentário: ] ")},"Ler em voz alta" to {speak()},"Parar voz" to {tts?.stop()},"Contar palavras" to {val t=fullText();toast("${if(t.isBlank())0 else t.trim().split(Regex("\\s+")).size} palavras · ${t.length} caracteres")}),
             group("Exibir & Cursor ▾","Régua" to {host("host_ruler")},"Navegação" to {host("host_nav")},"Zoom +" to {host("host_zoom","0.1")},"Zoom -" to {host("host_zoom","-0.1")},"Cursor esquerda" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)},"Cursor direita" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)},"Cursor cima" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP)},"Cursor baixo" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN)},"Início linha" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME)},"Fim linha" to {sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END)})
         ))
-        return listOf(text,blocks,insertTab,links,page,refs,review)
+        // Ribbon do Word: preserva os grupos e os redistribui nas sete guias padrão.
+        val fileTab = Tab("arquivo","Arquivo",emptyList(),page.groups.filter { it.title.startsWith("Arquivo") })
+        val layoutTab = Tab("layout","Layout",emptyList(),page.groups.filter { it.title.startsWith("Design") })
+        val insertWithExtras = insertTab.copy(groups = insertTab.groups + blocks.groups + links.groups)
+        val reviewTab = review.copy(groups = review.groups.filterNot { it.title.startsWith("Exibir") })
+        val viewTab = Tab("exibir","Exibir",emptyList(),review.groups.filter { it.title.startsWith("Exibir") })
+        return listOf(fileTab,text,insertWithExtras,layoutTab,refs,reviewTab,viewTab)
     }
 
     private fun updateSelection() {
@@ -269,19 +275,42 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
     }
 
     private fun renderTabs() {
+        // Faixa superior Ribbon com abas no padrão visual do Word.
+        tabsBar.setBackgroundColor(Color.rgb(243,246,250))
         tabsBar.removeAllViews()
-        tabsBar.addView(barButton("🔍","#27272A"){if(mode=="search") closeMode() else openSearch()})
-        tabsBar.addView(barButton(if(selectMode)"📦" else "🔘","#2563EB"){selectMode=!selectMode;closePanel();renderTabs();renderTools()})
-        tabs().forEach { tab -> tabsBar.addView(barButton(tab.label,if(tab.id==activeTab)"#2563EB" else "#18181B"){activeTab=tab.id;closePanel();renderTabs();renderTools()}) }
-        tabsBar.addView(barButton("⌨⌄","#991B1B"){requestHideSelf(0)})
+        tabsBar.addView(barButton("🔍","#FFFFFF"){if(mode=="search") closeMode() else openSearch()})
+        tabsBar.addView(barButton(if(selectMode)"📦" else "🔘","#FFFFFF"){selectMode=!selectMode;closePanel();renderTabs();renderTools()})
+        tabs().forEach { tab ->
+            val fill = when {
+                tab.id == activeTab -> "#2563EB"
+                tab.id == "arquivo" -> "#1E3A8A"
+                else -> "#FFFFFF"
+            }
+            tabsBar.addView(barButton(tab.label,fill){activeTab=tab.id;closePanel();renderTabs();renderTools()})
+        }
+        tabsBar.addView(barButton("⌨⌄","#FFFFFF"){requestHideSelf(0)})
     }
     private fun renderTools() {
+        // Segunda faixa Ribbon: comandos rápidos e grupos da guia selecionada.
+        toolsRow.setBackgroundColor(Color.rgb(234,240,246))
         toolsRow.removeAllViews()
         val tab=tabs().firstOrNull{it.id==activeTab}?:return
-        tab.quick.forEach{(name,action)->toolsRow.addView(barButton(name,"#27272A",action))}
-        tab.groups.forEach { group ->
-            if(selectMode) toolsRow.addView(barButton(group.title,if(openGroup==group.title && panel.visibility==View.VISIBLE)"#2563EB" else "#27272A"){openGroup=group.title;panelTitle.text=group.title.removeSuffix(" ▾");populate(group.items)})
-            else group.items.forEach{(name,action)->toolsRow.addView(barButton(name,"#27272A",action))}
+        tab.quick.forEach{(name,action)->toolsRow.addView(barButton(name,"#FFFFFF",action))}
+        tab.groups.forEachIndexed { index, group ->
+            if(index > 0) toolsRow.addView(View(this).apply {
+                setBackgroundColor(Color.rgb(189,201,216))
+                layoutParams=LinearLayout.LayoutParams(dp(1),dp(28)).apply { setMargins(dp(2),0,dp(6),0) }
+            })
+            if(selectMode) {
+                val opened=openGroup==group.title && panel.visibility==View.VISIBLE
+                toolsRow.addView(barButton(group.title,if(opened)"#2563EB" else "#FFFFFF"){
+                    openGroup=group.title
+                    panelTitle.text=group.title.removeSuffix(" ▾")
+                    populate(group.items)
+                })
+            } else {
+                group.items.forEach{(name,action)->toolsRow.addView(barButton(name,"#FFFFFF",action))}
+            }
         }
     }
     private fun populate(items:List<Pair<String,()->Unit>>,after:(()->Unit)?=null) {
