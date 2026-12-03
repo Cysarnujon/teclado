@@ -19,6 +19,13 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
+import android.view.textservice.SuggestionsInfo
+import android.view.textservice.SpellCheckerSession
+import android.view.textservice.TextInfo
+import android.view.textservice.TextServicesManager
+import java.text.Normalizer
+import kotlin.math.abs
+import kotlin.math.min
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -30,7 +37,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class WordKeyboardService : InputMethodService() {
+class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheckerSessionListener {
     private lateinit var root: LinearLayout
     private lateinit var inlineBar: LinearLayout
     private lateinit var inlineLabel: TextView
@@ -45,6 +52,39 @@ class WordKeyboardService : InputMethodService() {
     private lateinit var tabsBar: LinearLayout
     private lateinit var toolsRow: LinearLayout
     private lateinit var keys: LinearLayout
+    private lateinit var suggestionBar: LinearLayout
+    private var spellSession: SpellCheckerSession? = null
+    private var lastQueriedWord = ""
+    private var systemSuggestions: List<String> = emptyList()
+    private var lastCorrection: Pair<String, String>? = null
+    private val learnedWords = linkedMapOf<String, Int>()
+    private val dictionary = listOf(
+        "não","que","para","com","uma","por","mais","como","mas","foi","são","está","estão","você","vocês","também","já","só","até","então","ainda","agora","aqui","onde","quando","porque","isso","muito","bem","bom","boa","ótimo","tudo","todos","nada","ninguém","sempre","nunca","antes","depois","sobre","entre","assim","mesmo","melhor","maior","menor","tempo","forma","coisa","olá","oi","dia","tarde","noite","obrigado","obrigada","favor","desculpa","beleza","certo","verdade","fazer","fazendo","feito","pode","posso","quero","queria","preciso","tenho","tem","estou","estamos","sou","ser","vou","vai","vamos","ver","falar","dizer","saber","sei","ficar","deixar","olhar","mandar","enviar","receber","abrir","fechar","salvar","editar","criar","baixar","instalar","funciona","conseguir","consigo","ajudar","entender","lembrar","pensar","acho","esperar","chegar","voltar","sair","trabalho","projeto","documento","arquivo","pasta","texto","mensagem","nota","código","aplicativo","sistema","teclado","tela","botão","barra","ferramenta","recurso","versão","atualização","ajuste","configuração","android","celular","telefone","computador","internet","página","seção","título","lista","tabela","coluna","linha","imagem","áudio","vídeo","link","endereço","nome","empresa","pessoa","família","casa","hoje","amanhã","ontem","semana","mês","ano","hora","minuto","segunda","terça","quarta","quinta","sexta","sábado","domingo","reunião","relatório","apresentação","contrato","proposta","orçamento","valor","preço","pagamento","conta","banco","cartão","número","senha","informação","atenção","dúvida","problema","solução","exemplo","resultado","teste","erro","correto","errado","rápido","fácil","difícil","novo","nova","grande","pequeno","primeiro","segundo","último","próximo","café","água","almoço","jantar","saúde","sucesso","mensagem","trabalho","obrigado","obrigada"
+    )
+    private val abbreviations = mapOf(
+        "vc" to "você", "vcs" to "vocês", "pq" to "porque", "tbm" to "também",
+        "tb" to "também", "obg" to "obrigado", "obgd" to "obrigado", "blz" to "beleza",
+        "msg" to "mensagem", "hj" to "hoje", "qtd" to "quantidade", "q" to "que",
+        "n" to "não", "td" to "tudo", "cmg" to "comigo", "ctg" to "contigo",
+        "mds" to "meu Deus", "pfv" to "por favor", "pf" to "por favor", "msm" to "mesmo",
+        "dps" to "depois", "agr" to "agora", "aq" to "aqui", "att" to "atenciosamente",
+        "abs" to "abraços", "vdd" to "verdade", "nd" to "nada", "p" to "para"
+    )
+    private val nextWords = mutableMapOf(
+        "bom" to mutableListOf("dia","trabalho","fim","saber"),
+        "boa" to mutableListOf("tarde","noite","sorte","ideia"),
+        "tudo" to mutableListOf("bem","certo","ótimo","pronto"),
+        "muito" to mutableListOf("obrigado","obrigada","bom","bem"),
+        "por" to mutableListOf("favor","isso","aqui"),
+        "até" to mutableListOf("amanhã","logo","mais"),
+        "com" to mutableListOf("certeza","você","isso"),
+        "como" to mutableListOf("vai","está","fazer"),
+        "estou" to mutableListOf("bem","indo","aqui"),
+        "obrigado" to mutableListOf("pelo","pela","por"),
+        "não" to mutableListOf("sei","tenho","posso"),
+        "eu" to mutableListOf("acho","quero","preciso"),
+        "você" to mutableListOf("pode","está","vai")
+    )
 
     private var activeTab = "texto"
     private var openGroup = ""
@@ -68,10 +108,17 @@ class WordKeyboardService : InputMethodService() {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt","BR")
         }
+        getSharedPreferences("word_keyboard_prefs", Context.MODE_PRIVATE)
+            .getStringSet("learned_words", emptySet())?.forEach { learnedWords[it] = 5 }
+        try {
+            val manager = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
+            spellSession = manager?.newSpellCheckerSession(null, Locale("pt", "BR"), this, false)
+        } catch (_: Exception) { }
     }
     override fun onDestroy() {
         repeatHandler.removeCallbacksAndMessages(null)
         tts?.shutdown()
+        try { spellSession?.close() } catch (_: Exception) { }
         super.onDestroy()
     }
 
@@ -107,6 +154,12 @@ class WordKeyboardService : InputMethodService() {
         val toolScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(234,240,246)) }
         toolsRow=LinearLayout(this).apply { orientation=0; setPadding(dp(5),dp(4),dp(5),dp(4)) }
         toolScroll.addView(toolsRow); root.addView(toolScroll)
+        suggestionBar=LinearLayout(this).apply {
+            orientation=0; gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(5),dp(2),dp(5),dp(2))
+            setBackgroundColor(Color.rgb(242,245,249))
+        }
+        root.addView(suggestionBar, LinearLayout.LayoutParams(-1, dp(38)))
         keys=LinearLayout(this).apply { orientation=1; setPadding(dp(3),dp(5),dp(3),dp(7)); setBackgroundColor(Color.rgb(230,235,242)) }
         root.addView(keys)
         renderTabs(); renderTools(); renderKeys()
@@ -118,7 +171,8 @@ class WordKeyboardService : InputMethodService() {
         richHost=info?.privateImeOptions?.contains(WordKeyboardBridge.RICH_FLAG)==true
         closeMode(); closePanel(); layer=0
         shift=if(currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0)!=0) 1 else 0
-        renderKeys(); updateSelection()
+        lastCorrection = null
+        renderKeys(); updateSelection(); updateSuggestions()
     }
     override fun onUpdateSelection(oldSelStart:Int,oldSelEnd:Int,newSelStart:Int,newSelEnd:Int,candidatesStart:Int,candidatesEnd:Int) {
         super.onUpdateSelection(oldSelStart,oldSelEnd,newSelStart,newSelEnd,candidatesStart,candidatesEnd)
@@ -313,7 +367,18 @@ class WordKeyboardService : InputMethodService() {
         }
     }
     private fun route(ch:String){
-        when(mode){"search"->{search.append(ch);refreshInline();showSearch(search.toString())};"find_a"->{find.append(ch);refreshInline()};"find_b"->{replace.append(ch);refreshInline()};else->insert(ch)}
+        when(mode) {
+            "search" -> { search.append(ch); refreshInline(); showSearch(search.toString()) }
+            "find_a" -> { find.append(ch); refreshInline() }
+            "find_b" -> { replace.append(ch); refreshInline() }
+            else -> if (ch == " " || ch in listOf(".", ",", "!", "?", ";", ":")) {
+                commitSeparator(ch)
+            } else {
+                lastCorrection = null
+                insert(ch)
+                updateSuggestions()
+            }
+        }
     }
     private fun enterKey(){
         val info=currentInputEditorInfo
@@ -323,9 +388,199 @@ class WordKeyboardService : InputMethodService() {
         else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
     }
     private fun setupBackspace(button:Button){
-        val delete={when(mode){"search"->{if(search.isNotEmpty())search.deleteCharAt(search.length-1);refreshInline();showSearch(search.toString())};"find_a"->{if(find.isNotEmpty())find.deleteCharAt(find.length-1);refreshInline()};"find_b"->{if(replace.isNotEmpty())replace.deleteCharAt(replace.length-1);refreshInline()};else->{if(selected().isNotEmpty())insert("") else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)}}}
+        val delete={when(mode){"search"->{if(search.isNotEmpty())search.deleteCharAt(search.length-1);refreshInline();showSearch(search.toString())};"find_a"->{if(find.isNotEmpty())find.deleteCharAt(find.length-1);refreshInline()};"find_b"->{if(replace.isNotEmpty())replace.deleteCharAt(replace.length-1);refreshInline()};else->{if(!undoCorrection() && selected().isNotEmpty())insert("") else if(lastCorrection==null)sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);updateSuggestions()}}}
         val repeat=object:Runnable{override fun run(){delete();repeatHandler.postDelayed(this,55)}}
         button.setOnTouchListener{v,event->when(event.action){MotionEvent.ACTION_DOWN->{v.isPressed=true;delete();repeatHandler.postDelayed(repeat,350);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{v.isPressed=false;repeatHandler.removeCallbacks(repeat);true};else->false}}
+    }
+
+    // Motor local de sugestões, autocorreção e previsão PT-BR
+    override fun onGetSuggestions(results: Array<out SuggestionsInfo>?) {
+        val found = mutableListOf<String>()
+        results?.forEach { info ->
+            for (i in 0 until min(info.suggestionsCount, 5)) {
+                val word = info.getSuggestionAt(i)
+                if (!word.isNullOrBlank()) found.add(word)
+            }
+        }
+        if (found.isNotEmpty()) {
+            systemSuggestions = found.distinct()
+            repeatHandler.post { updateSuggestions() }
+        }
+    }
+    override fun onGetSentenceSuggestions(results: Array<out android.view.textservice.SentenceSuggestionsInfo>?) {
+        val found = mutableListOf<String>()
+        results?.forEach { sentence ->
+            for (i in 0 until sentence.suggestionsCount) {
+                val info = sentence.getSuggestionsInfoAt(i)
+                for (j in 0 until min(info.suggestionsCount, 5)) {
+                    val word = info.getSuggestionAt(j)
+                    if (!word.isNullOrBlank()) found.add(word)
+                }
+            }
+        }
+        if (found.isNotEmpty()) {
+            systemSuggestions = found.distinct()
+            repeatHandler.post { updateSuggestions() }
+        }
+    }
+    private fun foldWord(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+    private fun matchWordCase(source: String, target: String): String = when {
+        source.isNotEmpty() && source.all { it.isUpperCase() } -> target.uppercase(Locale.ROOT)
+        source.firstOrNull()?.isUpperCase() == true -> target.replaceFirstChar { it.uppercase(Locale.ROOT) }
+        else -> target
+    }
+    private fun editDistance(a: String, b: String): Int {
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length) {
+            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+            var best = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                best = minOf(best, d[i - 2][j - 2] + 1)
+            d[i][j] = best
+        }
+        return d[a.length][b.length]
+    }
+    private fun currentWord(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        return Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
+    }
+    private fun previousWord(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty().trimEnd()
+        return Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
+    }
+    private fun candidatesFor(word: String): List<String> {
+        if (word.isBlank()) return emptyList()
+        val low = word.lowercase(Locale.ROOT)
+        val folded = foldWord(low)
+        val result = linkedSetOf<String>()
+        abbreviations[low]?.let { result.add(matchWordCase(word, it)) }
+        dictionary.filter { foldWord(it) == folded }.forEach { result.add(matchWordCase(word, it)) }
+        systemSuggestions.forEach { result.add(matchWordCase(word, it)) }
+        dictionary.filter { foldWord(it).startsWith(folded) && foldWord(it) != folded }
+            .sortedBy { it.length }.take(5).forEach { result.add(matchWordCase(word, it)) }
+        if (result.size < 3 && folded.length >= 3) {
+            val maxDistance = if (folded.length >= 6) 2 else 1
+            dictionary.asSequence()
+                .filter { abs(foldWord(it).length - folded.length) <= maxDistance }
+                .map { it to editDistance(folded, foldWord(it)) }
+                .filter { it.second in 1..maxDistance }
+                .sortedWith(compareBy<Pair<String,Int>> { it.second }.thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
+                .take(4).forEach { result.add(matchWordCase(word, it.first)) }
+        }
+        return result.take(5)
+    }
+    private fun confidentCorrection(typed: String, candidate: String): Boolean {
+        val low = typed.lowercase(Locale.ROOT)
+        if (abbreviations.containsKey(low)) return true
+        if (dictionary.any { it.equals(low, true) } || learnedWords.containsKey(low)) return false
+        val a = foldWord(low); val b = foldWord(candidate)
+        return a == b || (a.length >= 3 && editDistance(a, b) == 1)
+    }
+    private fun querySpellChecker(word: String) {
+        if (word.length < 2 || word == lastQueriedWord) return
+        lastQueriedWord = word
+        systemSuggestions = emptyList()
+        try { spellSession?.getSuggestions(TextInfo(word), 5) } catch (_: Exception) { }
+    }
+    private fun updateSuggestions() {
+        if (!::suggestionBar.isInitialized) return
+        suggestionBar.removeAllViews()
+        val word = currentWord()
+        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        if (word.isNotEmpty()) {
+            querySpellChecker(word)
+            val options = candidatesFor(word)
+            val visible = (listOf(word) + options).distinct().take(3)
+            visible.forEachIndexed { index, candidate ->
+                val corrected = candidate != word && autoCorrectionEnabled() && confidentCorrection(word, candidate)
+                suggestionBar.addView(TextView(this).apply {
+                    text = candidate
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    setTypeface(null, if (corrected && index == 1) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(if (corrected && index == 1) Color.rgb(24,90,189) else Color.rgb(31,41,55))
+                    setPadding(dp(8),dp(4),dp(8),dp(4))
+                    layoutParams = LinearLayout.LayoutParams(0,-1,1f)
+                    setOnClickListener { acceptSuggestion(word, candidate) }
+                })
+            }
+        } else if (before.endsWith(" ")) {
+            val previous = previousWord()
+            val predicted = nextWords[foldWord(previous)]?.take(3).orEmpty()
+            predicted.forEach { candidate ->
+                suggestionBar.addView(TextView(this).apply {
+                    text = candidate; textSize = 13f; gravity = Gravity.CENTER
+                    setTextColor(Color.rgb(31,41,55)); setPadding(dp(8),dp(4),dp(8),dp(4))
+                    layoutParams = LinearLayout.LayoutParams(0,-1,1f)
+                    setOnClickListener { insert("$candidate "); learnBigram(previous,candidate); updateSuggestions() }
+                })
+            }
+        }
+    }
+    private fun autoCorrectionEnabled(): Boolean =
+        getSharedPreferences("word_keyboard_prefs", Context.MODE_PRIVATE).getBoolean("autocorrect", true)
+    private fun acceptSuggestion(original: String, candidate: String) {
+        val ic = currentInputConnection ?: return
+        lastCorrection = null
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(original.length, 0)
+        ic.commitText("$candidate ", 1)
+        ic.endBatchEdit()
+        learnWord(candidate)
+        updateSuggestions()
+    }
+    private fun commitSeparator(separator: String) {
+        val ic = currentInputConnection ?: return
+        lastCorrection = null
+        val word = currentWord()
+        if (word.isNotEmpty() && autoCorrectionEnabled()) {
+            val best = candidatesFor(word).firstOrNull { it != word && confidentCorrection(word,it) }
+            if (best != null) {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(word.length, 0)
+                ic.commitText(best + separator, 1)
+                ic.endBatchEdit()
+                lastCorrection = word to (best + separator)
+                learnWord(best)
+                updateSuggestions()
+                return
+            }
+        }
+        if (word.isNotEmpty()) learnWord(word)
+        ic.commitText(separator, 1)
+        updateSuggestions()
+    }
+    private fun undoCorrection(): Boolean {
+        val record = lastCorrection ?: return false
+        val ic = currentInputConnection ?: return false
+        val after = ic.getTextBeforeCursor(record.second.length, 0)?.toString().orEmpty()
+        if (!after.endsWith(record.second)) { lastCorrection = null; return false }
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(record.second.length, 0)
+        ic.commitText(record.first, 1)
+        ic.endBatchEdit()
+        lastCorrection = null
+        updateSuggestions()
+        return true
+    }
+    private fun learnWord(word: String) {
+        val clean = word.trim()
+        if (clean.length < 2 || !clean.all { it.isLetter() }) return
+        val key = clean.lowercase(Locale.ROOT)
+        learnedWords[key] = (learnedWords[key] ?: 0) + 1
+        getSharedPreferences("word_keyboard_prefs", Context.MODE_PRIVATE).edit()
+            .putStringSet("learned_words", learnedWords.keys.take(300).toSet()).apply()
+    }
+    private fun learnBigram(previous: String, next: String) {
+        val key = foldWord(previous)
+        if (key.length < 2 || next.length < 2) return
+        val list = nextWords.getOrPut(key) { mutableListOf() }
+        list.remove(next); list.add(0,next)
+        while (list.size > 4) list.removeAt(list.lastIndex)
     }
 
     private fun speak(){val text=selected().ifEmpty{fullText()};if(text.isNotBlank())tts?.speak(text,TextToSpeech.QUEUE_FLUSH,null,"word_keyboard_tts")}
