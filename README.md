@@ -50,21 +50,3 @@ A evolução será organizada em módulos internos, mantendo uma única aplicaç
 ## Segurança da distribuição
 
 O workflow de Release deve usar uma chave de assinatura persistente e protegida por secrets do GitHub. Não publicar credenciais nem regenerar a chave a cada compilação, pois isso pode impedir atualizações sobre uma instalação anterior. Antes de alterar a estratégia de assinatura, confirmar a disponibilidade e a guarda segura da chave atual.
-
-## Conversor Universal e ConvertX
-
-O Conversor Universal mantém as conversões locais já implementadas no Android e pode abrir uma instalação própria do [ConvertX](https://github.com/C4illin/ConvertX) para conversões avançadas.
-
-- No aplicativo, toque em **Configurar endereço do ConvertX** e informe o endereço do computador, por exemplo `http://192.168.0.100:3000`.
-- Toque em **Abrir conversor avançado** para usar a interface web do ConvertX no navegador.
-- O envio do arquivo e a escolha do formato são feitos na página do ConvertX. O aplicativo não afirma que uma conversão externa foi concluída automaticamente.
-- O endereço fica salvo nas preferências privadas do aplicativo. Não é necessário cadastrar chave de API.
-
-### Executar o ConvertX no Windows
-
-1. Instale e abra o Docker Desktop.
-2. Na raiz do repositório, execute o arquivo `docker-compose.yml` conforme as instruções de `docs/CONVERTX.md`.
-3. Descubra o IPv4 do computador com `ipconfig`.
-4. No celular conectado à mesma rede Wi-Fi, configure no teclado o endereço `http://IP-DO-COMPUTADOR:3000`.
-
-**Privacidade e segurança:** o arquivo enviado para conversão será processado no computador que hospeda o ConvertX. A configuração do Compose permite HTTP apenas para uso na rede local. Não encaminhe a porta 3000 no roteador nem exponha esse serviço diretamente à internet. Mantenha autenticação ativada e não habilite acesso sem autenticação.
