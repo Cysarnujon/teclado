@@ -578,6 +578,9 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        lastSpellQuery = ""
+        systemSpellWord = ""
+        systemSpellSuggestions = emptyList()
         closeDropdown()
         keyLayer = 0
         shiftState = if (currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0) != 0) 1 else 0
