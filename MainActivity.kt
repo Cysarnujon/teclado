@@ -1937,8 +1937,8 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun sendEditorShortcut(keyCode: Int) {
         val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode, 0, KeyEvent.META_CTRL_ON))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode, 0, KeyEvent.META_CTRL_ON))
+        ic.sendKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, 0, KeyEvent.META_CTRL_ON))
+        ic.sendKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, keyCode, 0, KeyEvent.META_CTRL_ON))
     }
 
     private fun showFindReplaceDialog() {
@@ -1953,12 +1953,12 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid.addView(hint)
         val findInput = EditText(this).apply {
-            hint = "Texto para localizar"
-            singleLine = true
+            this.hint = "Texto para localizar"
+            setSingleLine(true)
         }
         val replaceInput = EditText(this).apply {
-            hint = "Substituir por"
-            singleLine = true
+            this.hint = "Substituir por"
+            setSingleLine(true)
         }
         dropdownGrid.addView(findInput)
         dropdownGrid.addView(replaceInput)
@@ -3247,19 +3247,19 @@ class SuperKeyboardService : InputMethodService() {
         }
         if (viewModeSelects) {
             tab.groups.forEach { grp ->
-                items.add(ToolbarActionItem("group:${grp.title}", grp.title) {
+                items.add(ToolbarActionItem("group:${grp.title}", grp.title, {
                     val isOpen = grp.title == openDropdownTitle && dropdownPanel.visibility == View.VISIBLE
                     if (isOpen) closeDropdown() else openDropdown(grp)
-                })
+                }))
             }
         } else {
             tab.groups.forEach { grp ->
                 grp.items.forEach { (lbl, fn) ->
-                    items.add(ToolbarActionItem("tool:${grp.title}:$lbl", lbl) {
+                    items.add(ToolbarActionItem("tool:${grp.title}:$lbl", lbl, {
                         activeFormatButton = lbl
                         fn()
                         renderToolsRow()
-                    })
+                    }))
                 }
             }
         }
