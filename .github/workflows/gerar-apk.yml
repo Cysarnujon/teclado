@@ -129,10 +129,10 @@ jobs:
                       </intent-filter>
                   </activity>
                   <activity
-    android:name=".ConverterActivity"
-    android:exported="false"
-    android:windowSoftInputMode="adjustResize" />
-<activity
+                      android:name=".ConverterActivity"
+                      android:exported="false"
+                      android:windowSoftInputMode="adjustResize" />
+                  <activity
                       android:name=".SpeechCaptureActivity"
                       android:exported="false"
                       android:theme="@style/Theme.AppCompat.Dialog.Alert" />
