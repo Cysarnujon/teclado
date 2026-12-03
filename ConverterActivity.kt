@@ -314,8 +314,8 @@ class ConverterActivity : AppCompatActivity() {
                 "<!doctype html><html><head><meta charset=\"utf-8\"><title>Documento convertido</title></head><body><pre>" + escaped + "</pre></body></html>"
             }
             "PDF" -> return createPdf(plain)
-            "CSV" -> convertDelimited(original, if (extension == "tsv") '\t' else ',').toByteArray(Charsets.UTF_8)
-            "TSV" -> convertDelimited(original, if (extension == "csv") ',' else '\t', '\t').toByteArray(Charsets.UTF_8)
+            "CSV" -> convertDelimited(original, if (extension == "tsv") '\t' else ',')
+            "TSV" -> convertDelimited(original, if (extension == "csv") ',' else '\t', '\t')
             "JSON" -> {
                 if (extension != "json") throw IllegalArgumentException("Selecione um arquivo .json para formatar JSON.")
                 val value = org.json.JSONTokener(original).nextValue()
