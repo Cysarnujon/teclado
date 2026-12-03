@@ -404,6 +404,7 @@ class SuperKeyboardService : InputMethodService() {
 
     data class ToolGroup(val title: String, val items: List<Pair<String, () -> Unit>>)
     data class FuncTab(val id: String, val name: String, val quickBtns: List<Pair<String, () -> Unit>>, val groups: List<ToolGroup>)
+    private data class ToolbarActionItem(val key: String, val label: String, val action: () -> Unit, val kind: String = "normal")
 
     override fun onCreate() {
         super.onCreate()
@@ -3238,36 +3239,23 @@ class SuperKeyboardService : InputMethodService() {
         tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
     }
 
-    private fun renderToolsRow() {
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23") }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
-        val idle = if (light) "#FFFFFF" else "#292C34"
-        val selectedBg = if (light) "#D7E5FC" else "#254A7D"
-        val utilityBg = if (light) "#E1E7F0" else "#343A46"
-        toolsRow.setBackgroundColor(surface)
-        toolsRow.setPadding(dp(8), dp(6), dp(8), dp(6))
-        toolsRow.removeAllViews()
-        val tab = getTabs().find { it.id == activeTabId } ?: return
-        val labelColor = if (light) Color.parseColor("#202124") else Color.WHITE
+    private fun toolbarActionItems(): List<ToolbarActionItem> {
+        val tab = getTabs().find { it.id == activeTabId } ?: return emptyList()
+        val items = mutableListOf<ToolbarActionItem>()
         tab.quickBtns.forEach { (lbl, fn) ->
-            val style = when (lbl) { "N" -> "Negrito"; "I" -> "Itálico"; "S" -> "Sublinhado"; "abc" -> "Riscado"; else -> "" }
-            val selected = style.isNotEmpty() && activeInlineStyles.contains(style)
-            toolsRow.addView(makeBarBtn(lbl, if (selected || activeFormatButton == lbl) selectedBg else idle, labelColor) {
-                fn()
-                renderToolsRow()
-            })
+            items.add(ToolbarActionItem("quick:$lbl", lbl, fn))
         }
         if (viewModeSelects) {
             tab.groups.forEach { grp ->
-                val isOpen = grp.title == openDropdownTitle && dropdownPanel.visibility == View.VISIBLE
-                toolsRow.addView(makeBarBtn(grp.title, if (isOpen) selectedBg else idle, labelColor) {
+                items.add(ToolbarActionItem("group:${grp.title}", grp.title) {
+                    val isOpen = grp.title == openDropdownTitle && dropdownPanel.visibility == View.VISIBLE
                     if (isOpen) closeDropdown() else openDropdown(grp)
                 })
             }
         } else {
             tab.groups.forEach { grp ->
                 grp.items.forEach { (lbl, fn) ->
-                    toolsRow.addView(makeBarBtn(lbl, if (activeFormatButton == lbl) selectedBg else idle, labelColor) {
+                    items.add(ToolbarActionItem("tool:${grp.title}:$lbl", lbl) {
                         activeFormatButton = lbl
                         fn()
                         renderToolsRow()
@@ -3275,13 +3263,157 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
-        toolsRow.addView(makeBarBtn("✎ Editar", selectedBg, labelColor) { showEditorPanel() })
-        toolsRow.addView(makeBarBtn("↶", utilityBg, labelColor) { sendEditorShortcut(KeyEvent.KEYCODE_Z) })
-        toolsRow.addView(makeBarBtn("↷", utilityBg, labelColor) { sendEditorShortcut(KeyEvent.KEYCODE_Y) })
-        toolsRow.addView(makeBarBtn("🎙 Voz", utilityBg, labelColor) { launchVoiceInput() })
-        toolsRow.addView(makeBarBtn("🌐 Traduzir", utilityBg, labelColor) { translateCurrentText() })
-        toolsRow.addView(makeBarBtn("📋 Copiados", utilityBg, labelColor) { showMediaHub("Copiados") })
-        toolsRow.addView(makeBarBtn("✨ IA", if (light) "#E9DDFB" else "#49316E", labelColor) { showAiPanel() })
+        items.add(ToolbarActionItem("fixed:edit", "✎ Editar", { showEditorPanel() }, "fixed"))
+        items.add(ToolbarActionItem("fixed:undo", "↶", { sendEditorShortcut(KeyEvent.KEYCODE_Z) }, "fixed"))
+        items.add(ToolbarActionItem("fixed:redo", "↷", { sendEditorShortcut(KeyEvent.KEYCODE_Y) }, "fixed"))
+        items.add(ToolbarActionItem("fixed:voice", "🎙 Voz", { launchVoiceInput() }, "fixed"))
+        items.add(ToolbarActionItem("fixed:translate", "🌐 Traduzir", { translateCurrentText() }, "fixed"))
+        items.add(ToolbarActionItem("fixed:clipboard", "📋 Copiados", { showMediaHub("Copiados") }, "fixed"))
+        items.add(ToolbarActionItem("fixed:ai", "✨ IA", { showAiPanel() }, "ai"))
+        return items
+    }
+
+    private fun savedToolbarOrder(items: List<ToolbarActionItem>): MutableList<String> {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val saved = prefs.getString("toolbar_order_v1", "").orEmpty()
+            .split("|||").filter { it.isNotBlank() }
+        val valid = items.map { it.key }.toSet()
+        return (saved.filter { it in valid } + items.map { it.key }.filter { it !in saved }).toMutableList()
+    }
+
+    private fun renderToolsRow() {
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23") }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
+        val idle = if (light) "#FFFFFF" else "#292C34"
+        val selectedBg = if (light) "#D7E5FC" else "#254A7D"
+        val utilityBg = if (light) "#E1E7F0" else "#343A46"
+        val labelColor = if (light) Color.parseColor("#202124") else Color.WHITE
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val hidden = prefs.getStringSet("toolbar_hidden_v1", emptySet()) ?: emptySet()
+        val items = toolbarActionItems().associateBy { it.key }
+        val order = savedToolbarOrder(items.values.toList())
+        toolsRow.setBackgroundColor(surface)
+        toolsRow.setPadding(dp(8), dp(6), dp(8), dp(6))
+        toolsRow.removeAllViews()
+        order.mapNotNull { items[it] }.filter { it.key !in hidden }.forEach { item ->
+            val style = when (item.label) { "N" -> "Negrito"; "I" -> "Itálico"; "S" -> "Sublinhado"; "abc" -> "Riscado"; else -> "" }
+            val selected = style.isNotEmpty() && activeInlineStyles.contains(style)
+            val bg = when (item.kind) {
+                "ai" -> if (light) "#E9DDFB" else "#49316E"
+                "fixed" -> if (item.key == "fixed:edit") selectedBg else utilityBg
+                else -> if (selected || activeFormatButton == item.label) selectedBg else idle
+            }
+            toolsRow.addView(makeBarBtn(item.label, bg, labelColor) {
+                item.action()
+                renderToolsRow()
+            })
+        }
+        // O acesso ao organizador permanece fixo ao lado da IA.
+        toolsRow.addView(makeBarBtn("🔧", if (light) "#DCE6F3" else "#343A46", labelColor) {
+            showToolbarCustomizer()
+        })
+    }
+
+    private fun showToolbarCustomizer() {
+        settingsPageActive = true
+        openDropdownTitle = "Personalizar barra"
+        dropdownTitle.text = "🔧 Personalizar barra de ferramentas"
+        dropdownGrid.removeAllViews()
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val allItems = toolbarActionItems()
+        val order = savedToolbarOrder(allItems)
+        val hidden = (prefs.getStringSet("toolbar_hidden_v1", emptySet()) ?: emptySet()).toMutableSet()
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val textColor = if (light) Color.parseColor("#202124") else Color.WHITE
+        val mutedColor = if (light) Color.parseColor("#5F6368") else Color.LTGRAY
+
+        dropdownGrid.addView(TextView(this).apply {
+            text = "Escolha o que aparece na barra e organize a ordem dos botões. A IA e a chave 🔧 ficam sempre acessíveis."
+            setTextColor(mutedColor); textSize = 12f
+            setPadding(dp(8), dp(4), dp(8), dp(10))
+        })
+        val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dropdownGrid.addView(listContainer)
+
+        fun persistAndRefresh() {
+            prefs.edit()
+                .putString("toolbar_order_v1", order.joinToString("|||"))
+                .putStringSet("toolbar_hidden_v1", hidden.toSet())
+                .apply()
+            showToolbarCustomizer()
+        }
+        fun renderItems() {
+            listContainer.removeAllViews()
+            val byKey = allItems.associateBy { it.key }
+            order.forEachIndexed { index, key ->
+                val item = byKey[key] ?: return@forEachIndexed
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(7), dp(4), dp(4), dp(4))
+                    background = GradientDrawable().apply {
+                        setColor(if (light) Color.WHITE else Color.parseColor("#25272D"))
+                        cornerRadius = dp(9).toFloat()
+                        setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#3F3F46"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(5)
+                    }
+                }
+                val title = TextView(this).apply {
+                    text = item.label
+                    setTextColor(textColor); textSize = 12f
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                row.addView(title)
+                val toggle = CheckBox(this).apply {
+                    text = "Exibir"
+                    textSize = 10f
+                    setTextColor(mutedColor)
+                    isChecked = key !in hidden
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) hidden.remove(key) else hidden.add(key)
+                        prefs.edit().putStringSet("toolbar_hidden_v1", hidden.toSet()).apply()
+                    }
+                }
+                row.addView(toggle)
+                row.addView(makeBarBtn("↑", if (light) "#E8EAED" else "#343A46", textColor) {
+                    if (index > 0) {
+                        val value = order.removeAt(index)
+                        order.add(index - 1, value)
+                        persistAndRefresh()
+                    }
+                }.apply { isEnabled = index > 0; alpha = if (index > 0) 1f else 0.35f })
+                row.addView(makeBarBtn("↓", if (light) "#E8EAED" else "#343A46", textColor) {
+                    if (index < order.lastIndex) {
+                        val value = order.removeAt(index)
+                        order.add(index + 1, value)
+                        persistAndRefresh()
+                    }
+                }.apply { isEnabled = index < order.lastIndex; alpha = if (index < order.lastIndex) 1f else 0.35f })
+                listContainer.addView(row)
+            }
+        }
+        renderItems()
+        val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        footer.addView(makeBarBtn("Restaurar padrão", if (light) "#DCE6F3" else "#343A46", textColor) {
+            prefs.edit().remove("toolbar_order_v1").remove("toolbar_hidden_v1").apply()
+            showToolbarCustomizer()
+        })
+        footer.addView(makeBarBtn("Concluir", "#2563EB") {
+            closeDropdown()
+        })
+        dropdownGrid.addView(footer)
+        dropdownPanel.visibility = View.VISIBLE
+        ctxScroll.visibility = View.GONE
+        tabsScroll.visibility = View.GONE
+        toolsScroll.visibility = View.GONE
+        candidateScroll.visibility = View.GONE
+        keysContainer.visibility = View.GONE
+        val root = dropdownPanel.parent as? LinearLayout
+        root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     }
 
     private fun openDropdown(grp: ToolGroup) {
