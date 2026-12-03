@@ -725,7 +725,8 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("+","1","2","3","%"),
                 listOf("−","4","5","6","ESPAÇO"),
                 listOf("×","7","8","9","⌫"),
-                listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
+                listOf("÷"),
+                listOf("ABC",",","!?#","0","=",".","SHIFT")
             )
             2 -> listOf(
                 listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
@@ -757,7 +758,10 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        val displayRows = loadCustomKeyRows(rows)
+        // A camada numérica mantém a composição fixa: operações em coluna,
+        // grade 3x3 central, controles à direita e fileira inferior própria.
+        // Personalizações salvas para outras camadas não devem deformar este arranjo.
+        val displayRows = if (keyLayer == 3) rows else loadCustomKeyRows(rows)
         displayRows.forEach { rowKeys ->
             val baseRowHeight = rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight
             val rowHeight = if (keyLayer == 3) baseRowHeight + dp(6) else baseRowHeight
