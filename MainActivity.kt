@@ -1,6 +1,13 @@
 package com.meueditor.app
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.speech.RecognizerIntent
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.graphics.RectF
+import android.graphics.PointF
 import android.content.Intent
 import android.media.AudioManager
 import android.graphics.Color
@@ -11,6 +18,8 @@ import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Vibrator
+import android.os.VibrationEffect
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.text.TextUtils
@@ -23,12 +32,18 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
+import android.view.textservice.TextServicesManager
+import android.view.textservice.SpellCheckerSession
+import android.view.textservice.SuggestionsInfo
+import android.view.textservice.SentenceSuggestionsInfo
+import android.view.textservice.TextInfo
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
+import java.text.Normalizer
 import java.util.*
 import kotlin.math.max
 import kotlin.math.pow
@@ -175,9 +190,28 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var toolsScroll: HorizontalScrollView
     private lateinit var toolsRow: LinearLayout
     private lateinit var keysContainer: LinearLayout
+    private lateinit var candidateRow: LinearLayout
+    private lateinit var candidateScroll: HorizontalScrollView
+    private val swipeKeyRects = mutableMapOf<String, RectF>()
+    private val swipePath = mutableListOf<PointF>()
+    private var swipeDeleteTriggered = false
+    private var activeFormatButton = ""
+    private val suggestionHandler = Handler(Looper.getMainLooper())
+    private var autoCorrectEnabled = true
+    private var suggestionsEnabled = true
+    private var numberRowEnabled = true
+    private var clipboardManager: android.content.ClipboardManager? = null
+    private val voiceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val spoken = intent?.getStringExtra("spoken_text").orEmpty()
+            if (spoken.isNotBlank()) { commitTypedText(spoken); commitText(" "); updateSuggestions() }
+        }
+    }
+    private val clipboardListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     private var activeTabId = "texto"
     private var openDropdownTitle = ""
+    private var settingsPageActive = false
     private var viewModeSelects = true
     private var lastHasSelection = false
 
@@ -186,7 +220,7 @@ class SuperKeyboardService : InputMethodService() {
     private var shiftState = 1 // 0=minúscula, 1=shift 1 letra, 2=caps lock
     private var keyboardLayout = "QWERTY"
     private var keyboardLanguage = "Português"
-    private var keyboardTheme = "Escuro"
+    private var keyboardTheme = "Claro"
     private val customKeyColors = mutableMapOf<String, String>()
     private val customPaletteComponents = mutableMapOf<String, String>()
     private var customKeyboardBackground = ""
@@ -194,16 +228,21 @@ class SuperKeyboardService : InputMethodService() {
     private var paletteGradientEnabled = false
     private var paletteGradientEnd = "#2563EB"
     private var keyHeight = 42
-    private var keyFontScale = 100
-    private var keyVibrationEnabled = false
+    private var keyFontScale = 130
+    private var keyVibrationEnabled = true
     private var keySoundEnabled = false
     private var keySoundStyle = "Suave"
     private var keySoundVolume = 65
     private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
     private val favoriteFontStyles = linkedSetOf<String>()
+    private val favoriteOpenFonts = linkedSetOf<String>()
+    private var activeOpenFontName = ""
+    private var activeOpenFontAsset = ""
+    private var showOnlyFavoriteOpenFonts = false
     private val fontStyleUsage = mutableMapOf<String, Int>()
     private var activeFontStyleName = ""
-    private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
+    private val activeInlineStyles = linkedSetOf<String>()
+    private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Circundadas", "Símbolos", "Invertidas", "Espaçadas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     data class OpenFontFamily(val name: String, val asset: String, val category: String)
     // Catálogo completo das 100 famílias TTF exclusivas do Teclado Barra Pro.
@@ -321,6 +360,36 @@ class SuperKeyboardService : InputMethodService() {
     private val characterUsage = mutableMapOf<String, Int>()
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
+    private var spellCheckerSession: SpellCheckerSession? = null
+    private var lastSpellQuery = ""
+    private var systemSpellWord = ""
+    private var systemSpellSuggestions = emptyList<String>()
+    private val spellListener = object : SpellCheckerSession.SpellCheckerSessionListener {
+        override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
+            val info = results?.firstOrNull() ?: return
+            val values = (0 until info.suggestionsCount).mapNotNull { index ->
+                info.getSuggestionAt(index)?.takeIf { it.isNotBlank() }
+            }.distinct()
+            systemSpellWord = lastSpellQuery
+            systemSpellSuggestions = values
+            correctionCache.remove(systemSpellWord)
+            if (::candidateRow.isInitialized) renderSuggestionsNow()
+        }
+        override fun onGetSentenceSuggestions(results: Array<SentenceSuggestionsInfo>?) {}
+    }
+
+    private fun requestSystemSpellCheck(word: String) {
+        if (word.length < 3) {
+            lastSpellQuery = ""
+            systemSpellWord = ""
+            systemSpellSuggestions = emptyList()
+            return
+        }
+        if (lastSpellQuery == word) return
+        lastSpellQuery = word
+        systemSpellSuggestions = emptyList()
+        runCatching { spellCheckerSession?.getSuggestions(TextInfo(word), 5) }
+    }
 
     data class ToolGroup(val title: String, val items: List<Pair<String, () -> Unit>>)
     data class FuncTab(val id: String, val name: String, val quickBtns: List<Pair<String, () -> Unit>>, val groups: List<ToolGroup>)
@@ -337,7 +406,7 @@ class SuperKeyboardService : InputMethodService() {
             }
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
-        keyboardTheme = prefs.getString("theme", "Google") ?: "Google"
+        keyboardTheme = prefs.getString("theme", "Claro") ?: "Claro"
         customKeyboardBackground = prefs.getString("custom_keyboard_background", "") ?: ""
         customKeyboardTextColor = prefs.getString("custom_keyboard_text", "") ?: ""
         paletteGradientEnabled = prefs.getBoolean("palette_gradient_enabled", false)
@@ -355,26 +424,42 @@ class SuperKeyboardService : InputMethodService() {
         if (savedKeyHeight == 42 || !prefs.contains("key_height")) {
             prefs.edit().putInt("key_height", keyHeight).apply()
         }
-        keyFontScale = prefs.getInt("key_font_scale", 100).coerceIn(85, 200)
-        keyVibrationEnabled = prefs.getBoolean("key_vibration", false)
+        keyFontScale = prefs.getInt("key_font_scale", 130).coerceIn(85, 200)
+        keyVibrationEnabled = prefs.getBoolean("key_vibration", true)
         keySoundEnabled = prefs.getBoolean("key_sound", false)
         keySoundStyle = prefs.getString("key_sound_style", "Suave") ?: "Suave"
         if (keySoundStyle !in keySoundStyles) keySoundStyle = "Suave"
         keySoundVolume = prefs.getInt("key_sound_volume", 65).coerceIn(0, 100)
         favoriteFontStyles.addAll(prefs.getStringSet("font_favorites", emptySet()) ?: emptySet())
+        favoriteOpenFonts.addAll(prefs.getStringSet("open_font_favorites", emptySet()) ?: emptySet())
+        activeOpenFontName = prefs.getString("active_open_font_name", "") ?: ""
+        activeOpenFontAsset = prefs.getString("active_open_font_asset", "") ?: ""
         activeFontStyleName = prefs.getString("active_font_style", "") ?: ""
+        activeInlineStyles.addAll(prefs.getStringSet("active_inline_styles", emptySet()) ?: emptySet())
         getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).getStringSet("usage", emptySet())?.forEach { entry ->
             val parts = entry.split("|")
             if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
         }
         showAccentKey = prefs.getBoolean("show_accent_key", false)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
+        suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
+        personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
+        numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
+        val textServices = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
+        spellCheckerSession = runCatching {
+            textServices?.newSpellCheckerSession(null, Locale("pt", "BR"), spellListener, true)
+        }.getOrNull()
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
         }
+        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        androidx.core.content.ContextCompat.registerReceiver(this, voiceReceiver, IntentFilter("com.meueditor.app.VOICE_TEXT"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onDestroy() {
+        spellCheckerSession?.close()
+        spellCheckerSession = null
         tts?.shutdown()
         repeatHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -462,6 +547,20 @@ class SuperKeyboardService : InputMethodService() {
         toolsScroll.addView(toolsRow)
         root.addView(toolsScroll)
 
+        candidateScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            visibility = View.GONE
+            setBackgroundColor(Color.parseColor("#141417"))
+        }
+        candidateRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+        }
+        candidateScroll.addView(candidateRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
+
         // 5. Corpo do Teclado QWERTY Nativo
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -473,21 +572,34 @@ class SuperKeyboardService : InputMethodService() {
         renderTabs()
         renderToolsRow()
         renderKeyboardKeys()
+        updateSuggestions()
         return root
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        lastSpellQuery = ""
+        systemSpellWord = ""
+        systemSpellSuggestions = emptyList()
         closeDropdown()
         keyLayer = 0
         shiftState = if (currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0) != 0) 1 else 0
         renderKeyboardKeys()
         updateSelectionContext()
+        clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
+        updateSuggestions()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        super.onFinishInputView(finishingInput)
     }
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         updateSelectionContext()
+        updateSuggestions()
         if (keyLayer == 0 && shiftState == 0 && newSelStart == newSelEnd) {
             val caps = currentInputConnection?.getCursorCapsMode(currentInputEditorInfo?.inputType ?: 0) ?: 0
             if (caps != 0) {
@@ -544,9 +656,32 @@ class SuperKeyboardService : InputMethodService() {
 
     // Aplica o estilo ativo somente às teclas digitadas; outras ferramentas
     // continuam inserindo texto normalmente.
+    private fun inlineTransform(style: String, value: String): String = when (style) {
+        "Negrito" -> toUnicodeBold(value)
+        "Itálico" -> toUnicodeItalic(value)
+        "Sublinhado" -> addCombining(value, '\u0332')
+        "Riscado" -> addCombining(value, '\u0336')
+        else -> value
+    }
+
+    private fun toggleInlineStyle(style: String) {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString()
+        val wasActive = activeInlineStyles.contains(style)
+        if (!selected.isNullOrEmpty() && !wasActive) {
+            transformSel { inlineTransform(style, it) }
+        }
+        if (wasActive) activeInlineStyles.remove(style) else activeInlineStyles.add(style)
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putStringSet("active_inline_styles", activeInlineStyles.toSet()).apply()
+        activeFormatButton = style
+        renderToolsRow()
+    }
+
     private fun commitTypedText(txt: String) {
-        val transform = fontStyles.firstOrNull { it.name == activeFontStyleName }?.transform
-        commitText(if (transform != null) transform(txt) else txt)
+        var output = txt
+        fontStyles.firstOrNull { it.name == activeFontStyleName }?.let { output = it.transform(output) }
+        activeInlineStyles.forEach { style -> output = inlineTransform(style, output) }
+        commitText(output)
     }
 
     private fun getFullFieldText(): String {
@@ -563,6 +698,7 @@ class SuperKeyboardService : InputMethodService() {
     // ==================== RENDERIZAÇÃO DAS TECLAS QWERTY ====================
     private fun renderKeyboardKeys() {
         keysContainer.removeAllViews()
+        swipeKeyRects.clear()
         if (emojiPanelActive) {
             renderEmojiKeyboard()
             return
@@ -600,7 +736,8 @@ class SuperKeyboardService : InputMethodService() {
                 val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
                     letterRows[2].map { if (upper) it.uppercase() else it } + listOf("⌫")
                 val l4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
-                listOf(l1, l2, l3, l4)
+                val numberRow = if (numberRowEnabled) listOf("1","2","3","4","5","6","7","8","9","0") else emptyList()
+                listOfNotNull(numberRow.takeIf { it.isNotEmpty() }, l1, l2, l3, l4)
             }
         }
 
@@ -693,12 +830,47 @@ class SuperKeyboardService : InputMethodService() {
                 if (key == "⌫") {
                     setupBackspaceRepeat(btn)
                 } else {
-                    // Confirma a tecla somente ao soltar, se o dedo permaneceu
-                    // dentro da área de toque. Isso evita letras acidentais ao
-                    // deslizar para uma tecla vizinha ou retirar o dedo.
                     btn.isClickable = true
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
+                    var spaceStartX = 0f
+                    var spaceLastX = 0f
+                    var touchStartX = 0f
+                    var touchStartY = 0f
+                    var spaceGesture = false
+                    val letterKey = key.length == 1 && key[0].isLetter()
+                    var longPressTriggered = false
+                    val longPressAction = Runnable {
+                        val alternatives = when (key.lowercase()) {
+                            "a" -> listOf("á", "à", "â", "ã", "ä")
+                            "e" -> listOf("é", "è", "ê", "ë")
+                            "i" -> listOf("í", "ì", "î", "ï")
+                            "o" -> listOf("ó", "ò", "ô", "õ", "ö")
+                            "u" -> listOf("ú", "ù", "û", "ü")
+                            "c" -> listOf("ç", "Ç")
+                            "n" -> listOf("ñ", "Ñ")
+                            "s" -> listOf("ß", "§")
+                            "." -> listOf(",", "?", "!", "…")
+                            "0" -> listOf("°", "º")
+                            else -> emptyList()
+                        }
+                        if (alternatives.isNotEmpty()) {
+                            longPressTriggered = true
+                            val popup = android.widget.PopupMenu(this@SuperKeyboardService, btn)
+                            alternatives.forEach { popup.menu.add(it) }
+                            popup.setOnMenuItemClickListener { item ->
+                                commitTypedText(item.title.toString())
+                                updateSuggestions()
+                                true
+                            }
+                            popup.show()
+                        }
+                    }
+                    if (letterKey) btn.post {
+                        val loc = IntArray(2)
+                        btn.getLocationOnScreen(loc)
+                        swipeKeyRects[key.lowercase()] = RectF(loc[0].toFloat(),loc[1].toFloat(),(loc[0]+btn.width).toFloat(),(loc[1]+btn.height).toFloat())
+                    }
                     btn.setOnTouchListener { v, event ->
                         val slop = dp(10).toFloat()
                         when (event.actionMasked) {
@@ -706,30 +878,66 @@ class SuperKeyboardService : InputMethodService() {
                                 v.isPressed = true
                                 playKeyFeedback(v)
                                 v.setTag(false)
+                                longPressTriggered = false
+                                touchStartX = event.rawX
+                                touchStartY = event.rawY
+                                if (letterKey || key in listOf(".", "0")) repeatHandler.postDelayed(longPressAction, 430)
+                                if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
+                                if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
-                                val inside = event.x >= -slop && event.x <= v.width + slop &&
-                                    event.y >= -slop && event.y <= v.height + slop
-                                if (!inside) {
+                                if (kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
+                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(12)) {
+                                    spaceGesture = true
                                     v.isPressed = false
-                                    v.setTag(true)
+                                    val delta = event.rawX - spaceLastX
+                                    val steps = (kotlin.math.abs(delta) / dp(12)).toInt().coerceAtMost(8)
+                                    if (steps > 0) {
+                                        repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+                                        spaceLastX += if (delta < 0) -dp(12) * steps else dp(12) * steps
+                                    }
                                 }
+                                if (letterKey && keyLayer == 0) {
+                                    val last = swipePath.lastOrNull()
+                                    if (last == null || kotlin.math.hypot((event.rawX-last.x).toDouble(),(event.rawY-last.y).toDouble()) > dp(12)) swipePath.add(PointF(event.rawX,event.rawY))
+                                }
+                                val inside = event.x >= -slop && event.x <= v.width + slop && event.y >= -slop && event.y <= v.height + slop
+                                if (!inside) { v.isPressed = false; v.setTag(true) }
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
-                                val cancelled = v.getTag() as? Boolean ?: false
-                                val inside = event.x >= -slop && event.x <= v.width + slop &&
-                                    event.y >= -slop && event.y <= v.height + slop
+                                repeatHandler.removeCallbacks(longPressAction)
+                                if (longPressTriggered) {
+                                    v.isPressed = false
+                                    swipePath.clear()
+                                    return@setOnTouchListener true
+                                }
+                                if (key == "ESPAÇO" && spaceGesture) {
+                                    v.isPressed = false
+                                    return@setOnTouchListener true
+                                }
+                                val path = swipePath.toList()
+                                val distance = path.zipWithNext().sumOf { kotlin.math.hypot((it.second.x-it.first.x).toDouble(),(it.second.y-it.first.y).toDouble()) }
+                                val swiped = letterKey && keyLayer == 0 && path.size >= 4 && distance > dp(65)
                                 v.isPressed = false
-                                if (!cancelled && inside) onKeyTap(key)
+                                if (swiped) {
+                                    val word = decodeSwipePath(path)
+                                    if (word.length >= 2) {
+                                        commitTypedText(if (shiftState > 0) word.replaceFirstChar { it.uppercase() } else word)
+                                        commitText(" ")
+                                        shiftState = 0
+                                        updateSuggestions()
+                                    } else onKeyTap(key)
+                                } else {
+                                    val cancelled = v.getTag() as? Boolean ?: false
+                                    val inside = event.x >= -slop && event.x <= v.width + slop && event.y >= -slop && event.y <= v.height + slop
+                                    if (!cancelled && inside) onKeyTap(key)
+                                }
+                                swipePath.clear()
                                 true
                             }
-                            MotionEvent.ACTION_CANCEL -> {
-                                v.isPressed = false
-                                v.setTag(true)
-                                true
-                            }
+                            MotionEvent.ACTION_CANCEL -> { repeatHandler.removeCallbacks(longPressAction); v.isPressed = false; swipePath.clear(); v.setTag(true); true }
                             else -> true
                         }
                     }
@@ -780,27 +988,50 @@ class SuperKeyboardService : InputMethodService() {
             "Moedas" to "R$ $ € £ ¥ ₿ ¢ ₣ ₩ ₪ ₹ ₽ ₺ ₴ ₦ ₱ ₲ ₡ ₫ ₭ ₮ ₸ ₼ ₾",
             "Pontuação" to "¡ ¿ ‽ ؟ ؟ ؛ ، ۔ 。 、 〃 ″ ′ ‴ ⁇ ⁈ ⁉ ※ ‼ ⁂ ⁎ ⁕ ⁖ ⁘ ⁙ ⁚ ⁛ ⁜ ⁝ ⁞",
             "Direitos e marcas" to "© ® ™ ℠ ℗ § ¶ † ‡ № ℃ ℉ ° ‰ ‱ ℅ ℆ ℮",
-            "Frações e ordinais" to "¼ ½ ¾ ⅓ ⅔ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁰ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉"
+            "Frações e ordinais" to "¼ ½ ¾ ⅓ ⅔ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁰ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉",
+            "Gregos e lógica" to "α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ τ υ φ χ ψ ω Γ Δ Θ Λ Ξ Π Σ Φ Ψ Ω ∀ ∃ ∄ ∴ ∵ ∧ ∨ ⇒ ⇔",
+            "Operadores avançados" to "∓ ∔ ∸ ∹ ∺ ∻ ∼ ∽ ≁ ≂ ≃ ≄ ≅ ≆ ≇ ≈ ≉ ≊ ≋ ≌ ≍ ≎ ≏ ≐ ≑ ≒ ≓ ≔ ≕ ≖ ≗ ≘ ≙ ≚ ≛"
         )
         val elementCategories = linkedMapOf(
             "Formas" to "○ ● ◯ ◉ ◎ ◌ ◍ ◐ ◑ ◒ ◓ ◔ ◕ □ ■ ▢ ▣ ▤ ▥ ▦ ▧ ▨ ▩ ▪ ▫ ▬ ▲ △ ▴ ▵ ▼ ▽ ▾ ▿ ▶ ▷ ▸ ▹ ◀ ◁ ◂ ◃ ◆ ◇ ◈ ◊ ⬟ ⬠ ⬡ ⬢ ⬣",
             "Estrelas e marcas" to "★ ☆ ✦ ✧ ✩ ✪ ✫ ✬ ✭ ✮ ✯ ✰ ❂ ❉ ❊ ❋ ✱ ✲ ✳ ✴ ✵ ✶ ✷ ✸ ✹ ✺ ✻ ✼ ✽ ✾ ✿ ❀ ❁ ❃ ❇ ❈ ✓ ✔ ✕ ✖ ✗ ✘ ☑ ☒ ☐",
             "Corações e naipes" to "♡ ♥ ❤ ❥ ❣ ღ ❦ ❧ ♠ ♤ ♣ ♧ ♦ ♢",
-            "Linhas" to "─ ━ │ ┃ ┄ ┅ ┆ ┇ ┈ ┉ ┊ ┋ ╌ ╍ ╎ ╏ ═ ║ ╒ ╓ ╔ ╕ ╖ ╗ ╘ ╙ ╚ ╛ ╜ ╝ ╞ ╟ ╠ ╡ ╢ ╣ ╤ ╥ ╦ ╧ ╨ ╩ ╪ ╫ ╬"
+            "Linhas" to "─ ━ │ ┃ ┄ ┅ ┆ ┇ ┈ ┉ ┊ ┋ ╌ ╍ ╎ ╏ ═ ║ ╒ ╓ ╔ ╕ ╖ ╗ ╘ ╙ ╚ ╛ ╜ ╝ ╞ ╟ ╠ ╡ ╢ ╣ ╤ ╥ ╦ ╧ ╨ ╩ ╪ ╫ ╬",
+            "Molduras" to "┏ ┓ ┗ ┛ ┌ ┐ └ ┘ ╔ ╗ ╚ ╝ ╭ ╮ ╰ ╯ ╒ ╕ ╘ ╛ ╓ ╖ ╙ ╜ ╱ ╲ ╳",
+            "Ornamentos" to "༺ ༻ ༼ ༽ ༾ ༿ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫ ⌜ ⌝ ⌞ ⌟ ⁕ ⁂ ⁎ ⁑"
         )
         val vectorCategories = linkedMapOf(
             "Setas" to "← ↑ → ↓ ↔ ↕ ↖ ↗ ↘ ↙ ↚ ↛ ↜ ↝ ↞ ↟ ↠ ↡ ↢ ↣ ↤ ↥ ↦ ↧ ↩ ↪ ↫ ↬ ↭ ↮ ↯ ↰ ↱ ↲ ↳ ↴ ↵ ↶ ↷ ↸ ↹ ↺ ↻ ⇐ ⇑ ⇒ ⇓ ⇔ ⇕ ⇖ ⇗ ⇘ ⇙ ⇚ ⇛ ⇜ ⇝ ⇢ ⇠ ⇡ ⇣ ➔ ➜ ➝ ➞ ➟ ➠ ➤ ➥ ➦ ➧ ➨",
             "Diagramas" to "┌ ┬ ┐ ├ ┼ ┤ └ ┴ ┘ ╔ ╦ ╗ ╠ ╬ ╣ ╚ ╩ ╝ ╭ ╮ ╯ ╰ ╱ ╲ ╳ ╴ ╵ ╶ ╷ ╸ ╹ ╺ ╻ ╼ ╽ ╾ ╿",
             "Interface" to "☰ ☷ ☲ ☱ ⚙ ⌕ ⌂ ⌘ ⌥ ⎋ ⏻ ⏼ ⏽ ⏵ ⏴ ⏸ ⏹ ⏺ ⏏ ⌦ ⌫ ⌧ ⌨ ⌖ ⌗ ⌑ ⌬ ⌭ ⌮ ⌯ ⌰ ⌱ ⌲ ⌳",
-            "Fluxos" to "⟶ ⟵ ⟷ ⟹ ⟸ ⟺ ⟻ ⟼ ⟽ ⟾ ⤀ ⤁ ⤂ ⤃ ⤄ ⤅ ⤆ ⤇ ⤈ ⤉ ⤊ ⤋ ⤌ ⤍ ⤎ ⤏ ⤐ ⤑ ⤒ ⤓"
+            "Fluxos" to "⟶ ⟵ ⟷ ⟹ ⟸ ⟺ ⟻ ⟼ ⟽ ⟾ ⤀ ⤁ ⤂ ⤃ ⤄ ⤅ ⤆ ⤇ ⤈ ⤉ ⤊ ⤋ ⤌ ⤍ ⤎ ⤏ ⤐ ⤑ ⤒ ⤓",
+            "Fluxogramas" to "◉ ◎ ◌ ○ ● ◐ ◑ ◒ ◓ ⊙ ⊚ ⊛ ⊜ ⊝ ⊕ ⊖ ⊗ ⊘ ⊞ ⊟ ⊠ ⊡",
+            "Conectores" to "┆ ┊ ┋ ╎ ╏ ┄ ┅ ┈ ┉ ╌ ╍ ═ ║ ╬ ╪ ╫ ╳"
+        )
+        val kaomojiCategories = linkedMapOf(
+            "Carinhosos" to "(｡♥‿♥｡)|(づ｡◕‿‿◕｡)づ|(っ˘з(˘⌣˘ )|(♡˙︶˙♡)|(｡･ω･｡)",
+            "Reações" to "¯\\_(ツ)_/¯|(¬‿¬)|(・_・ヾ|(⊙_⊙)|(ﾟДﾟ;)|(；￣Д￣)",
+            "Ações" to "(ง'̀-'́)ง|(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧|ᕕ( ᐛ )ᕗ|(☞ﾟヮﾟ)☞|٩(◕‿◕｡)۶",
+            "Tristes" to "(╥﹏╥)|(ಥ﹏ಥ)|(ಥ_ಥ)|(｡•́︿•̀｡)|(つ﹏⊂)"
+        )
+        val textCategories = linkedMapOf(
+            "Cumprimentos" to "Bom dia! ☀️|Boa tarde! 😊|Boa noite! 🌙|Tudo bem por aí?|Que bom falar com você!",
+            "Respostas" to "Perfeito, combinado! 🤝|Pode deixar comigo.|Já estou verificando.|Obrigado pela atenção! 🙏|Desculpe pela demora.",
+            "Carinho" to "Gosto muito de você! ❤️|Você é especial! ✨|Um abraço apertado! 🤗|Saudades! 🥰",
+            "Reações" to "Eu não aguento 😂|Ficou incrível! 🔥|É isso! 💯|Partiu! 🚀|Que notícia maravilhosa! 🎉"
         )
         val collections = linkedMapOf(
             "Emojis" to emojiCategories,
             "Símbolos" to symbolCategories,
             "Elementos" to elementCategories,
-            "Vetores" to vectorCategories
+            "Vetores" to vectorCategories,
+            "Kaomojis" to kaomojiCategories,
+            "Textos" to textCategories,
+            "GIFs" to linkedMapOf("Pesquisar GIFs" to ""),
+            "Figurinhas" to linkedMapOf("Pesquisar figurinhas" to ""),
+            "Copiados" to linkedMapOf("Histórico" to "")
         )
-        val collectionNames = listOf("★ Mais usados", "Emojis", "Símbolos", "Elementos", "Vetores", "★ Favoritos")
+        val collectionNames = listOf("Emojis", "GIFs", "Figurinhas", "Símbolos", "Elementos", "Vetores", "Kaomojis", "Textos", "★ Mais usados", "★ Favoritos", "Copiados")
         val activeMap = collections[characterCollection]
         val activeCategory = activeMap?.get(selectedCharacterCategory).orEmpty()
         val chars = when (characterCollection) {
@@ -857,6 +1088,11 @@ class SuperKeyboardService : InputMethodService() {
                 "Símbolos" -> "▦ Símbolos"
                 "Elementos" -> "◆ Elementos"
                 "Vetores" -> "➤ Vetores"
+                "GIFs" -> "🎞 GIFs"
+                "Figurinhas" -> "🧩 Figurinhas"
+                "Kaomojis" -> "😊 Kaomojis"
+                "Textos" -> "💬 Textos"
+                "Copiados" -> "📋 Copiados"
                 else -> name
             }
             collectionRow.addView(compactLibraryTab(tabLabel, name == characterCollection) {
@@ -882,6 +1118,89 @@ class SuperKeyboardService : InputMethodService() {
             }
             categoryScroll.addView(categoryRow)
             keysContainer.addView(categoryScroll)
+        }
+
+        if (characterCollection == "GIFs" || characterCollection == "Figurinhas") {
+            val isSticker = characterCollection == "Figurinhas"
+            val browserRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+            }
+            val webView = android.webkit.WebView(this).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+                settings.setSupportZoom(false)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                        val scheme = request?.url?.scheme.orEmpty()
+                        return scheme != "https" && scheme != "http"
+                    }
+                }
+                setBackgroundColor(Color.parseColor(panelPalette.first))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(178)).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
+            }
+            fun loadCatalog(provider: String) {
+                val url = when (provider) {
+                    "GIPHY" -> if (isSticker) "https://giphy.com/stickers/" else "https://giphy.com/"
+                    else -> if (isSticker) "https://tenor.com/search/stickers" else "https://tenor.com/search/gifs"
+                }
+                webView.loadUrl(url)
+            }
+            listOf("Tenor", "GIPHY").forEach { provider ->
+                browserRow.addView(compactLibraryTab(provider, provider == "Tenor") { loadCatalog(provider) })
+            }
+            keysContainer.addView(browserRow)
+            keysContainer.addView(webView)
+            loadCatalog("Tenor")
+            return
+        }
+
+        if (characterCollection == "Kaomojis" || characterCollection == "Textos" || characterCollection == "Copiados") {
+            val items = when (characterCollection) {
+                "Kaomojis" -> activeCategory.split("|").filter { it.isNotBlank() }
+                "Textos" -> activeCategory.split("|").filter { it.isNotBlank() }
+                else -> {
+                    val prefs = getSharedPreferences("teclado_midia", Context.MODE_PRIVATE)
+                    (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
+                }
+            }
+            val contentScroll = ScrollView(this).apply {
+                isFillViewport = true
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            }
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+            }
+            items.chunked(2).forEach { group ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                group.forEach { item ->
+                    row.addView(compactLibraryTab(item.replace("\n", " ").take(34), false) {
+                        commitText(if (characterCollection == "Textos" || characterCollection == "Copiados") item else "$item ")
+                    }.apply {
+                        textSize = 11f
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            setMargins(dp(2), dp(2), dp(2), dp(2))
+                        }
+                    })
+                }
+                content.addView(row)
+            }
+            if (items.isEmpty()) content.addView(TextView(this).apply {
+                text = "Ainda não há textos salvos. Use a função de salvar texto na área de ferramentas."
+                setTextColor(panelMutedTextColor); textSize = 11f; setPadding(dp(8), dp(12), dp(8), dp(8))
+            })
+            contentScroll.addView(content)
+            keysContainer.addView(contentScroll)
+            return
         }
 
         val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = true }
@@ -925,11 +1244,23 @@ class SuperKeyboardService : InputMethodService() {
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
+    private fun playVibrationFeedback(view: View? = null): Boolean {
+        if (!keyVibrationEnabled) return false
+        return runCatching {
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (android.os.Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(24, 180))
+                else vibrator.vibrate(24)
+                true
+            } else {
+                val target = view ?: if (::keysContainer.isInitialized) keysContainer else null
+                target?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) ?: false
+            }
+        }.getOrDefault(false)
+    }
+
     private fun playKeyFeedback(view: View) {
-        if (keyVibrationEnabled) {
-            // LONG_PRESS gera um retorno tátil mais perceptível que KEYBOARD_TAP.
-            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        }
+        if (keyVibrationEnabled) playVibrationFeedback(view)
         if (keySoundEnabled) playKeyboardSound()
     }
 
@@ -1057,16 +1388,333 @@ class SuperKeyboardService : InputMethodService() {
                 selectedCharacterCategory = "Rostos e emoções"
                 renderKeyboardKeys()
             }
-            "ESPAÇO" -> commitText(" ")
+            "ESPAÇO" -> commitSpaceWithCorrection()
             "↵" -> handleEnterKey()
             else -> {
                 commitTypedText(key)
+                updateSuggestions()
                 if (keyLayer == 0 && shiftState == 1) {
                     shiftState = 0
                     renderKeyboardKeys()
                 }
             }
         }
+    }
+
+    private val commonWords = setOf("a","o","as","os","de","do","da","e","é","em","um","uma","para","por","com","que","não","sim","eu","você","voce","ele","ela","nós","eles","elas","meu","minha","seu","sua","isso","essa","aqui","como","quando","onde","porque","mas","mais","muito","bem","bom","boa","dia","noite","hoje","amanhã","obrigado","obrigada","tudo","casa","trabalho","amor","vida","tempo","fazer","ser","estar","ter","ir","vai","vou","foi","está","estou","quero","quer","pode","posso","favor","mensagem","texto","teclado","celular","água","comida","preciso","ajuda","consegue","agora","depois","antes","também","ainda","sempre","nunca","talvez","certo","errado","gosto","gostei","amo","amigo","amiga","família","filho","filha","mãe","pai","mulher","homem","pessoa","carro","rua","cidade","Brasil","português","inglês","espanhol","dinheiro","conta","comprar","vender","estudar","aprender","trabalhar","completo","projeto","ideia","ferramenta","palavra","palavras","correção","automática","sugestão","digitação")
+    private val commonCorrections = mapOf("vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque", "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado")
+    private val extendedWords = ("agora ainda alguém alguma algumas alguns antes depois acima abaixo abrir abraço aceitar achar acordar adicionar ajudar alegria amanhã amor amigos amizade ano anos aprender atenção atividade atualizar aula aulas beleza bom bons buscar cabeça cada caminho caminhos capaz carinho casa casas celular certeza chegar cidade cidades claro clicar cliente comigo começar comentário comprar computador conseguir continuar contar conversa coração correção correto criar criança crianças curso cursos dar data deixar dentro desenvolvimento dia dias diferente dinheiro direito dizer dúvida dúvidas editar educação ela elas ele eles encontrar energia entender então escrever exemplo explicar fácil família favor felicidade ferramenta ferramentas fazer falar falta favor favorito feliz ficar filho filha final funcionar futuro ganhar gente gostar grande grupo guardar hoje homem hora horas ideia ideias importante incluir informação instalar internet jogo jogar junto lado ler legal lembrar livre lugar lugares mãe maior mais melhor mensagem mesmo meu minha minhas meus momento mundo música nada negócio nome normal novo nova nunca número obrigado obrigada onde online opção opções palavra palavras papel parar parte passar pedir pensar pessoa pessoas pessoas pequena pequeno poder possível próximo próxima quando quero receber reconhecer rede resposta resolver resultado rotina saber sair saúde semana sempre ser serviço sistema situação sobre só solução som texto textos trabalho trabalhador trabalhar traduzir tudo último usar usuário usuário usuários valor vários você vocês vida vídeo vídeos voltar voltar")
+        .split(Regex("\\s+")).toSet()
+    private val nextWordFallback = ("que você e de para com não eu um uma o a os as por em no na do da dos das isso esse essa este esta ele ela nós vocês eles elas meu minha seu sua sua que como quando onde porque mas também muito bem bom boa agora hoje amanhã depois antes aqui ali fazer saber poder quero preciso estou está vai vou foi será pode consegue ajuda favor obrigado obrigada tudo certo mesmo mais ainda sempre talvez").split(Regex("\\s+")).distinct()
+    private fun currentWord(): String = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString().orEmpty().takeLastWhile { it.isLetter() }
+
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i + 1
+            for (j in b.indices) cur[j + 1] = minOf(cur[j] + 1, prev[j + 1] + 1, prev[j] + if (a[i] == b[j]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    private val phraseCorrections = mapOf(
+        "derrepente" to "de repente", "concerteza" to "com certeza",
+        "porisso" to "por isso", "apartir" to "a partir",
+        "nada haver" to "nada a ver", "mais melhor" to "melhor",
+        "a gente vamos" to "a gente vai", "a gente fomos" to "a gente foi"
+    )
+
+    private val correctionCache = LinkedHashMap<String, String?>()
+    private val personalWords = linkedSetOf<String>()
+    private fun dictionaryWords(): List<String> = (commonWords + extendedWords + personalWords).toList()
+    private fun bestCorrection(word: String): String? {
+        val w = word.lowercase(Locale("pt", "BR"))
+        if (systemSpellWord == w && systemSpellSuggestions.isNotEmpty()) return systemSpellSuggestions.first()
+        if (correctionCache.containsKey(w)) return correctionCache[w]
+        val result = commonCorrections[w] ?: if (w.length < 4 || w.length > 24 || w in personalWords) null else {
+            dictionaryWords().asSequence()
+                .filter { candidate -> candidate != w && kotlin.math.abs(candidate.length - w.length) <= 1 }
+                .filter { candidate -> candidate.firstOrNull() == w.firstOrNull() }
+                .map { it to editDistance(w, it) }
+                .filter { it.second == 1 }
+                .minByOrNull { it.second }?.first
+        }
+        if (correctionCache.size > 300) correctionCache.clear()
+        correctionCache[w] = result
+        return result
+    }
+
+    private val nextWordPredictions = mapOf(
+        "bom" to listOf("dia", "trabalho", "demais", "para", "que", "com"),
+        "boa" to listOf("noite", "tarde", "sorte", "semana", "ideia", "notícia"),
+        "muito" to listOf("obrigado", "bem", "bom", "legal", "importante", "interessante"),
+        "por" to listOf("favor", "isso", "que", "causa", "aqui", "enquanto"),
+        "quero" to listOf("saber", "aprender", "fazer", "entender", "ver", "conseguir"),
+        "preciso" to listOf("de", "ajuda", "saber", "fazer", "resolver", "entender"),
+        "estou" to listOf("aqui", "tentando", "fazendo", "com", "bem", "pronto"),
+        "como" to listOf("fazer", "funciona", "você", "posso", "conseguir", "resolver"),
+        "voce" to listOf("pode", "quer", "consegue", "sabe", "vai", "está"),
+        "você" to listOf("pode", "quer", "consegue", "sabe", "vai", "está"),
+        "a" to listOf("gente", "casa", "vida", "ideia", "hora", "partir"),
+        "até" to listOf("mais", "amanhã", "logo", "depois", "aqui", "agora"),
+        "obrigado" to listOf("pela", "ajuda", "mesmo", "por", "de", "a você"),
+        "obrigada" to listOf("pela", "ajuda", "mesmo", "por", "de", "a você"),
+        "está" to listOf("tudo", "bem", "certo", "pronto", "funcionando", "aqui"),
+        "tudo" to listOf("bem", "certo", "bom", "ótimo", "pronto", "funcionando"),
+        "eu" to listOf("quero", "vou", "posso", "preciso", "gosto", "estou"),
+        "não" to listOf("sei", "quero", "consigo", "posso", "gosto", "tem"),
+        "sim" to listOf("pode", "quero", "claro", "também", "vou", "está"),
+        "quando" to listOf("você", "eu", "for", " puder", "chegar", "começar"),
+        "onde" to listOf("fica", "está", "posso", "você", "vamos", "encontrar"),
+        "depois" to listOf("eu", "você", "a gente", "vamos", "posso", "vejo"),
+        "hoje" to listOf("vou", "eu", "tem", "está", "preciso", "quero"),
+        "amanhã" to listOf("vou", "eu", "a gente", "tem", "pode", "vamos"),
+        "porque" to listOf("eu", "você", "não", "sim", "estou", "preciso"),
+        "para" to listOf("você", "mim", "fazer", "que", "isso", "ajudar"),
+        "com" to listOf("você", "isso", "ele", "ela", "meu", "minha"),
+        "se" to listOf("você", "eu", "for", "quiser", "puder", "precisar"),
+        "meu" to listOf("amigo", "amor", "celular", "trabalho", "projeto", "teclado"),
+        "minha" to listOf("casa", "vida", "família", "ideia", "mensagem", "conta"),
+        "vamos" to listOf("fazer", "ver", "lá", "começar", "continuar", "resolver"),
+        "pode" to listOf("ser", "fazer", "me", "ajudar", "mandar", "enviar"),
+        "vai" to listOf("ser", "dar", "ficar", "funcionar", "fazer", "acontecer"),
+        "gostaria" to listOf("de", "de saber", "de fazer", "de ver", "que", "muito"),
+        "tenho" to listOf("que", "um", "uma", "mais", "certeza", "vontade"),
+        "acho" to listOf("que", "que sim", "que não", "melhor", "isso", "ótimo"),
+        "só" to listOf("que", "mais", "um", "uma", "preciso", "quero")
+    )
+
+    private fun updateSuggestions() {
+        if (!::candidateRow.isInitialized) return
+        suggestionHandler.removeCallbacksAndMessages(null)
+        suggestionHandler.postDelayed({ renderSuggestionsNow() }, 100)
+    }
+
+    private fun renderSuggestionsNow() {
+        if (!::candidateRow.isInitialized || !::candidateScroll.isInitialized) return
+        candidateRow.removeAllViews()
+        if (!suggestionsEnabled || emojiPanelActive || settingsPageActive) {
+            candidateScroll.visibility = View.GONE
+            return
+        }
+        val ic = currentInputConnection
+        val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
+        val trimmed = before.trimEnd()
+        val word = currentWord().lowercase(Locale("pt", "BR"))
+        requestSystemSpellCheck(word)
+        val completedWord = if (word.isBlank() && trimmed.length < before.length) trimmed.takeLastWhile { it.isLetter() }.lowercase(Locale("pt", "BR")) else ""
+        val choices = linkedSetOf<String>()
+        val previous = trimmed.lowercase(Locale("pt", "BR")).split(Regex("\\s+")).filter { it.isNotBlank() }.takeLast(2)
+        val key = previous.joinToString(" ")
+        if (word.isBlank()) {
+            nextWordPredictions[key]?.forEach { choices.add(it) }
+            if (choices.isEmpty()) previous.lastOrNull()?.let { nextWordPredictions[it]?.forEach { p -> choices.add(p) } }
+            // Mantém a faixa viva mesmo quando não existe uma previsão contextual.
+            nextWordFallback.forEach { choices.add(it) }
+        } else {
+            if (systemSpellWord == word) systemSpellSuggestions.forEach { if (it != word) choices.add(it) }
+            commonCorrections[word]?.let { choices.add(it) }
+            bestCorrection(word)?.let { if (it != word) choices.add(it) }
+            dictionaryWords().asSequence()
+                .filter { it.startsWith(word) && it != word }
+                .sortedBy { it.length }
+                .take(12)
+                .forEach { choices.add(it) }
+            if (choices.size < 8) nextWordFallback.filter { it.startsWith(word) }.forEach { choices.add(it) }
+        }
+
+        val flaggedWord = when {
+            word.isNotBlank() && (commonCorrections.containsKey(word) || bestCorrection(word) != null || (systemSpellWord == word && systemSpellSuggestions.isNotEmpty())) -> word
+            completedWord.isNotBlank() && (commonCorrections.containsKey(completedWord) || bestCorrection(completedWord) != null) -> completedWord
+            else -> ""
+        }
+        if (flaggedWord.isNotBlank()) {
+            val best = bestCorrection(flaggedWord)
+            val warningLabel = if (best != null && best != flaggedWord) "⚠ " + flaggedWord + " → " + best else "⚠ " + flaggedWord
+            val warning = makeBarBtn(warningLabel, "#7F1D1D") {
+                showWordCorrections(flaggedWord, word.isBlank())
+            }.apply {
+                setOnLongClickListener {
+                    personalWords.add(flaggedWord)
+                    getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                        .putStringSet("personal_words_pt", personalWords.toSet()).apply()
+                    correctionCache.remove(flaggedWord)
+                    Toast.makeText(this@SuperKeyboardService, "Palavra adicionada ao dicionário pessoal", Toast.LENGTH_SHORT).show()
+                    updateSuggestions()
+                    true
+                }
+            }
+            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+            candidateRow.addView(warning)
+        }
+
+        if (choices.isEmpty()) nextWordFallback.forEach { choices.add(it) }
+        candidateScroll.visibility = View.VISIBLE
+        candidateScroll.post { candidateScroll.fullScroll(View.FOCUS_LEFT) }
+        choices.take(24).forEach { candidate ->
+            val isCorrection = word.isNotBlank() && (commonCorrections[word] == candidate || bestCorrection(word) == candidate)
+            val button = makeBarBtn(candidate, if (isCorrection) "#1D4ED8" else "#27272A") {
+                val connection = currentInputConnection ?: return@makeBarBtn
+                if (word.isNotBlank()) connection.deleteSurroundingText(word.length, 0)
+                commitTypedText(candidate)
+                // Cada seleção conclui a palavra e já prepara a próxima.
+                commitText(" ")
+                updateSuggestions()
+            }
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+            candidateRow.addView(button)
+        }
+    }
+
+    private fun showWordCorrections(word: String, completedWithSpace: Boolean) {
+        val normalized = word.lowercase(Locale("pt", "BR"))
+        val options = linkedSetOf<String>()
+        if (systemSpellWord == normalized) systemSpellSuggestions.forEach { options.add(it) }
+        commonCorrections[normalized]?.let { options.add(it) }
+        bestCorrection(normalized)?.let { if (it != normalized) options.add(it) }
+        dictionaryWords().asSequence()
+            .filter { it.firstOrNull() == normalized.firstOrNull() && kotlin.math.abs(it.length - normalized.length) <= 1 }
+            .map { it to editDistance(normalized, it) }
+            .filter { it.second == 1 && it.first != normalized }
+            .take(5)
+            .forEach { options.add(it.first) }
+        if (options.isEmpty()) {
+            Toast.makeText(this, "Não encontrei uma correção segura para essa palavra.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Corrigir “$word”")
+            .setItems(options.toTypedArray()) { _, index ->
+                val ic = currentInputConnection ?: return@setItems
+                val extraSpace = if (completedWithSpace) 1 else 0
+                ic.deleteSurroundingText(word.length + extraSpace, 0)
+                commitTypedText(options.elementAt(index))
+                commitText(" ")
+                updateSuggestions()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun commitSpaceWithCorrection() {
+        val ic = currentInputConnection
+        val word = currentWord()
+        val before = ic?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+        val lower = before.lowercase(Locale("pt", "BR"))
+        val phrase = phraseCorrections.entries.firstOrNull { lower.endsWith(it.key) }
+        if (phrase != null) {
+            ic?.deleteSurroundingText(phrase.key.length, 0)
+            commitTypedText(phrase.value)
+        } else if (autoCorrectEnabled && word.isNotBlank()) {
+            val corrected = bestCorrection(word)
+            if (corrected != null && corrected != word.lowercase(Locale("pt", "BR"))) {
+                ic?.deleteSurroundingText(word.length, 0)
+                commitTypedText(corrected)
+            }
+        }
+        commitText(" ")
+        updateSuggestions()
+    }
+
+    private fun launchVoiceInput() {
+        runCatching { startActivity(Intent(this, SpeechCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { Toast.makeText(this, "Não foi possível abrir o reconhecimento de voz.", Toast.LENGTH_SHORT).show() }
+    }
+    private fun translateCurrentText() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString()
+        val source = selected?.takeIf { it.isNotBlank() } ?: ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+        if (source.isBlank()) { Toast.makeText(this, "Digite ou selecione um texto para traduzir.", Toast.LENGTH_SHORT).show(); return }
+        val languages = arrayOf("Inglês", "Espanhol", "Português")
+        val codes = arrayOf("en", "es", "pt")
+        android.app.AlertDialog.Builder(this).setTitle("Traduzir texto")
+            .setMessage("O texto será enviado ao serviço MyMemory para tradução. Escolha o idioma de destino.")
+            .setItems(languages) { _, index ->
+                Thread {
+                    try {
+                        val encoded = java.net.URLEncoder.encode(source, "UTF-8")
+                        val url = java.net.URL("https://api.mymemory.translated.net/get?q=" + encoded + "&langpair=pt%7C" + codes[index])
+                        val conn = url.openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 10000
+                        conn.readTimeout = 10000
+                        val translated = org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getJSONObject("responseData").getString("translatedText")
+                        conn.disconnect()
+                        Handler(Looper.getMainLooper()).post {
+                            android.app.AlertDialog.Builder(this).setTitle("Tradução · " + languages[index]).setMessage(translated)
+                                .setPositiveButton("Inserir") { _, _ -> if (!selected.isNullOrBlank()) ic.commitText(translated, 1) else commitTypedText(translated) }
+                                .setNegativeButton("Fechar", null).show()
+                        }
+                    } catch (_: Exception) { Handler(Looper.getMainLooper()).post { Toast.makeText(this, "Falha na tradução. Verifique a conexão.", Toast.LENGTH_LONG).show() } }
+                }.start()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun captureClipboardText() {
+        val manager = clipboardManager ?: return
+        val value = runCatching { if (manager.hasPrimaryClip() && manager.primaryClip!!.itemCount > 0) manager.primaryClip!!.getItemAt(0).coerceToText(this).toString() else "" }.getOrDefault("")
+        if (value.isNotBlank() && getSharedPreferences("teclado_midia", Context.MODE_PRIVATE).getString("clip_0", null) != value) saveMediaHistory(value)
+    }
+
+    private fun deletePreviousWord() {
+        val before = currentInputConnection?.getTextBeforeCursor(100,0)?.toString().orEmpty()
+        val count = before.takeLastWhile { !it.isWhitespace() }.length
+        if (count > 0) currentInputConnection?.deleteSurroundingText(count,0)
+        updateSuggestions()
+    }
+    private fun decodeSwipePath(path: List<PointF>): String {
+        if (path.isEmpty() || swipeKeyRects.isEmpty()) return ""
+        val out = StringBuilder()
+        var previous = ""
+        val maxDistance = dp(31).toFloat()
+
+        // Interpola os pontos para não perder letras quando o Android entrega
+        // poucos eventos ACTION_MOVE durante um deslize rápido.
+        val sampled = ArrayList<PointF>()
+        sampled.add(path.first())
+        path.zipWithNext().forEach { (a, b) ->
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            val steps = (length / dp(7).toFloat()).toInt().coerceAtLeast(1)
+            for (i in 1..steps) {
+                val t = i.toFloat() / steps
+                sampled.add(PointF(a.x + dx * t, a.y + dy * t))
+            }
+        }
+
+        sampled.forEach { point ->
+            val nearest = swipeKeyRects.entries.minByOrNull { (_, rect) ->
+                val dx = point.x - rect.centerX()
+                val dy = point.y - rect.centerY()
+                dx * dx + dy * dy
+            } ?: return@forEach
+            val rect = nearest.value
+            val distance = kotlin.math.hypot(
+                (point.x - rect.centerX()).toDouble(),
+                (point.y - rect.centerY()).toDouble()
+            )
+            // O limite menor evita que espaços entre teclas sejam classificados
+            // como letras distantes e gerem sequências aleatórias.
+            if (distance <= maxDistance && nearest.key != previous) {
+                out.append(nearest.key)
+                previous = nearest.key
+            }
+        }
+        val raw = out.toString().lowercase(Locale("pt", "BR"))
+        if (raw.length < 2) return raw
+        val match = commonWords.asSequence()
+            .filter { kotlin.math.abs(it.length - raw.length) <= 2 }
+            .map { it to editDistance(raw, it) }
+            .filter { it.second <= maxOf(1, raw.length / 3) }
+            .sortedWith(compareBy<Pair<String, Int>> { it.second }.thenBy { kotlin.math.abs(it.first.length - raw.length) })
+            .firstOrNull()
+        return match?.first ?: raw
     }
 
     private fun handleEnterKey() {
@@ -1085,44 +1733,118 @@ class SuperKeyboardService : InputMethodService() {
         val deleteOne = {
             val ic = currentInputConnection
             if (ic != null) {
-                val sel = ic.getSelectedText(0)
-                if (!sel.isNullOrEmpty()) ic.commitText("", 1)
+                val selected = ic.getSelectedText(0)
+                if (!selected.isNullOrEmpty()) ic.commitText("", 1)
                 else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }
         }
         val repeater = object : Runnable {
-            override fun run() {
-                deleteOne()
-                repeatHandler.postDelayed(this, 55)
-            }
+            override fun run() { deleteOne(); repeatHandler.postDelayed(this, 85) }
         }
         btn.setOnTouchListener { v, ev ->
-            when (ev.action) {
+            when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
                     playKeyFeedback(v)
                     deleteOne()
-                    repeatHandler.postDelayed(repeater, 250)
+                    repeatHandler.postDelayed(repeater, 420)
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
+                    v.isPressed = false
+                    repeatHandler.removeCallbacks(repeater)
+                    v.performClick()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
                     repeatHandler.removeCallbacks(repeater)
                     true
                 }
-                else -> false
+                else -> true
             }
         }
+    }
+
+    private fun showEditorPanel() {
+        dropdownTitle.text = "Painel de edição"
+        dropdownGrid.removeAllViews()
+        val hint = TextView(this).apply {
+            text = "Cursor, seleção precisa e ações de texto — separado da tecla apagar"
+            setTextColor(Color.LTGRAY)
+            textSize = 11f
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        dropdownGrid.addView(hint)
+        var row: LinearLayout? = null
+        fun addAction(label: String, callback: () -> Unit) {
+            if (row == null || row!!.childCount >= 3) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                dropdownGrid.addView(row)
+            }
+            val button = makeBarBtn(label, "#263449", callback).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+            }
+            row?.addView(button)
+        }
+        fun moveCursor(key: Int) = sendDownUpKeyEvents(key)
+        fun selectRange(toStart: Boolean) {
+            val ic = currentInputConnection ?: return
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+            val cursor = extracted.startOffset + extracted.selectionEnd
+            val before = ic.getTextBeforeCursor(100000, 0)?.length ?: extracted.selectionEnd
+            val target = if (toStart) (cursor - before).coerceAtLeast(0) else cursor + (ic.getTextAfterCursor(100000, 0)?.length ?: 0)
+            ic.setSelection(if (toStart) target else cursor, if (toStart) cursor else target)
+        }
+        addAction("← Cursor", { moveCursor(KeyEvent.KEYCODE_DPAD_LEFT) })
+        addAction("Cursor →", { moveCursor(KeyEvent.KEYCODE_DPAD_RIGHT) })
+        addAction("↑ Linha", { moveCursor(KeyEvent.KEYCODE_DPAD_UP) })
+        addAction("↓ Linha", { moveCursor(KeyEvent.KEYCODE_DPAD_DOWN) })
+        addAction("Selecionar tudo", { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) })
+        addAction("Selecionar início", { selectRange(true) })
+        addAction("Selecionar fim", { selectRange(false) })
+        addAction("Selecionar palavra", {
+            val ic = currentInputConnection
+            val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+            if (ic != null && extracted != null) {
+                val text = extracted.text?.toString().orEmpty()
+                val cursor = extracted.selectionEnd.coerceIn(0, text.length)
+                var start = cursor
+                var end = cursor
+                while (start > 0 && text[start - 1].isLetterOrDigit()) start--
+                while (end < text.length && text[end].isLetterOrDigit()) end++
+                if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
+            }
+        })
+        addAction("Selecionar linha", {
+            val ic = currentInputConnection
+            val extracted = ic?.getExtractedText(ExtractedTextRequest(), 0)
+            if (ic != null && extracted != null) {
+                val text = extracted.text?.toString().orEmpty()
+                val cursor = extracted.selectionEnd.coerceIn(0, text.length)
+                val start = (text.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0)) + 1).coerceAtLeast(0)
+                val nextBreak = text.indexOf('\n', cursor)
+                val end = if (nextBreak >= 0) nextBreak else text.length
+                if (end > start) ic.setSelection(extracted.startOffset + start, extracted.startOffset + end)
+            }
+        })
+        addAction("Copiar", { currentInputConnection?.performContextMenuAction(android.R.id.copy) })
+        addAction("Recortar", { currentInputConnection?.performContextMenuAction(android.R.id.cut) })
+        addAction("Colar", { currentInputConnection?.performContextMenuAction(android.R.id.paste) })
+        addAction("Apagar seleção", { currentInputConnection?.commitText("", 1) })
+        addAction("Fechar", { closeDropdown() })
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
     }
 
     // ==================== ABAS E FERRAMENTAS DA BARRA ====================
     private fun getTabs(): List<FuncTab> = listOf(
         FuncTab("texto", "Texto",
             listOf(
-                "N" to { transformSel { toUnicodeBold(it) } },
-                "I" to { transformSel { toUnicodeItalic(it) } },
-                "S" to { transformSel { addCombining(it, '\u0332') } },
-                "abc" to { transformSel { addCombining(it, '\u0336') } }
+                "N" to { toggleInlineStyle("Negrito") },
+                "I" to { toggleInlineStyle("Itálico") },
+                "S" to { toggleInlineStyle("Sublinhado") },
+                "abc" to { toggleInlineStyle("Riscado") }
             ),
             listOf(
                 ToolGroup("Transferência ▾", listOf(
@@ -1249,6 +1971,215 @@ class SuperKeyboardService : InputMethodService() {
         ))
     )
 
+    // ==================== CENTRAL DE CONTEÚDO ====================
+    private fun showMediaHub(section: String = "Início") {
+        openDropdownTitle = "Central de conteúdo"
+        dropdownTitle.text = "Central de conteúdo · $section"
+        dropdownGrid.removeAllViews()
+        (dropdownGrid.parent as? ScrollView)?.let { scroller ->
+            scroller.layoutParams = scroller.layoutParams.apply { height = dp(190) }
+            scroller.requestLayout()
+        }
+        fun heading(value: String) {
+            dropdownGrid.addView(TextView(this).apply {
+                text = value; setTextColor(Color.WHITE); textSize = 12f
+                setTypeface(null, Typeface.BOLD); setPadding(dp(7), dp(8), dp(7), dp(4))
+            })
+        }
+        fun note(value: String) {
+            dropdownGrid.addView(TextView(this).apply {
+                text = value; setTextColor(Color.LTGRAY); textSize = 10.5f
+                setPadding(dp(7), 0, dp(7), dp(6))
+            })
+        }
+        fun action(label: String, color: String = "#27272A", fn: () -> Unit) {
+            dropdownGrid.addView(makeBarBtn(label, color, fn).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(dp(4), dp(2), dp(4), dp(2))
+                }
+            })
+        }
+        val sections = listOf("GIFs", "Figurinhas", "Emojis", "Kaomojis", "Textos", "Copiados")
+        val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sections.forEach { item ->
+            navRow.addView(makeBarBtn(if (item == section) "✓ $item" else item, if (item == section) "#1D4ED8" else "#27272A") {
+                showMediaHub(item)
+            })
+        }
+        navScroll.addView(navRow)
+        dropdownGrid.addView(navScroll)
+
+        when (section) {
+            "GIFs" -> {
+                heading("🎞 Encontre GIFs para compartilhar")
+                note("A busca abre o catálogo externo. Escolha um GIF e use Compartilhar no aplicativo desejado.")
+                val query = EditText(this).apply {
+                    hint = "Pesquisar GIF: feliz, amor, reação..."
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                    }
+                }
+                dropdownGrid.addView(query)
+                val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                buttons.addView(makeBarBtn("Buscar no Tenor", "#2563EB") {
+                    openMediaUrl("https://tenor.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "reactions" }) + "-gifs")
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                buttons.addView(makeBarBtn("Buscar no GIPHY", "#7C3AED") {
+                    openMediaUrl("https://giphy.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "reactions" }))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                dropdownGrid.addView(buttons)
+                heading("Pesquisas rápidas")
+                val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                listOf("Bom dia", "Obrigado", "Rindo", "Amor", "Parabéns", "Surpreso").forEach { value ->
+                    quick.addView(makeBarBtn(value, "#27272A") { query.setText(value) })
+                }
+                dropdownGrid.addView(quick)
+            }
+            "Figurinhas" -> {
+                heading("🧩 Figurinhas e stickers")
+                note("Pesquise coleções externas. O envio de imagem depende do suporte do aplicativo de destino.")
+                val query = EditText(this).apply {
+                    hint = "Pesquisar figurinha: amor, engraçada..."
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                    }
+                }
+                dropdownGrid.addView(query)
+                action("🔎 Buscar stickers no Tenor", "#2563EB") {
+                    openMediaUrl("https://tenor.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "funny" }) + "-stickers")
+                }
+                action("🔎 Buscar stickers no GIPHY", "#7C3AED") {
+                    openMediaUrl("https://giphy.com/stickers/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "funny" }))
+                }
+                heading("Figurinhas de texto para inserir")
+                listOf("😂 EU NÃO AGUENTO 😂", "❤️ TE ADORO ❤️", "🔥 FICOU INCRÍVEL 🔥", "👏 BOA!", "🥹 QUE FOFO!", "🚀 PARTIU!", "💯 É ISSO!", "🤝 FECHOU!").forEach { sticker ->
+                    action(sticker) { commitText(sticker + " ") }
+                }
+            }
+            "Emojis" -> {
+                heading("😀 Biblioteca de emojis")
+                val groups = linkedMapOf(
+                    "Rostos" to "😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️",
+                    "Corações" to "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟",
+                    "Gestos" to "👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 👏 🙌 👐 🤲 🙏",
+                    "Animais" to "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦄 🐝 🦋 🐢 🐬 🐳",
+                    "Comida" to "🍎 🍊 🍋 🍉 🍇 🍓 🫐 🍒 🍍 🥭 🍌 🍕 🍔 🍟 🌭 🍿 🥐 🥖 🧀 🍰 🎂 🍫 ☕ 🧋",
+                    "Símbolos" to "✨ ⭐ 🌟 💫 🔥 💥 💯 🎉 🎊 🎁 🏆 ✅ ☑️ ❌ ⚠️ 💡 ❤️‍🔥 ♻️ 🔔"
+                )
+                groups.forEach { (name, values) ->
+                    heading(name)
+                    values.split(" ").chunked(6).forEach { group ->
+                        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        group.forEach { emoji ->
+                            row.addView(makeBarBtn(emoji, "#27272A") { commitText(emoji) }.apply {
+                                textSize = 20f; setPadding(dp(5), dp(5), dp(5), dp(5))
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    setMargins(dp(1), dp(1), dp(1), dp(1))
+                                }
+                            })
+                        }
+                        dropdownGrid.addView(row)
+                    }
+                }
+            }
+            "Kaomojis" -> {
+                heading("😊 Expressões japonesas")
+                note("Toque para inserir. São caracteres de texto compatíveis com a maioria dos aplicativos.")
+                listOf(
+                    "(｡♥‿♥｡)", "(づ｡◕‿‿◕｡)づ", "¯\\_(ツ)_/¯", "(╥﹏╥)", "(ง'̀-'́)ง",
+                    "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "(¬‿¬)", "(ಥ﹏ಥ)", "(☞ﾟヮﾟ)☞", "ᕕ( ᐛ )ᕗ",
+                    "(づ￣ ³￣)づ", "(っ˘з(˘⌣˘ )", "(•̀ᴗ•́)و", "(๑˃ᴗ˂)ﻭ", "(ಥ_ಥ)",
+                    "٩(◕‿◕｡)۶", "(ﾉಥ益ಥ)ﾉ", "ʕ•ᴥ•ʔ", "(=^･ω･^=)", "ヽ(・∀・)ﾉ",
+                    "(☞ ͡° ͜ʖ ͡°)☞", "(｡•̀ᴗ-)✧", "(￣▽￣)"
+                ).forEach { face -> action(face) { commitText(face + " ") } }
+            }
+            "Textos" -> {
+                heading("💬 Respostas rápidas e textos prontos")
+                note("Toque em uma frase para inserir no campo em que está digitando.")
+                listOf(
+                    "Bom dia! Que seu dia seja incrível. ☀️", "Boa tarde! Tudo bem por aí? 😊",
+                    "Boa noite! Descanse bem. 🌙", "Obrigado pela atenção! 🙏",
+                    "Perfeito, combinado! 🤝", "Já estou verificando e te retorno.",
+                    "Pode deixar, vou resolver isso.", "Parabéns! Muitas felicidades! 🎉",
+                    "Fiquei muito feliz com a notícia! ❤️", "Desculpe pela demora em responder.",
+                    "Estou a caminho! 🚗", "Até mais! Tenha um ótimo dia!"
+                ).forEach { phrase -> action(phrase) { commitText(phrase) } }
+                val custom = EditText(this).apply {
+                    hint = "Escreva uma frase personalizada..."
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                    }
+                }
+                dropdownGrid.addView(custom)
+                action("Inserir meu texto") { if (custom.text.isNotBlank()) commitText(custom.text.toString()) }
+            }
+            "Copiados" -> {
+                heading("📋 Histórico local de textos")
+                note("O histórico só guarda conteúdo quando você toca em Salvar seleção ou Importar área de transferência.")
+                val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                action("＋ Salvar texto selecionado", "#2563EB") {
+                    if (selected.isBlank()) Toast.makeText(this, "Selecione um texto primeiro.", Toast.LENGTH_SHORT).show()
+                    else { saveMediaHistory(selected); showMediaHub("Copiados") }
+                }
+                action("📥 Importar área de transferência", "#374151") {
+                    val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val clip = manager.primaryClip
+                    val value = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
+                    if (value.isBlank()) Toast.makeText(this, "A área de transferência está vazia.", Toast.LENGTH_SHORT).show()
+                    else { saveMediaHistory(value); showMediaHub("Copiados") }
+                }
+                val prefs = getSharedPreferences("teclado_midia", Context.MODE_PRIVATE)
+                val history = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
+                if (history.isEmpty()) note("Ainda não há textos salvos.")
+                history.forEachIndexed { index, value ->
+                    action("\${index + 1}. " + value.replace("\n", " ").take(58)) { commitText(value) }
+                }
+                if (history.isNotEmpty()) action("🗑 Limpar histórico", "#7F1D1D") {
+                    val edit = prefs.edit()
+                    (0 until 20).forEach { edit.remove("clip_$it") }
+                    edit.apply()
+                    showMediaHub("Copiados")
+                }
+            }
+            else -> {
+                heading("Central de conteúdo")
+                note("Escolha uma categoria na faixa acima: GIFs, figurinhas, emojis, kaomojis, textos prontos ou copiados.")
+            }
+        }
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
+    }
+
+    private fun saveMediaHistory(value: String) {
+        val clean = value.trim()
+        if (clean.isBlank()) return
+        val prefs = getSharedPreferences("teclado_midia", Context.MODE_PRIVATE)
+        val old = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
+        val updated = (listOf(clean) + old.filter { it != clean }).take(20)
+        val edit = prefs.edit()
+        (0 until 20).forEach { edit.remove("clip_$it") }
+        updated.forEachIndexed { index, text -> edit.putString("clip_$index", text) }
+        edit.apply()
+    }
+
+    private fun openMediaUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível abrir o catálogo. Verifique sua conexão.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun saveKeyboardSetting(key: String, value: String) {
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString(key, value).apply()
     }
@@ -1262,87 +2193,173 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showKeyboardSettings() {
-        val options = mutableListOf<Pair<String, () -> Unit>>()
+        settingsPageActive = true
+        openDropdownTitle = "Configurações"
+        dropdownTitle.text = "⚙ Configurações do teclado"
+        dropdownGrid.removeAllViews()
+
+        // A página ocupa toda a janela do teclado; as teclas e barras ficam ocultas
+        // até o usuário fechar as configurações.
+        ctxScroll.visibility = View.GONE
+        tabsScroll.visibility = View.GONE
+        toolsScroll.visibility = View.GONE
+        candidateScroll.visibility = View.GONE
+        keysContainer.visibility = View.GONE
+        dropdownPanel.visibility = View.VISIBLE
+        val root = dropdownPanel.parent as? LinearLayout
+        root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(18))
+        }
+        var activeCategory: LinearLayout? = null
+        var expandedCategory = "APARÊNCIA"
+        fun section(title: String) {
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = if (title == expandedCategory) View.VISIBLE else View.GONE
+                setPadding(dp(4), dp(2), dp(4), dp(8))
+                tag = "settings_content:$title"
+            }
+            val header = TextView(this).apply {
+                text = (if (title == expandedCategory) "▾  " else "▸  ") + title
+                setTextColor(Color.parseColor("#2563EB"))
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(12), dp(13), dp(10), dp(13))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#E8EEF7"))
+                    cornerRadius = dp(8).toFloat()
+                    setStroke(dp(1), Color.parseColor("#CBD5E1"))
+                }
+                tag = "settings_header:$title"
+                setOnClickListener {
+                    expandedCategory = if (expandedCategory == title) "" else title
+                    for (i in 0 until page.childCount) {
+                        val child = page.getChildAt(i)
+                        if (child.tag == "settings_header:$title") {
+                            (child as? TextView)?.text = (if (expandedCategory == title) "▾  " else "▸  ") + title
+                        }
+                        if (child.tag == "settings_content:$title") child.visibility =
+                            if (expandedCategory == title) View.VISIBLE else View.GONE
+                    }
+                }
+            }
+            page.addView(header)
+            page.addView(content)
+            activeCategory = content
+        }
+        fun setting(label: String, action: () -> Unit) {
+            val selected = label.contains("✓") || label.endsWith(": Ligada") || label.endsWith(": Ligado") || label.endsWith(": Visível") || label.endsWith(": Claro")
+            val button = makeBarBtn(label, if (selected) "#DBEAFE" else "#F1F5F9", Color.parseColor(if (selected) "#1D4ED8" else "#1F2937")) { action() }
+            button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            }
+            (activeCategory ?: page).addView(button)
+        }
+
+        section("IDIOMA E LAYOUT")
         listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
-            options.add("Layout: $option" to {
-                keyboardLayout = option
-                saveKeyboardSetting("layout", option)
-                renderKeyboardKeys()
-            })
+            setting("Layout: $option" + if (keyboardLayout == option) " ✓" else "") {
+                keyboardLayout = option; saveKeyboardSetting("layout", option); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
         listOf("Português", "Espanhol", "Inglês").forEach { option ->
-            options.add("Idioma: $option" to {
-                keyboardLanguage = option
-                saveKeyboardSetting("language", option)
-                renderKeyboardKeys()
-            })
+            setting("Idioma: $option" + if (keyboardLanguage == option) " ✓" else "") {
+                keyboardLanguage = option; saveKeyboardSetting("language", option); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
+
+        section("DIGITAÇÃO E SUGESTÕES")
+        setting("Sugestões: " + if (suggestionsEnabled) "Ligadas" else "Desligadas") {
+            suggestionsEnabled = !suggestionsEnabled; saveKeyboardSetting("suggestions_enabled", suggestionsEnabled); showKeyboardSettings()
+        }
+        setting("Correção automática: " + if (autoCorrectEnabled) "Ligada" else "Desligada") {
+            autoCorrectEnabled = !autoCorrectEnabled; saveKeyboardSetting("auto_correct", autoCorrectEnabled); showKeyboardSettings()
+        }
+        setting("Linha numérica permanente: " + if (numberRowEnabled) "Ligada" else "Desligada") {
+            numberRowEnabled = !numberRowEnabled; saveKeyboardSetting("number_row_enabled", numberRowEnabled); renderKeyboardKeys(); showKeyboardSettings()
+        }
+        setting("Dicionário e sugestões de palavras") {
+            android.app.AlertDialog.Builder(this).setTitle("Sugestões de texto")
+                .setMessage("A faixa mostra até 24 opções, completa palavras enquanto você digita e oferece próximas palavras depois de cada espaço. A seleção sempre insere um espaço para continuar a frase.")
+                .setPositiveButton("Entendi", null).show()
+        }
+
+        section("APARÊNCIA")
         listOf("Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
-            options.add("Tema: $option" to {
-                keyboardTheme = option
-                saveKeyboardSetting("theme", option)
-                renderKeyboardKeys()
-            })
+            setting("Tema: $option" + if (keyboardTheme == option) " ✓" else "") {
+                keyboardTheme = option; saveKeyboardSetting("theme", option); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
-        options.add("🎨 Paleta universal de cores" to {
-            openUniversalColorPalette()
-        })
+        setting("Paleta universal de cores") { openUniversalColorPalette() }
         listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
-            options.add(("Tamanho das letras: ${scale}%" + if (keyFontScale == scale) " ✓" else "") to {
-                keyFontScale = scale
-                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_font_scale", scale).apply()
-                renderKeyboardKeys()
-                showKeyboardSettings()
-            })
+            setting("Tamanho das letras: $scale%" + if (keyFontScale == scale) " ✓" else "") {
+                keyFontScale = scale; saveKeyboardSetting("key_font_scale", scale); renderKeyboardKeys(); showKeyboardSettings()
+            }
         }
         listOf(36, 42, 46, 50, 60).forEach { height ->
-            options.add("Altura: ${height}dp" to {
-                keyHeight = height
-                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt("key_height", height).apply()
-                renderKeyboardKeys()
-            })
-        }
-        options.add("Tecla áé: ${if (showAccentKey) "Visível" else "Oculta"}" to {
-            showAccentKey = !showAccentKey
-            saveKeyboardSetting("show_accent_key", showAccentKey)
-            renderKeyboardKeys()
-            showKeyboardSettings()
-        })
-        options.add("Tecla 🌐: ${if (showLanguageKey) "Visível" else "Oculta"}" to {
-            showLanguageKey = !showLanguageKey
-            saveKeyboardSetting("show_language_key", showLanguageKey)
-            renderKeyboardKeys()
-            showKeyboardSettings()
-        })
-        options.add("Vibração: ${if (keyVibrationEnabled) "Ligada" else "Desligada"}" to {
-            keyVibrationEnabled = !keyVibrationEnabled
-            saveKeyboardSetting("key_vibration", keyVibrationEnabled)
-            showKeyboardSettings()
-        })
-        options.add("Som: ${if (keySoundEnabled) "Ligado" else "Desligado"}" to {
-            keySoundEnabled = !keySoundEnabled
-            saveKeyboardSetting("key_sound", keySoundEnabled)
-            if (keySoundEnabled) playKeyboardSound()
-            showKeyboardSettings()
-        })
-        options.add("🔊 Volume: ${keySoundVolume}%" to { showSoundVolumeDialog() })
-        options.add("▶ Testar som" to {
-            if (!keySoundEnabled) {
-                keySoundEnabled = true
-                saveKeyboardSetting("key_sound", true)
+            setting("Altura das teclas: ${height}dp" + if (keyHeight == height) " ✓" else "") {
+                keyHeight = height; saveKeyboardSetting("key_height", height); renderKeyboardKeys(); showKeyboardSettings()
             }
-            playKeyboardSound()
-            showKeyboardSettings()
-        })
-        keySoundStyles.forEach { style ->
-            options.add("${if (keySoundStyle == style) "✓ " else "▶ "}$style" to {
-                keySoundStyle = style
-                saveKeyboardSetting("key_sound_style", style)
-                playKeyboardSound()
-                showKeyboardSettings()
-            })
         }
-        openDropdown(ToolGroup("Personalizar teclado", options))
+
+        section("TECLAS E ACESSO RÁPIDO")
+        setting("Tecla de acentos: " + if (showAccentKey) "Visível" else "Oculta") {
+            showAccentKey = !showAccentKey; saveKeyboardSetting("show_accent_key", showAccentKey); renderKeyboardKeys(); showKeyboardSettings()
+        }
+        setting("Tecla de idiomas: " + if (showLanguageKey) "Visível" else "Oculta") {
+            showLanguageKey = !showLanguageKey; saveKeyboardSetting("show_language_key", showLanguageKey); renderKeyboardKeys(); showKeyboardSettings()
+        }
+
+        section("SONS E VIBRAÇÃO")
+        setting("Vibração: " + if (keyVibrationEnabled) "Ligada" else "Desligada") {
+            keyVibrationEnabled = !keyVibrationEnabled; saveKeyboardSetting("key_vibration", keyVibrationEnabled); showKeyboardSettings()
+        }
+        setting("Testar vibração") {
+            if (!keyVibrationEnabled) {
+                keyVibrationEnabled = true
+                saveKeyboardSetting("key_vibration", true)
+            }
+            val sent = playVibrationFeedback()
+            Toast.makeText(this@SuperKeyboardService, if (sent) "Comando de vibração enviado" else "Vibração indisponível: confira o aparelho", Toast.LENGTH_SHORT).show()
+            showKeyboardSettings()
+        }
+        setting("Som das teclas: " + if (keySoundEnabled) "Ligado" else "Desligado") {
+            keySoundEnabled = !keySoundEnabled; saveKeyboardSetting("key_sound", keySoundEnabled); showKeyboardSettings()
+        }
+        setting("Volume do som: $keySoundVolume%") { showSoundVolumeDialog() }
+        setting("Testar som") {
+            if (!keySoundEnabled) { keySoundEnabled = true; saveKeyboardSetting("key_sound", true) }
+            playKeyboardSound(); showKeyboardSettings()
+        }
+        keySoundStyles.forEach { style ->
+            setting((if (keySoundStyle == style) "✓ " else "") + "Som: " + style) {
+                keySoundStyle = style; saveKeyboardSetting("key_sound_style", style); playKeyboardSound(); showKeyboardSettings()
+            }
+        }
+
+        section("OUTRAS CONFIGURAÇÕES")
+        setting("Restaurar padrões iniciais") {
+            android.app.AlertDialog.Builder(this).setTitle("Restaurar padrões iniciais")
+                .setMessage("Restaurar tema claro, letras em 130%, vibração ligada e altura padrão das teclas? As demais preferências serão mantidas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Restaurar") { _, _ ->
+                    keyboardTheme = "Claro"; keyFontScale = 130; keyHeight = 46; keyVibrationEnabled = true
+                    saveKeyboardSetting("theme", keyboardTheme)
+                    saveKeyboardSetting("key_font_scale", keyFontScale)
+                    saveKeyboardSetting("key_height", keyHeight)
+                    saveKeyboardSetting("key_vibration", keyVibrationEnabled)
+                    renderKeyboardKeys(); showKeyboardSettings()
+                }.show()
+        }
+
+        dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        renderToolsRow()
     }
 
     private fun openUniversalColorPalette() {
@@ -1722,7 +2739,14 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.setBackgroundColor(runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: "#1C1C1F") }.getOrDefault(Color.parseColor("#1C1C1F")))
         toolsRow.removeAllViews()
         val tab = getTabs().find { it.id == activeTabId } ?: return
-        tab.quickBtns.forEach { (lbl, fn) -> toolsRow.addView(makeBarBtn(lbl, "#27272A", fn)) }
+        tab.quickBtns.forEach { (lbl, fn) ->
+            val style = when (lbl) { "N" -> "Negrito"; "I" -> "Itálico"; "S" -> "Sublinhado"; "abc" -> "Riscado"; else -> "" }
+            val selected = style.isNotEmpty() && activeInlineStyles.contains(style)
+            toolsRow.addView(makeBarBtn(lbl, if (selected || activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
+                fn()
+                renderToolsRow()
+            })
+        }
 
         if (viewModeSelects) {
             tab.groups.forEach { grp ->
@@ -1733,9 +2757,19 @@ class SuperKeyboardService : InputMethodService() {
             }
         } else {
             tab.groups.forEach { grp ->
-                grp.items.forEach { (lbl, fn) -> toolsRow.addView(makeBarBtn(lbl, "#27272A", fn)) }
+                grp.items.forEach { (lbl, fn) ->
+                    toolsRow.addView(makeBarBtn(lbl, if (activeFormatButton == lbl) "#1D4ED8" else "#27272A") {
+                        activeFormatButton = lbl
+                        fn()
+                        renderToolsRow()
+                    })
+                }
             }
         }
+        toolsRow.addView(makeBarBtn("✎ Editar", "#1D4ED8") { showEditorPanel() })
+        toolsRow.addView(makeBarBtn("🎙 Voz", "#334155") { launchVoiceInput() })
+        toolsRow.addView(makeBarBtn("🌐 Traduzir", "#334155") { translateCurrentText() })
+        toolsRow.addView(makeBarBtn("📋 Copiados", "#334155") { showMediaHub("Copiados") })
     }
 
     private fun openDropdown(grp: ToolGroup) {
@@ -1767,14 +2801,32 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun closeDropdown() {
         openDropdownTitle = ""
+        settingsPageActive = false
         dropdownPanel.visibility = View.GONE
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135))
+        (dropdownPanel.parent as? LinearLayout)?.layoutParams?.let { lp ->
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            dropdownPanel.parent?.let { (it as? View)?.layoutParams = lp }
+        }
+        ctxScroll.visibility = if (lastHasSelection) View.VISIBLE else View.GONE
+        tabsScroll.visibility = View.VISIBLE
+        toolsScroll.visibility = View.VISIBLE
+        keysContainer.visibility = View.VISIBLE
         renderToolsRow()
+        updateSuggestions()
     }
 
     // ==================== CONVERSORES UNICODE ====================
 
     private fun buildFontStyles(): List<FontStyle> = listOf(
         FontStyle("Negrito", "Negrito", ::toUnicodeBold),
+        FontStyle("Sans-serif", "Modernas", { mapUnicode(it, 0x1D5A0, 0x1D5BA, null) }),
+        FontStyle("Sans-serif negrito", "Negrito", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
+        FontStyle("Sans-serif itálico", "Itálico", { mapUnicode(it, 0x1D608, 0x1D622, null) }),
+        FontStyle("Sans-serif negrito itálico", "Itálico", { mapUnicode(it, 0x1D63C, 0x1D656, null) }),
+        FontStyle("Fraktur negrito", "Decorativas", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
+        FontStyle("Duplo traço negrito", "Decorativas", { mapUnicode(it, 0x1D538, 0x1D552, 0x1D7D8) }),
         FontStyle("Negrito sem serifa", "Negrito", { mapUnicode(it, 0x1D5D4, 0x1D5EE, 0x1D7EC) }),
         FontStyle("Negrito fraktur", "Negrito", { mapUnicode(it, 0x1D56C, 0x1D586, null) }),
         FontStyle("Itálico", "Itálico", ::toUnicodeItalic),
@@ -1795,6 +2847,31 @@ class SuperKeyboardService : InputMethodService() {
         FontStyle("Duplo sublinhado", "Efeitos", { addCombining(it, '\u0333') }),
         FontStyle("Invertido", "Efeitos", { it.reversed() }),
         FontStyle("Limpar formatação", "Efeitos", ::stripUnicodeStyles),
+        // Novos estilos Unicode decorativos e de composição.
+        FontStyle("Letras circuladas", "Circundadas", { mapUnicode(it, 0x24B6, 0x24D0, 0x2460) }),
+        FontStyle("Letras quadradas", "Circundadas", ::toSquared),
+        FontStyle("Letras quadradas negativas", "Circundadas", ::toNegativeSquared),
+        FontStyle("Letras circuladas negativas", "Circundadas", ::toNegativeCircled),
+        FontStyle("Letras entre parênteses", "Circundadas", ::toParenthesized),
+        FontStyle("Números circulados", "Circundadas", ::toCircledNumbers),
+        FontStyle("Números entre parênteses", "Circundadas", ::toParenthesizedNumbers),
+        FontStyle("Números em círculo negro", "Circundadas", ::toNegativeNumbers),
+        FontStyle("Texto em largura completa", "Espaçadas", ::toFullWidth),
+        FontStyle("Texto espaçado", "Espaçadas", ::toSpaced),
+        FontStyle("Texto muito espaçado", "Espaçadas", { toSpaced(it, 2) }),
+        FontStyle("Maiúsculas alternadas", "Espaçadas", ::toAlternatingCase),
+        FontStyle("Texto invertido", "Invertidas", ::toUpsideDown),
+        FontStyle("Texto espelhado aproximado", "Invertidas", ::toMirror),
+        FontStyle("Texto com pontos", "Símbolos", { addCombining(it, '\u0307') }),
+        FontStyle("Texto com til", "Símbolos", { addCombining(it, '\u0303') }),
+        FontStyle("Texto com anel", "Símbolos", { addCombining(it, '\u030A') }),
+        FontStyle("Texto com traço superior", "Símbolos", { addCombining(it, '\u0305') }),
+        FontStyle("Texto com barras", "Símbolos", ::toSlashed),
+        FontStyle("Texto glitch leve", "Símbolos", ::toGlitch),
+        FontStyle("Texto em colchetes", "Símbolos", ::toBracketed),
+        FontStyle("Texto em chaves", "Símbolos", ::toBraced),
+        FontStyle("Texto em estrelas", "Símbolos", ::toStarred),
+        FontStyle("Texto em pequenos blocos", "Símbolos", ::toBlockLetters),
         // Fontes adicionais inspiradas no catálogo do Microsoft Word.
         // Como o teclado envia texto, estas opções usam aproximações Unicode;
         // não instalam nem aplicam arquivos de fontes tipográficas nos outros apps.
@@ -1827,6 +2904,86 @@ class SuperKeyboardService : InputMethodService() {
         FontStyle("Lucida Console (aproximação)", "Monoespaçadas", ::toUnicodeMono),
         FontStyle("OCR A Extended (aproximação)", "Monoespaçadas", { mapUnicode(it, 0x1D670, 0x1D68A, 0x1D7F6) })
     )
+
+    private fun toSquared(s: String): String = mapUnicode(s, 0x1F130, 0x1F130, null)
+    private fun toNegativeSquared(s: String): String = mapUnicode(s, 0x1F170, 0x1F170, null)
+    private fun toNegativeCircled(s: String): String = mapUnicode(s, 0x1F150, 0x1F150, null)
+    private fun toParenthesized(s: String): String = mapUnicode(s, 0x249C, 0x249C, null)
+    private fun toCircledNumbers(s: String): String {
+        val out = StringBuilder()
+        s.forEach { ch ->
+            when (ch) {
+                in '1'..'9' -> out.appendCodePoint(0x2460 + (ch - '1'))
+                '0' -> out.appendCodePoint(0x24EA)
+                else -> out.append(ch)
+            }
+        }
+        return out.toString()
+    }
+    private fun toParenthesizedNumbers(s: String): String {
+        val out = StringBuilder()
+        s.forEach { ch ->
+            if (ch in '1'..'9') out.appendCodePoint(0x2474 + (ch - '1')) else out.append(ch)
+        }
+        return out.toString()
+    }
+    private fun toNegativeNumbers(s: String): String {
+        val out = StringBuilder()
+        s.forEach { ch ->
+            when (ch) { '0' -> out.appendCodePoint(0x24FF); in '1'..'9' -> out.appendCodePoint(0x24F5 + (ch - '1')); else -> out.append(ch) }
+        }
+        return out.toString()
+    }
+    private fun toFullWidth(s: String): String = s.map { ch ->
+        when {
+            ch == ' ' -> '　'
+            ch in '!'..'~' -> (ch.code + 0xFEE0).toChar()
+            else -> ch
+        }
+    }.joinToString("")
+    private fun toSpaced(s: String, spaces: Int = 1): String =
+        s.filterNot { it == '\u2009' || it == '\u200A' }.toList().joinToString("\u2009".repeat(spaces))
+    private fun toAlternatingCase(s: String): String {
+        var upper = true
+        return s.map { ch ->
+            if (ch.isLetter()) {
+                val result = if (upper) ch.uppercaseChar() else ch.lowercaseChar()
+                upper = !upper
+                result
+            } else ch
+        }.joinToString("")
+    }
+    private fun toUpsideDown(s: String): String {
+        val map = mapOf(
+            'a' to "ɐ", 'b' to "q", 'c' to "ɔ", 'd' to "p", 'e' to "ǝ",
+            'f' to "ɟ", 'g' to "ƃ", 'h' to "ɥ", 'i' to "ᴉ", 'j' to "ɾ",
+            'k' to "ʞ", 'l' to "ן", 'm' to "ɯ", 'n' to "u", 'r' to "ɹ",
+            't' to "ʇ", 'v' to "ʌ", 'w' to "ʍ", 'y' to "ʎ",
+            'A' to "∀", 'B' to "𐐒", 'C' to "Ɔ", 'D' to "◖", 'E' to "Ǝ",
+            'F' to "Ⅎ", 'G' to "פ", 'J' to "ſ", 'L' to "˥", 'M' to "W",
+            'P' to "Ԁ", 'R' to "ᴚ", 'T' to "┴", 'U' to "∩", 'V' to "ᴧ",
+            'Y' to "⅄", '1' to "Ɩ", '2' to "ᄅ", '3' to "Ɛ", '4' to "ㄣ",
+            '5' to "ϛ", '6' to "9", '7' to "ㄥ", '9' to "6", '.' to "˙",
+            ',' to "‘", '?' to "¿", '!' to "¡", '(' to ")", ')' to "(",
+            '[' to "]", ']' to "["
+        )
+        return s.reversed().map { map[it] ?: it.toString() }.joinToString("")
+    }
+    private fun toMirror(s: String): String {
+        val map = mapOf('A' to 'A','B' to 'ᗺ','C' to 'Ɔ','D' to 'ᗡ','E' to 'Ǝ','H' to 'H','I' to 'I','K' to '⋊','M' to 'M','O' to 'O','T' to 'T','U' to 'U','V' to 'V','W' to 'W','X' to 'X','Y' to 'Y','b' to 'd','d' to 'b','p' to 'q','q' to 'p')
+        return s.reversed().map { map[it] ?: it }.joinToString("")
+    }
+    private fun toSlashed(s: String): String = addCombining(s, '\u0338')
+    private fun toGlitch(s: String): String {
+        val marks = listOf('\u0307','\u0334','\u0323')
+        return s.mapIndexed { index, ch ->
+            if (ch.isWhitespace()) ch.toString() else ch.toString() + marks[index % marks.size]
+        }.joinToString("")
+    }
+    private fun toBracketed(s: String): String = s.map { if (it.isLetterOrDigit()) "[$it]" else it.toString() }.joinToString("")
+    private fun toBraced(s: String): String = s.map { if (it.isLetterOrDigit()) "{$it}" else it.toString() }.joinToString("")
+    private fun toStarred(s: String): String = s.map { if (it.isLetterOrDigit()) "✦$it" else it.toString() }.joinToString("")
+    private fun toBlockLetters(s: String): String = s.map { if (it.isLetterOrDigit()) "▰$it" else it.toString() }.joinToString("")
 
     private fun smallCaps(value: String): String {
         val map = mapOf('a' to 'ᴀ','b' to 'ʙ','c' to 'ᴄ','d' to 'ᴅ','e' to 'ᴇ','f' to 'ғ','g' to 'ɢ','h' to 'ʜ','i' to 'ɪ','j' to 'ᴊ','k' to 'ᴋ','l' to 'ʟ','m' to 'ᴍ','n' to 'ɴ','o' to 'ᴏ','p' to 'ᴘ','q' to 'ǫ','r' to 'ʀ','s' to 's','t' to 'ᴛ','u' to 'ᴜ','v' to 'ᴠ','w' to 'ᴡ','x' to 'x','y' to 'ʏ','z' to 'ᴢ')
@@ -1896,11 +3053,6 @@ class SuperKeyboardService : InputMethodService() {
                 showFontLibrary(category)
             }
             button.setOnLongClickListener {
-                transformSel(style.transform)
-                android.widget.Toast.makeText(this@SuperKeyboardService, "Estilo aplicado ao texto selecionado", android.widget.Toast.LENGTH_SHORT).show()
-                true
-            }
-            button.setOnLongClickListener {
                 if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name) else favoriteFontStyles.add(style.name)
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
                     .putStringSet("font_favorites", favoriteFontStyles.toSet()).apply()
@@ -1919,6 +3071,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showOpenFontLibraryContent() {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         dropdownGrid.addView(TextView(this).apply {
             text = "100 fontes exclusivas · arquivos TTF"
             setTextColor(Color.WHITE)
@@ -1946,6 +3099,22 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         dropdownGrid.addView(search)
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        filterRow.addView(makeBarBtn(if (showOnlyFavoriteOpenFonts) "Todas as fontes" else "Todas ✓", "#27272A") {
+            showOnlyFavoriteOpenFonts = false
+            showFontLibrary("Fontes reais")
+        })
+        filterRow.addView(makeBarBtn(if (showOnlyFavoriteOpenFonts) "Favoritas ✓" else "Favoritas", "#27272A") {
+            showOnlyFavoriteOpenFonts = true
+            showFontLibrary("Fontes reais")
+        })
+        filterRow.addView(makeBarBtn("Limpar seleção", "#7F1D1D") {
+            activeOpenFontName = ""
+            activeOpenFontAsset = ""
+            prefs.edit().remove("active_open_font_name").remove("active_open_font_asset").apply()
+            showFontLibrary("Fontes reais")
+        })
+        dropdownGrid.addView(filterRow)
         val preview = TextView(this).apply {
             text = "ABCÇDEFGHIJKLMN\nabcdefghijklmn\n0123456789 @&!?%#"
             setTextColor(Color.WHITE)
@@ -1959,7 +3128,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid.addView(preview)
         val selected = TextView(this).apply {
-            text = "Selecione uma fonte para visualizar o arquivo tipográfico real"
+            text = if (activeOpenFontName.isBlank()) "Selecione uma fonte para visualizar o arquivo tipográfico real" else "Selecionada: $activeOpenFontName · prévia TTF"
             setTextColor(Color.LTGRAY)
             textSize = 11f
             setPadding(dp(8), dp(5), dp(8), dp(5))
@@ -1969,8 +3138,9 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.addView(results)
         fun render(query: String) {
             results.removeAllViews()
-            val matches = openFontFamilies.filter {
-                it.name.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true)
+            val matches = openFontFamilies.filter { family ->
+                (family.name.contains(query, ignoreCase = true) || family.category.contains(query, ignoreCase = true)) &&
+                    (!showOnlyFavoriteOpenFonts || favoriteOpenFonts.contains(family.name))
             }
             matches.forEach { family ->
                 val face = try {
@@ -1978,28 +3148,45 @@ class SuperKeyboardService : InputMethodService() {
                 } catch (_: Exception) {
                     null
                 }
+                val isSelected = activeOpenFontName == family.name
+                val itemRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
                 val button = makeBarBtn(
-                    family.name + "  ·  " + family.category + "   Aa 123",
-                    "#27272A"
+                    (if (isSelected) "✓ " else "") + family.name + "  ·  " + family.category + "   Aa 123",
+                    if (isSelected) "#1D4ED8" else "#27272A"
                 ) {
                     if (face != null) {
+                        activeOpenFontName = family.name
+                        activeOpenFontAsset = family.asset
+                        prefs.edit().putString("active_open_font_name", family.name)
+                            .putString("active_open_font_asset", family.asset).apply()
                         preview.typeface = face
-                        selected.text = family.name + " · arquivo TTF real carregado"
+                        selected.text = "Selecionada: " + family.name + " · prévia TTF real. Disponível nesta biblioteca."
+                        render(search.text?.toString().orEmpty())
                     } else {
                         selected.text = "Arquivo não encontrado: " + family.asset
                     }
                 }
                 button.typeface = face ?: Typeface.DEFAULT
                 button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                button.layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(4) }
-                results.addView(button)
+                button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = dp(4)
+                    bottomMargin = dp(4)
+                }
+                itemRow.addView(button)
+                itemRow.addView(makeBarBtn(if (favoriteOpenFonts.contains(family.name)) "★" else "☆", "#374151") {
+                    if (favoriteOpenFonts.contains(family.name)) favoriteOpenFonts.remove(family.name) else favoriteOpenFonts.add(family.name)
+                    prefs.edit().putStringSet("open_font_favorites", favoriteOpenFonts.toSet()).apply()
+                    render(search.text?.toString().orEmpty())
+                })
+                results.addView(itemRow)
+                if (isSelected && face != null) preview.typeface = face
             }
             if (matches.isEmpty()) {
                 results.addView(TextView(this).apply {
-                    text = "Nenhuma família encontrada."
+                    text = if (showOnlyFavoriteOpenFonts) "Nenhuma fonte TTF favoritada ainda." else "Nenhuma família encontrada."
                     setTextColor(Color.LTGRAY)
                     textSize = 12f
                     setPadding(dp(8), dp(10), dp(8), dp(10))
@@ -2014,6 +3201,13 @@ class SuperKeyboardService : InputMethodService() {
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
         render("")
+        if (activeOpenFontName.isNotBlank() && activeOpenFontAsset.isNotBlank()) {
+            try {
+                preview.typeface = Typeface.createFromAsset(assets, activeOpenFontAsset)
+            } catch (_: Exception) {
+                selected.text = "A fonte selecionada não foi encontrada nos assets: $activeOpenFontName"
+            }
+        }
     }
 
     private fun toUnicodeBold(s: String) = mapUnicode(s, 0x1D400, 0x1D41A, 0x1D7CE)
@@ -2022,15 +3216,23 @@ class SuperKeyboardService : InputMethodService() {
     private fun toUnicodeMono(s: String) = mapUnicode(s, 0x1D670, 0x1D68A, 0x1D7F6)
     private fun toUnicodeScript(s: String) = mapUnicode(s, 0x1D4D0, 0x1D4EA, null)
 
+    // Normaliza letras acentuadas em base + marca combinante antes de mapear
+    // o alfabeto matemático. Assim á, ã, ç, é, ô etc. acompanham o estilo
+    // Unicode sempre que o caractere-base possui equivalente nesse alfabeto.
     private fun mapUnicode(s: String, upperStart: Int, lowerStart: Int, digitStart: Int?, special: Map<Char, Int> = emptyMap()): String {
         val sb = StringBuilder()
-        for (c in s) {
+        val normalized = Normalizer.normalize(s, Normalizer.Form.NFD)
+        var index = 0
+        while (index < normalized.length) {
+            val cp = normalized.codePointAt(index)
+            index += Character.charCount(cp)
+            val c = cp.toChar()
             when {
-                special.containsKey(c) -> sb.appendCodePoint(special[c]!!)
+                cp <= Char.MAX_VALUE.code && special.containsKey(c) -> sb.appendCodePoint(special[c]!!)
                 c in 'A'..'Z' -> sb.appendCodePoint(upperStart + (c - 'A'))
                 c in 'a'..'z' -> sb.appendCodePoint(lowerStart + (c - 'a'))
                 digitStart != null && c in '0'..'9' -> sb.appendCodePoint(digitStart + (c - '0'))
-                else -> sb.append(c)
+                else -> sb.appendCodePoint(cp)
             }
         }
         return sb.toString()
@@ -2071,9 +3273,25 @@ class SuperKeyboardService : InputMethodService() {
                 in 0x1D482..0x1D49B -> ('a' + (cp - 0x1D482))
                 in 0x1D4D0..0x1D4E9 -> ('A' + (cp - 0x1D4D0))
                 in 0x1D4EA..0x1D503 -> ('a' + (cp - 0x1D4EA))
+                in 0x1D504..0x1D51D -> ('A' + (cp - 0x1D504))
+                in 0x1D51E..0x1D537 -> ('a' + (cp - 0x1D51E))
+                in 0x1D538..0x1D551 -> ('A' + (cp - 0x1D538))
+                in 0x1D552..0x1D56B -> ('a' + (cp - 0x1D552))
+                in 0x1D56C..0x1D585 -> ('A' + (cp - 0x1D56C))
+                in 0x1D586..0x1D59F -> ('a' + (cp - 0x1D586))
+                in 0x1D5A0..0x1D5B9 -> ('A' + (cp - 0x1D5A0))
+                in 0x1D5BA..0x1D5D3 -> ('a' + (cp - 0x1D5BA))
+                in 0x1D5D4..0x1D5ED -> ('A' + (cp - 0x1D5D4))
+                in 0x1D5EE..0x1D607 -> ('a' + (cp - 0x1D5EE))
+                in 0x1D608..0x1D621 -> ('A' + (cp - 0x1D608))
+                in 0x1D622..0x1D63B -> ('a' + (cp - 0x1D622))
+                in 0x1D63C..0x1D655 -> ('A' + (cp - 0x1D63C))
+                in 0x1D656..0x1D66F -> ('a' + (cp - 0x1D656))
                 in 0x1D670..0x1D689 -> ('A' + (cp - 0x1D670))
                 in 0x1D68A..0x1D6A3 -> ('a' + (cp - 0x1D68A))
                 in 0x1D7CE..0x1D7D7 -> ('0' + (cp - 0x1D7CE))
+                in 0x1D7D8..0x1D7E1 -> ('0' + (cp - 0x1D7D8))
+                in 0x1D7EC..0x1D7F5 -> ('0' + (cp - 0x1D7EC))
                 in 0x1D7F6..0x1D7FF -> ('0' + (cp - 0x1D7F6))
                 0x0332, 0x0336 -> null
                 else -> null
@@ -2082,7 +3300,7 @@ class SuperKeyboardService : InputMethodService() {
             else if (cp != 0x0332 && cp != 0x0336) sb.appendCodePoint(cp)
             i += charCount
         }
-        return sb.toString()
+        return Normalizer.normalize(sb.toString(), Normalizer.Form.NFC)
     }
 
     private fun makeBarBtn(label: String, bgHex: String, onClick: () -> Unit): Button =
@@ -2107,4 +3325,38 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+}
+
+class SpeechCaptureActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(android.widget.TextView(this).apply {
+            text = "Reconhecimento de voz\\n\\nAutorize o microfone para ditar no Teclado Barra Pro."
+            textSize = 18f
+            gravity = android.view.Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+        })
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 91)
+        else startRecognition()
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 91 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startRecognition() else finish()
+    }
+    private fun startRecognition() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale para digitar")
+        }
+        try { startActivityForResult(intent, 92) } catch (_: Exception) { finish() }
+    }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 92 && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) sendBroadcast(Intent("com.meueditor.app.VOICE_TEXT").setPackage(packageName).putExtra("spoken_text", spoken))
+        }
+        finish()
+    }
 }
