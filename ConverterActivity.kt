@@ -24,6 +24,9 @@ class ConverterActivity : AppCompatActivity() {
     private var sourceUri: Uri? = null
     private var sourceBytes: ByteArray? = null
     private var sourceName = ""
+    private var sourcePlatformUrl: String? = null
+    private var sourcePlatformName: String? = null
+    private lateinit var platformOpenButton: Button
     private var pendingOutput: ByteArray? = null
     private var pendingOutputName = ""
     private lateinit var categorySpinner: Spinner
@@ -93,7 +96,10 @@ class ConverterActivity : AppCompatActivity() {
             setPadding(dp(12), dp(12), dp(12), dp(12)); setBackgroundColor(Color.rgb(34, 38, 48))
         }
         content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(50)))
-        content.addView(actionButton("↓  Importar link direto") { importUrl() })
+        content.addView(actionButton("↓  Importar link direto ou reconhecer YouTube/Spotify") { importUrl() })
+        platformOpenButton = actionButton("Abrir link no aplicativo") { openPlatformLink() }
+        platformOpenButton.visibility = View.GONE
+        content.addView(platformOpenButton)
 
         content.addView(sectionTitle("2. Categoria"))
         categorySpinner = Spinner(this)
@@ -125,7 +131,7 @@ class ConverterActivity : AppCompatActivity() {
         content.addView(sectionTitle("Recursos desta versão"))
         content.addView(infoText("Conversão ativa: imagens JPG, PNG e WEBP; documentos de texto TXT, HTML e MD."))
         content.addView(infoText("As demais categorias aparecem no catálogo, mas precisam de motores próprios. O app não simula conversões indisponíveis."))
-        content.addView(infoText("Links: aceita URL direta de arquivo acessível. Páginas com login, scripts ou proteção podem bloquear a importação."))
+        content.addView(infoText("Links aceitos: arquivos diretos, vídeos do YouTube, Shorts, playlists e vídeos; Spotify: músicas, álbuns, artistas, playlists e podcasts. Links de streaming são reconhecidos e abertos no serviço, não convertidos ou baixados."))
         setContentView(root)
         refreshSupport()
     }
@@ -161,6 +167,28 @@ class ConverterActivity : AppCompatActivity() {
         if (!link.startsWith("https://") && !link.startsWith("http://")) {
             statusLabel.text = "Informe um link HTTP ou HTTPS válido."; return
         }
+        val host = runCatching { Uri.parse(link).host?.lowercase(Locale.ROOT).orEmpty() }.getOrDefault("")
+        val platform = when {
+            host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") || host == "m.youtube.com" -> "YouTube"
+            host == "spotify.com" || host.endsWith(".spotify.com") || host == "spotify.link" -> "Spotify"
+            else -> null
+        }
+        if (platform != null) {
+            sourcePlatformUrl = link
+            sourcePlatformName = platform
+            sourceUri = null
+            sourceBytes = null
+            sourceName = if (platform == "YouTube") "link_youtube" else "link_spotify"
+            sourceLabel.text = "Link reconhecido: $platform\\n$link"
+            platformOpenButton.text = "▶  Abrir no $platform"
+            platformOpenButton.visibility = View.VISIBLE
+            statusLabel.text = if (platform == "YouTube") "Link do YouTube reconhecido. Você pode abrir o vídeo, Short ou playlist no aplicativo ou navegador. O streaming não será baixado pelo conversor."
+                else "Link do Spotify reconhecido. Você pode abrir música, álbum, artista, playlist ou podcast no aplicativo ou navegador. O áudio protegido não será extraído."
+            return
+        }
+        sourcePlatformUrl = null
+        sourcePlatformName = null
+        platformOpenButton.visibility = View.GONE
         statusLabel.text = "Importando arquivo do link..."
         Thread {
             try {
@@ -190,6 +218,15 @@ class ConverterActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun openPlatformLink() {
+        val link = sourcePlatformUrl ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+        } catch (_: Exception) {
+            statusLabel.text = "Não foi possível abrir o link. Verifique se há um navegador instalado."
+        }
+    }
+
     private fun refreshSupport() {
         if (!::statusLabel.isInitialized || !::convertButton.isInitialized) return
         val category = categorySpinner.selectedItem?.toString().orEmpty()
@@ -203,6 +240,10 @@ class ConverterActivity : AppCompatActivity() {
     }
 
     private fun startConversion() {
+        if (sourcePlatformUrl != null) {
+            statusLabel.text = "Este é um link de streaming do ${sourcePlatformName}. Use o botão Abrir no serviço; ele não é um arquivo para conversão."
+            return
+        }
         if (sourceUri == null && sourceBytes == null) {
             statusLabel.text = "Selecione um arquivo ou importe um link primeiro."; return
         }
