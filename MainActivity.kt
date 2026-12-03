@@ -744,6 +744,12 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("Ô","Õ","Ú","Ü","°","º","⌫"),
                 listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
             )
+            3 -> listOf(
+                listOf("~","\u0060","|","•","√","π","÷","×","¶","∆"),
+                listOf("£","¢","€","¥","^","°","=","{","}","\\"),
+                listOf("%","©","®","™","✓","[","]","⌫"),
+                listOf("123","ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
+            )
             else -> {
                 val upper = shiftState > 0
                 val letterRows = when (keyboardLayout) {
@@ -778,10 +784,10 @@ class SuperKeyboardService : InputMethodService() {
             rowKeys.forEach { key ->
                 val weight = when (key) {
                     "ESPAÇO" -> 3.6f
-                    "⇧", "⇪", "⌫", "?123", "ABC", "↵" -> 1.45f
+                    "⇧", "⇪", "⌫", "?123", "123", "ABC", "↵" -> 1.45f
                     else -> 1f
                 }
-                val isSpecial = key in listOf("⇧","⇪","⌫","?123","ABC","áé","🌐","😀","↵","=\\<")
+                val isSpecial = key in listOf("⇧","⇪","⌫","?123","123","ABC","áé","🌐","😀","↵","=\\<")
                 val palette = when (keyboardTheme) {
                     "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
                     "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
@@ -1405,7 +1411,8 @@ class SuperKeyboardService : InputMethodService() {
             "?123" -> { keyLayer = 1; renderKeyboardKeys() }
             "ABC" -> { keyLayer = 0; renderKeyboardKeys() }
             "áé" -> { keyLayer = if (keyLayer == 2) 0 else 2; renderKeyboardKeys() }
-            "=\\<" -> { keyLayer = 2; renderKeyboardKeys() }
+            "123" -> { keyLayer = 1; renderKeyboardKeys() }
+            "=\\<" -> { keyLayer = 3; renderKeyboardKeys() }
             "🌐" -> {
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showInputMethodPicker()
@@ -1549,7 +1556,11 @@ class SuperKeyboardService : InputMethodService() {
         if (correctionCache.containsKey(w)) {
             return correctionCache[w]?.let { matchWordCase(word, it) }
         }
-        val result = candidatesFor(word).firstOrNull { !it.equals(word, true) && confidentCorrection(word, it) }
+        // A correção automática usa apenas substituições explícitas e confiáveis.
+        // A busca aproximada continua disponível como sugestão, mas nunca troca
+        // sozinha uma palavra válida que não esteja no dicionário interno.
+        val result = commonCorrections[w]
+            ?: if (systemSpellWord == w) systemSpellSuggestions.firstOrNull() else null
         if (correctionCache.size > 500) correctionCache.clear()
         // O cache guarda a forma canônica; a capitalização é aplicada em cada consulta.
         correctionCache[w] = result?.lowercase(Locale.ROOT)
@@ -1706,7 +1717,7 @@ class SuperKeyboardService : InputMethodService() {
                     true
                 }
             }
-            warning.textSize = 16f * keyFontScale / 100f
+            warning.textSize = 14.5f * keyFontScale / 100f
             warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
@@ -1730,7 +1741,7 @@ class SuperKeyboardService : InputMethodService() {
                 updateSuggestions()
             }
             // Usa o mesmo tamanho tipográfico das letras do teclado.
-            button.textSize = 16f * keyFontScale / 100f
+            button.textSize = 14.5f * keyFontScale / 100f
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
