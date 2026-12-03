@@ -89,7 +89,7 @@ class ConverterActivity : AppCompatActivity() {
         content.addView(sectionTitle("Ou importar por link"))
         urlInput = EditText(this).apply {
             hint = "https://site.com/arquivo"; setHintTextColor(Color.rgb(115, 122, 137))
-            setTextColor(Color.WHITE); textSize = 14f; singleLine = true
+            setTextColor(Color.WHITE); textSize = 14f; setSingleLine(true)
             setPadding(dp(12), dp(12), dp(12), dp(12)); setBackgroundColor(Color.rgb(34, 38, 48))
         }
         content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(50)))
