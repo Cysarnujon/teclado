@@ -3394,13 +3394,54 @@ class SuperKeyboardService : InputMethodService() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(3), dp(8), dp(3))
+                setOnDragListener { _, event ->
+                    if (event.action == android.view.DragEvent.ACTION_DROP) {
+                        val dragged = event.localState as? String
+                        if (!dragged.isNullOrBlank()) {
+                            val latest = loadExtraToolbarRows()
+                            val from = latest.indexOfFirst { dragged in it }
+                            if (from >= 0 && rows.indexOf(line) in latest.indices) {
+                                latest[from].remove(dragged)
+                                latest[rows.indexOf(line)].add(dragged)
+                                saveExtraToolbarRows(latest)
+                            }
+                        }
+                    }
+                    true
+                }
             }
             line.forEach { key ->
                 val action = actions[key] ?: return@forEach
                 val group = groups.optString(key, "")
                 val label = labels.optString(key, action.label)
                 val display = if (group.isBlank()) label else group + " · " + label
-                content.addView(makeBarBtn(display, idle, ink) { action.action(); renderExtraToolbarRows() })
+                val scale = getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getFloat("toolbar_extra_button_scale_v1", 11.5f)
+                val button = makeBarBtn(display, idle, ink) { action.action(); renderExtraToolbarRows() }.apply {
+                    textSize = scale
+                    minHeight = dp((34f * scale / 11.5f).toInt().coerceIn(28, 52))
+                    setOnLongClickListener {
+                        val clip = android.content.ClipData.newPlainText("toolbar_key", key)
+                        startDragAndDrop(clip, View.DragShadowBuilder(this), key, 0)
+                    }
+                    setOnDragListener { _, event ->
+                        if (event.action == android.view.DragEvent.ACTION_DROP) {
+                            val dragged = event.localState as? String
+                            if (!dragged.isNullOrBlank() && dragged != key) {
+                                val latest = loadExtraToolbarRows()
+                                val from = latest.indexOfFirst { dragged in it }
+                                val to = latest.indexOfFirst { key in it }
+                                if (from >= 0 && to >= 0) {
+                                    latest[from].remove(dragged)
+                                    val target = latest[to]
+                                    target.add(target.indexOf(key).coerceAtLeast(0), dragged)
+                                    saveExtraToolbarRows(latest)
+                                }
+                            }
+                        }
+                        true
+                    }
+                }
+                content.addView(button)
             }
             scroll.addView(content)
             extraToolbarRows.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -3484,8 +3525,8 @@ class SuperKeyboardService : InputMethodService() {
         })
 
         controls("Mover seleção" to {
-            if (selected.isEmpty()) { message("Marque os botões que deseja mover."); return@controls }
-            chooseRow { target ->
+            if (selected.isEmpty()) message("Marque os botões que deseja mover.")
+            else chooseRow { target ->
                 val rows = loadExtraToolbarRows()
                 rememberToolbarChange()
                 rows.forEach { it.removeAll(selected) }
@@ -3493,8 +3534,8 @@ class SuperKeyboardService : InputMethodService() {
                 saveExtraToolbarRows(rows); selected.clear(); refresh()
             }
         }, "Agrupar" to {
-            if (selected.size < 2) { message("Marque pelo menos dois botões."); return@controls }
-            askText("Nome do grupo") { name ->
+            if (selected.size < 2) message("Marque pelo menos dois botões.")
+            else askText("Nome do grupo") { name ->
                 val groups = extraToolbarObject("toolbar_extra_groups_v1")
                 rememberToolbarChange(); selected.forEach { groups.put(it, name) }
                 prefs.edit().putString("toolbar_extra_groups_v1", groups.toString()).apply()
@@ -3503,26 +3544,32 @@ class SuperKeyboardService : InputMethodService() {
         })
 
         controls("Renomear / ícone" to {
-            if (selected.size != 1) { message("Marque somente um botão."); return@controls }
-            val key = selected.first()
-            val labels = extraToolbarObject("toolbar_extra_labels_v1")
-            askText("Nome ou ícone do botão", labels.optString(key, actionMap[key]?.label.orEmpty())) { name ->
-                rememberToolbarChange(); labels.put(key, name)
-                prefs.edit().putString("toolbar_extra_labels_v1", labels.toString()).apply(); refresh()
+            if (selected.size != 1) message("Marque somente um botão.")
+            else {
+                val key = selected.first()
+                val labels = extraToolbarObject("toolbar_extra_labels_v1")
+                askText("Nome ou ícone do botão", labels.optString(key, actionMap[key]?.label.orEmpty())) { name ->
+                    rememberToolbarChange(); labels.put(key, name)
+                    prefs.edit().putString("toolbar_extra_labels_v1", labels.toString()).apply(); refresh()
+                }
             }
         }, "Desagrupar" to {
-            if (selected.isEmpty()) { message("Marque os botões para desagrupar."); return@controls }
-            val groups = extraToolbarObject("toolbar_extra_groups_v1")
-            rememberToolbarChange(); selected.forEach { groups.remove(it) }
-            prefs.edit().putString("toolbar_extra_groups_v1", groups.toString()).apply()
-            selected.clear(); refresh()
+            if (selected.isEmpty()) message("Marque os botões para desagrupar.")
+            else {
+                val groups = extraToolbarObject("toolbar_extra_groups_v1")
+                rememberToolbarChange(); selected.forEach { groups.remove(it) }
+                prefs.edit().putString("toolbar_extra_groups_v1", groups.toString()).apply()
+                selected.clear(); refresh()
+            }
         })
 
         controls("Remover seleção" to {
-            if (selected.isEmpty()) { message("Marque os botões que deseja retirar das linhas extras."); return@controls }
-            val rows = loadExtraToolbarRows(); rememberToolbarChange()
-            rows.forEach { it.removeAll(selected) }
-            saveExtraToolbarRows(rows); selected.clear(); refresh()
+            if (selected.isEmpty()) message("Marque os botões que deseja retirar das linhas extras.")
+            else {
+                val rows = loadExtraToolbarRows(); rememberToolbarChange()
+                rows.forEach { it.removeAll(selected) }
+                saveExtraToolbarRows(rows); selected.clear(); refresh()
+            }
         }, "Pré-visualizar" to {
             val rows = loadExtraToolbarRows()
             val labels = extraToolbarObject("toolbar_extra_labels_v1")
@@ -3618,6 +3665,15 @@ class SuperKeyboardService : InputMethodService() {
                     rememberToolbarChange(); restoreToolbarSnapshot(layouts.getJSONObject(names[which]).toString()); refresh()
                 }.show()
             }
+        })
+        controls("Botões menores A−" to {
+            val size = prefs.getFloat("toolbar_extra_button_scale_v1", 11.5f)
+            prefs.edit().putFloat("toolbar_extra_button_scale_v1", (size - 1f).coerceAtLeast(9f)).apply()
+            renderExtraToolbarRows(); refresh()
+        }, "Botões maiores A+" to {
+            val size = prefs.getFloat("toolbar_extra_button_scale_v1", 11.5f)
+            prefs.edit().putFloat("toolbar_extra_button_scale_v1", (size + 1f).coerceAtMost(17f)).apply()
+            renderExtraToolbarRows(); refresh()
         })
         controls("Desfazer" to {
             if (toolbarUndoStack.isNotEmpty()) { toolbarRedoStack.add(toolbarSnapshot()); restoreToolbarSnapshot(toolbarUndoStack.removeAt(toolbarUndoStack.lastIndex)); refresh() }
