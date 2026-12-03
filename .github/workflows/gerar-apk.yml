@@ -8,7 +8,6 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-
     steps:
       - name: Baixar repositório
         uses: actions/checkout@v4
@@ -16,7 +15,7 @@ jobs:
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
       - name: Configurar Android SDK
@@ -29,16 +28,11 @@ jobs:
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
 
-      - name: Montar Projeto e Chave Release
+      - name: Montar projeto Android
         run: |
           mkdir -p app/src/main/java/com/meueditor/app
           mkdir -p app/src/main/res/xml
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
-
-          keytool -genkeypair -v -keystore app/release.keystore -alias barrapro \
-            -keyalg RSA -keysize 2048 -validity 18250 \
-            -storepass BarraPro2026! -keypass BarraPro2026! \
-            -dname "CN=Barra Pro, OU=Mobile, O=BarraPro, L=SaoPaulo, ST=SP, C=BR"
 
           cat << 'EOF' > gradle.properties
           android.useAndroidX=true
@@ -53,12 +47,13 @@ jobs:
               repositories { google(); mavenCentral() }
           }
           rootProject.name = "TecladoBarraPro"
-          include(":app")
+          include(":app", ":wordkeyboard")
           EOF
 
           cat << 'EOF' > build.gradle.kts
           plugins {
               id("com.android.application") version "8.7.3" apply false
+              id("com.android.library") version "8.7.3" apply false
               id("org.jetbrains.kotlin.android") version "2.1.0" apply false
           }
           EOF
@@ -78,18 +73,10 @@ jobs:
                   versionCode = 1
                   versionName = "1.0"
               }
-              signingConfigs {
-                  create("release") {
-                      storeFile = file("release.keystore")
-                      storePassword = "BarraPro2026!"
-                      keyAlias = "barrapro"
-                      keyPassword = "BarraPro2026!"
-                  }
-              }
               buildTypes {
                   getByName("release") {
                       isMinifyEnabled = false
-                      signingConfig = signingConfigs.getByName("release")
+                      signingConfig = signingConfigs.getByName("debug")
                   }
               }
               compileOptions {
@@ -102,6 +89,7 @@ jobs:
               implementation("androidx.core:core-ktx:1.15.0")
               implementation("androidx.appcompat:appcompat:1.7.0")
               implementation("androidx.activity:activity-ktx:1.9.3")
+              implementation(project(":wordkeyboard"))
           }
           EOF
 
@@ -125,7 +113,6 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
-
                   <service
                       android:name=".SuperKeyboardService"
                       android:exported="true"
@@ -142,7 +129,7 @@ jobs:
           </manifest>
           EOF
 
-      - name: Compilar APK Release Assinado
+      - name: Compilar APK Release
         run: ./gradle-8.9/bin/gradle assembleRelease --no-daemon
 
       - name: Disponibilizar APK Release para Download
