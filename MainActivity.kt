@@ -565,7 +565,7 @@ class SuperKeyboardService : InputMethodService() {
         val ribbonCategoryColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         ribbonCategorySelector = Button(this).apply {
             text = ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
@@ -581,7 +581,7 @@ class SuperKeyboardService : InputMethodService() {
                 ribbonCategoriesExpanded = !ribbonCategoriesExpanded
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
                 ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(124),
                     if (ribbonCategoriesExpanded) dp(142) else 0
                 )
                 text = if (ribbonCategoriesExpanded) "Categorias  ▴" else ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
