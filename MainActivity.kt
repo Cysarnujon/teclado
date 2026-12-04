@@ -689,9 +689,7 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         ribbonOptionScroll.addView(ribbonOptionRail)
-        ribbonBody.addView(ribbonOptionScroll, FrameLayout.LayoutParams(
-            dp(190), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
-        ).apply { leftMargin = dp(56) })
+        // A lista vertical é anexada ao grupo "Estilos do texto" ao abrir esse grupo.
 
         // Fontes e tamanho ficam lado a lado; cada menu continua abrindo em lista vertical.
         // O grupo permanece à esquerda e sobrepõe os comandos sem reduzir sua largura.
@@ -724,9 +722,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         ribbonPickerControls.addView(ribbonFontSelector)
         ribbonPickerControls.addView(ribbonSizeSelector)
-        ribbonBody.addView(ribbonPickerControls, FrameLayout.LayoutParams(
-            dp(190), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.TOP
-        ).apply { leftMargin = dp(56) })
+        // Os seletores são exibidos dentro do grupo "Estilos do texto", não como flutuantes na Faixa.
         ribbonCategorySelector.elevation = dp(8).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
@@ -2616,8 +2612,6 @@ class SuperKeyboardService : InputMethodService() {
                     "☑ Selecionar Tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) }
                 )),
                 ToolGroup("Estilos do texto ▾", listOf(
-                    "Aa Fontes" to { toggleRibbonPicker("fontes") },
-                    "↕ Tamanho da fonte" to { toggleRibbonPicker("tamanho") },
                     "Limpar estilo" to { transformSel { stripUnicodeStyles(it) } }
                 )),
                 ToolGroup("Texto+ ▾", listOf(
@@ -5000,9 +4994,51 @@ class SuperKeyboardService : InputMethodService() {
         openDropdownTitle = grp.title
         dropdownTitle.text = grp.title.replace(" ▾", "")
         dropdownGrid.removeAllViews()
+        activeRibbonPicker = ""
+        ribbonOptionScroll.visibility = View.GONE
+
+        if (grp.title.startsWith("Estilos do texto")) {
+            val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+            val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+            val buttonBg = if (light) "#F1F3F4" else "#292C33"
+            val selectorRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(5))
+            }
+            selectorRow.addView(makeBarBtn("Aa  Fontes ▾", buttonBg, ink) {
+                toggleRibbonPicker("fontes")
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                    rightMargin = dp(4)
+                }
+            })
+            selectorRow.addView(makeBarBtn("↕  Tamanho ▾", buttonBg, ink) {
+                toggleRibbonPicker("tamanho")
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            })
+            dropdownGrid.addView(selectorRow)
+            (ribbonOptionScroll.parent as? ViewGroup)?.removeView(ribbonOptionScroll)
+            dropdownGrid.addView(ribbonOptionScroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(150)
+            ))
+            grp.items.forEach { (lbl, fn) ->
+                dropdownGrid.addView(makeBarBtn(lbl, buttonBg, ink) {
+                    fn()
+                    openDropdown(grp)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+                    ).apply { setMargins(0, dp(3), 0, dp(3)) }
+                })
+            }
+        } else {
+            (ribbonOptionScroll.parent as? ViewGroup)?.removeView(ribbonOptionScroll)
+        }
 
         var row: LinearLayout? = null
-        grp.items.forEachIndexed { idx, (lbl, fn) ->
+        if (!grp.title.startsWith("Estilos do texto")) grp.items.forEachIndexed { idx, (lbl, fn) ->
             if (idx % 3 == 0) {
                 row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(4)) }
                 dropdownGrid.addView(row)
@@ -5321,14 +5357,10 @@ class SuperKeyboardService : InputMethodService() {
         if (activeRibbonPicker == type) {
             activeRibbonPicker = ""
             ribbonOptionScroll.visibility = View.GONE
-            ribbonFontSelector.text = "Aa\\nFontes ▾"
-            ribbonSizeSelector.text = "↕\\nTamanho ▾"
             return
         }
         activeRibbonPicker = type
-        ribbonCategoriesExpanded = false
-        ribbonCategoryScroll.visibility = View.GONE
-        ribbonCategorySelector.text = ribbonCategoryLabel(activeRibbonCategory) + " ▾"
+        ribbonOptionScroll.visibility = View.VISIBLE
         renderRibbonPicker()
     }
 
@@ -5377,7 +5409,8 @@ class SuperKeyboardService : InputMethodService() {
                             .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
                         activeRibbonPicker = ""
                         ribbonOptionScroll.visibility = View.GONE
-                        openWordRibbonCategory("texto")
+                        activeRibbonPicker = ""
+                        ribbonOptionScroll.visibility = View.GONE
                     }.apply {
                         gravity = Gravity.START or Gravity.CENTER_VERTICAL
                         textSize = 11f; maxLines = 1
@@ -5401,13 +5434,12 @@ class SuperKeyboardService : InputMethodService() {
                     applyRichTextSize(size)
                     activeRibbonPicker = ""
                     ribbonOptionScroll.visibility = View.GONE
-                    ribbonSizeSelector.text = "Tamanho ▾"
+                    ribbonOptionScroll.visibility = View.GONE
                 }
             }
         }
         ribbonOptionScroll.visibility = View.VISIBLE
-        ribbonOptionScroll.bringToFront()
-        ribbonPickerControls.bringToFront()
+        // A lista permanece no fluxo vertical do grupo "Estilos do texto".
     }
 
     private fun showFontLibrary(category: String = "Mais usados") {
