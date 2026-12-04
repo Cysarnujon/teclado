@@ -3464,6 +3464,7 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(workshopButton("Categorias e comandos", "Pesquisar, executar, mover e renomear comandos") { openWorkshopCatalog() })
         page.addView(workshopButton("Barra horizontal", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() })
         page.addView(workshopButton("Biblioteca de ícones", "Escolher ícones vetoriais monocromáticos") { openWorkshopIcons() })
+        page.addView(workshopButton("Criador de ações e macros", "Combinar comandos existentes em sequências personalizadas") { openWorkshopMacros() })
         page.addView(workshopButton("Temas e aparência", "Cores, fontes, tamanhos e altura das teclas") { showKeyboardSettings() })
         page.addView(workshopButton("Perfis", "Salvar e aplicar conjuntos de configurações") { openWorkshopProfiles() })
         page.addView(workshopButton("Backup e restauração", "Exportar e importar personalizações") { openWorkshopBackup() })
@@ -3617,6 +3618,96 @@ class SuperKeyboardService : InputMethodService() {
                     renderExtraToolbarRows()
                 } else Toast.makeText(this, "Adicione primeiro o comando à barra.", Toast.LENGTH_SHORT).show()
             }.show()
+    }
+
+    private fun openWorkshopMacros() {
+        val page = workshopPage("Criador de ações e macros")
+        page.addView(TextView(this).apply {
+            text = "Monte uma sequência usando comandos já existentes. As etapas são executadas na ordem escolhida. Macros não criam funções novas nem executam código externo."
+            textSize = 12f; setPadding(dp(8), dp(8), dp(8), dp(8))
+        })
+        page.addView(workshopButton("＋ Criar nova macro") {
+            val available = toolbarCatalogCategories().flatMap { it.second }.filter { it.kind != "macro" }
+            val labels = available.map { it.label }.toTypedArray()
+            val selected = BooleanArray(labels.size)
+            val field = EditText(this).apply { hint = "Nome da macro"; setSingleLine(true) }
+            val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), 0) }
+            container.addView(field)
+            android.app.AlertDialog.Builder(this).setTitle("Nova macro")
+                .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+                .setView(container)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar") { _, _ ->
+                    val name = field.text.toString().trim()
+                    val steps = available.filterIndexed { index, _ -> selected[index] }
+                    if (name.isNotBlank() && steps.isNotEmpty()) {
+                        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                        val data = runCatching { org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty()) }
+                            .getOrDefault(org.json.JSONObject())
+                        val values = org.json.JSONArray()
+                        steps.forEach { values.put(it.key) }
+                        data.put(name, values)
+                        prefs.edit().putString("workshop_macros_v1", data.toString()).apply()
+                        openWorkshopMacros()
+                    } else Toast.makeText(this, "Informe um nome e selecione ao menos um comando.", Toast.LENGTH_LONG).show()
+                }.show()
+        })
+        val data = runCatching {
+            org.json.JSONObject(getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getString("workshop_macros_v1", "{}").orEmpty())
+        }.getOrDefault(org.json.JSONObject())
+        val keys = data.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            val count = data.optJSONArray(name)?.length() ?: 0
+            page.addView(workshopButton(name, count.toString() + " etapas · toque para executar · pressione para editar/excluir") {
+                runWorkshopMacro(name)
+            }.apply {
+                setOnLongClickListener {
+                    val options = arrayOf("Editar sequência", "Excluir macro")
+                    android.app.AlertDialog.Builder(this@SuperKeyboardService).setTitle(name).setItems(options) { _, which ->
+                        if (which == 0) editWorkshopMacro(name) else {
+                            val latest = runCatching { org.json.JSONObject(getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getString("workshop_macros_v1", "{}").orEmpty()) }.getOrDefault(org.json.JSONObject())
+                            latest.remove(name)
+                            getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString("workshop_macros_v1", latest.toString()).apply()
+                            openWorkshopMacros()
+                        }
+                    }.show()
+                    true
+                }
+            })
+        }
+    }
+
+    private fun editWorkshopMacro(name: String) {
+        val available = toolbarCatalogCategories().flatMap { it.second }.filter { it.kind != "macro" }
+        val labels = available.map { it.label }.toTypedArray()
+        val data = runCatching { org.json.JSONObject(getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getString("workshop_macros_v1", "{}").orEmpty()) }.getOrDefault(org.json.JSONObject())
+        val saved = data.optJSONArray(name) ?: org.json.JSONArray()
+        val oldKeys = (0 until saved.length()).map { saved.optString(it) }.toSet()
+        val checked = BooleanArray(available.size) { available[it].key in oldKeys }
+        android.app.AlertDialog.Builder(this).setTitle("Editar macro: " + name)
+            .setMultiChoiceItems(labels, checked) { _, index, value -> checked[index] = value }
+            .setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
+                val steps = org.json.JSONArray()
+                available.forEachIndexed { index, item -> if (checked[index]) steps.put(item.key) }
+                if (steps.length() > 0) data.put(name, steps)
+                else data.remove(name)
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString("workshop_macros_v1", data.toString()).apply()
+                openWorkshopMacros()
+            }.show()
+    }
+
+    private fun runWorkshopMacro(name: String) {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val data = runCatching { org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty()) }.getOrDefault(org.json.JSONObject())
+        val steps = data.optJSONArray(name) ?: return
+        val actions = toolbarCatalogCategories().flatMap { it.second }.filter { it.kind != "macro" }.associateBy { it.key }
+        var executed = 0
+        for (index in 0 until steps.length()) {
+            val action = actions[steps.optString(index)] ?: continue
+            runCatching { action.action(); executed++ }
+        }
+        Toast.makeText(this, "Macro executada: " + executed + " de " + steps.length() + " etapas", Toast.LENGTH_SHORT).show()
     }
 
     private fun openWorkshopIcons() {
@@ -5434,6 +5525,17 @@ class SuperKeyboardService : InputMethodService() {
             regrouped.getOrPut(target) { mutableListOf() }.add(item)
         } }
         customNames.forEach { regrouped.putIfAbsent(it, mutableListOf()) }
+        val macros = runCatching {
+            org.json.JSONObject(getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                .getString("workshop_macros_v1", "{}").orEmpty())
+        }.getOrDefault(org.json.JSONObject())
+        val macroKeys = macros.keys()
+        while (macroKeys.hasNext()) {
+            val macroName = macroKeys.next()
+            regrouped.getOrPut("Automação e macros") { mutableListOf() }.add(
+                ToolbarActionItem("macro:" + macroName, macroName, { runWorkshopMacro(macroName) }, "macro")
+            )
+        }
         return regrouped.map { it.key to it.value.toList() }
     }
 
