@@ -590,9 +590,8 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(ribbonCategorySelector, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
         ))
-        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-            visibility = View.INVISIBLE
-        })
+        dropdownTitle.visibility = View.INVISIBLE
+        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") {
             if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown()
         }.apply {
