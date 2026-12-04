@@ -321,8 +321,6 @@ class SuperKeyboardService : InputMethodService() {
     private val activeInlineStyles = linkedSetOf<String>()
     private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Circundadas", "Símbolos", "Invertidas", "Espaçadas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
     private var activeFontCategory = "Mais usados"
-    data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
-    data class OpenFontFamily(val name: String, val asset: String, val category: String)
     // Catálogo completo das 100 famílias TTF exclusivas do Teclado Barra Pro.
     private val openFontFamilies = listOf(
         OpenFontFamily("Royal Serif", "fonts/01_royal_serif.ttf", "Elegantes e luxuosas"),
@@ -487,8 +485,6 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
-    data class ToolGroup(val title: String, val items: List<Pair<String, () -> Unit>>)
-    data class FuncTab(val id: String, val name: String, val quickBtns: List<Pair<String, () -> Unit>>, val groups: List<ToolGroup>)
     private data class ToolbarActionItem(val key: String, val label: String, val action: () -> Unit, val kind: String = "normal")
 
     override fun onCreate() {
