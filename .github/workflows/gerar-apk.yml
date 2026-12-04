@@ -138,6 +138,10 @@ jobs:
                       android:name=".SpeechCaptureActivity"
                       android:exported="false"
                       android:theme="@style/Theme.AppCompat.Dialog.Alert" />
+                  <activity
+                      android:name=".MediaAttachActivity"
+                      android:exported="false"
+                      android:theme="@style/Theme.AppCompat.Dialog.Alert" />
                   <service
                       android:name=".SuperKeyboardService"
                       android:exported="true"
