@@ -216,6 +216,7 @@ class SuperKeyboardService : InputMethodService() {
     private val clipboardListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     private var activeTabId = "texto"
+    private var activeRibbonCategory = "home"
     private var openDropdownTitle = ""
     private var settingsPageActive = false
     private var viewModeSelects = true
@@ -3972,50 +3973,182 @@ class SuperKeyboardService : InputMethodService() {
         toolsScroll.visibility = View.GONE
         keysContainer.visibility = View.GONE
         extraToolbarRows.visibility = View.GONE
-        val firstGroup = getTabs().find { it.id == activeTabId }?.groups?.firstOrNull()
-        if (firstGroup != null) {
-            openDropdown(firstGroup)
-        } else {
-            dropdownTitle.text = getTabs().find { it.id == activeTabId }?.name ?: "Ferramentas"
-            dropdownGrid.removeAllViews()
-            dropdownPanel.visibility = View.VISIBLE
-            val root = dropdownPanel.parent as? LinearLayout
-            root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
-            dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
+        openWordRibbonCategory(activeRibbonCategory)
         renderTabs()
+    }
+
+    // Faixa nativa inspirada no Word para Android: comandos no painel superior
+    // e seletor de categorias na borda inferior da janela do teclado.
+    private fun openWordRibbonCategory(categoryId: String) {
+        activeRibbonCategory = categoryId
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        val surface = if (light) Color.WHITE else Color.parseColor("#202127")
+        dropdownTitle.text = when (categoryId) {
+            "home" -> "Página Inicial"
+            "insert" -> "Inserir"
+            "draw" -> "Desenhar"
+            "layout" -> "Layout"
+            "review" -> "Revisão"
+            else -> "Exibir"
+        }
+        dropdownGrid.removeAllViews()
+        dropdownPanel.setBackgroundColor(surface)
+        dropdownPanel.setPadding(dp(10), dp(8), dp(10), dp(6))
+        dropdownTitle.setTextColor(ink)
+        val sourceIds = when (categoryId) {
+            "home" -> setOf("texto", "paragrafo")
+            "insert" -> setOf("inserir", "blocos", "conexoes", "referencias")
+            "review" -> setOf("revisao")
+            else -> emptySet()
+        }
+        val sourceGroups = getTabs().filter { it.id in sourceIds }.flatMap { it.groups }
+        if (sourceGroups.isEmpty()) {
+            val message = when (categoryId) {
+                "draw" -> "Desenho à mão livre ainda não possui ferramentas nativas implementadas."
+                "layout" -> "Os controles nativos de margens, orientação e tamanho de página ainda precisam ser implementados."
+                else -> "Use o modo de seleção ou navegação para ajustar a visualização do teclado."
+            }
+            dropdownGrid.addView(TextView(this).apply {
+                text = message
+                setTextColor(muted)
+                textSize = 13f
+                setPadding(dp(12), dp(18), dp(12), dp(18))
+            })
+            if (categoryId == "view") {
+                dropdownGrid.addView(makeBarBtn(if (viewModeSelects) "Modo de seleção ✓" else "Modo de navegação ✓", if (light) "#E8F0FE" else "#263B61", ink) {
+                    viewModeSelects = !viewModeSelects
+                    openWordRibbonCategory("view")
+                    renderTabs()
+                })
+            }
+        } else {
+            sourceGroups.forEach { group ->
+                val heading = TextView(this).apply {
+                    text = group.title.replace(" ▾", "")
+                    setTextColor(if (light) Color.parseColor("#5F6368") else Color.parseColor("#C4C7CE"))
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(4), dp(10), dp(4), dp(5))
+                }
+                dropdownGrid.addView(heading)
+                group.items.chunked(3).forEach { entries ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    entries.forEach { (label, action) ->
+                        val button = Button(this).apply {
+                            text = label
+                            isAllCaps = false
+                            maxLines = 2
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            textSize = 11f
+                            setTextColor(ink)
+                            minimumWidth = 0
+                            minWidth = 0
+                            minimumHeight = 0
+                            minHeight = dp(46)
+                            setPadding(dp(5), dp(5), dp(5), dp(5))
+                            background = GradientDrawable().apply {
+                                setColor(if (light) Color.WHITE else Color.parseColor("#2B2E36"))
+                                cornerRadius = dp(5).toFloat()
+                                setStroke(dp(1), line)
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                                setMargins(dp(2), dp(2), dp(2), dp(2))
+                            }
+                            setOnClickListener {
+                                action()
+                                openWordRibbonCategory(categoryId)
+                            }
+                        }
+                        row.addView(button)
+                    }
+                    repeat(3 - entries.size) {
+                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(50), 1f))
+                    }
+                    dropdownGrid.addView(row)
+                }
+            }
+        }
+        dropdownPanel.visibility = View.VISIBLE
+        val root = dropdownPanel.parent as? LinearLayout
+        root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        ctxScroll.visibility = View.GONE
+        candidateScroll.visibility = View.GONE
+        tabsScroll.visibility = View.VISIBLE
+        toolsScroll.visibility = View.GONE
+        keysContainer.visibility = View.GONE
+        extraToolbarRows.visibility = View.GONE
     }
 
     private fun renderTabs() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra superior"] ?: if (light) "#F1F3F4" else "#15161B") }.getOrDefault(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#15161B"))
-        val active = if (light) "#DCE8FC" else "#263B61"
-        val idle = if (light) "#FFFFFF" else "#24262D"
-        val accent = if (light) "#E8EEF9" else "#303541"
+        val surface = if (light) Color.parseColor("#F3F4F6") else Color.parseColor("#17191F")
+        val active = if (light) "#DCE8FC" else "#29466F"
+        val idle = if (light) "#F3F4F6" else "#24262D"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         tabsBar.setBackgroundColor(surface)
-        tabsBar.setPadding(dp(8), dp(6), dp(8), dp(6))
+        tabsBar.setPadding(dp(6), dp(4), dp(6), dp(4))
         tabsBar.removeAllViews()
-        tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", accent) {
-            viewModeSelects = !viewModeSelects
-            closeDropdown()
-            renderTabs()
-            renderToolsRow()
-        })
-        getTabs().forEach { tab ->
-            val selected = tab.id == activeTabId
-            tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, if (light) Color.parseColor("#202124") else Color.WHITE) {
-                activeTabId = tab.id
-                if (ribbonExpanded) {
-                    getTabs().find { it.id == activeTabId }?.groups?.firstOrNull()?.let { openDropdown(it) }
-                } else closeDropdown()
+        if (ribbonExpanded) {
+            val categories = listOf(
+                "home" to "Página Inicial",
+                "insert" to "Inserir",
+                "draw" to "Desenhar",
+                "layout" to "Layout",
+                "review" to "Revisão",
+                "view" to "Exibir"
+            )
+            categories.forEach { (id, label) ->
+                val shortLabel = when (id) {
+                    "home" -> "Início"
+                    "insert" -> "Inserir"
+                    "draw" -> "Desenhar"
+                    "layout" -> "Layout"
+                    "review" -> "Revisão"
+                    else -> "Exibir"
+                }
+                tabsBar.addView(makeBarBtn(shortLabel, if (activeRibbonCategory == id) active else idle, ink) {
+                    openWordRibbonCategory(id)
+                    renderTabs()
+                }.apply {
+                    textSize = 12f
+                    minHeight = dp(42)
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    alpha = if (activeRibbonCategory == id) 1f else 0.82f
+                    contentDescription = label
+                })
+            }
+            tabsBar.addView(makeBarBtn("⌄", if (light) "#E5E7EB" else "#30343D", ink) {
+                toggleRibbonExpanded()
+            }.apply { minWidth = dp(42); contentDescription = "Recolher faixa" })
+        } else {
+            tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", if (light) "#E8EEF9" else "#303541") {
+                viewModeSelects = !viewModeSelects
+                closeDropdown()
                 renderTabs()
                 renderToolsRow()
-            }.apply { alpha = if (selected) 1f else 0.88f })
+            })
+            getTabs().forEach { tab ->
+                val selected = tab.id == activeTabId
+                tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, ink) {
+                    activeTabId = tab.id
+                    closeDropdown()
+                    renderTabs()
+                    renderToolsRow()
+                }.apply { alpha = if (selected) 1f else 0.88f })
+            }
+            tabsBar.addView(makeBarBtn("⌃ Faixa", if (light) "#E8EEF9" else "#303541", ink) { toggleRibbonExpanded() })
+            tabsBar.addView(makeBarBtn("⚙", if (light) "#E8EEF9" else "#303541", ink) { showKeyboardSettings() })
+            tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
         }
-        tabsBar.addView(makeBarBtn(if (ribbonExpanded) "⌄ Recolher" else "⌃ Faixa", accent) { toggleRibbonExpanded() })
-        tabsBar.addView(makeBarBtn("⚙", accent) { showKeyboardSettings() })
-        tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
     }
 
     private fun toolbarCatalogCategories(): List<Pair<String, List<ToolbarActionItem>>> {
