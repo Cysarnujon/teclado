@@ -4641,12 +4641,53 @@ class SuperKeyboardService : InputMethodService() {
         val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
             .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
             .minus("organize").minus("organizer").minus("mode").minus("hide")
-        if ("ribbon" in visible) addFullWidthAction("⌃", "Faixa", accentBg) { toggleRibbonExpanded() }
+        if ("ribbon" in visible) addFullWidthAction("⌄", "Faixa", accentBg) { toggleRibbonExpanded() }
         if ("convert" in visible) addFullWidthAction("⇄", "Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         if ("settings" in visible) addFullWidthAction("⚙", "Ajustes", buttonBg) { showKeyboardSettings() }
-        extraToolbarRows.visibility = View.GONE
+        addFullWidthAction("+", "Adicionar ferramentas", buttonBg) { showToolbarAddDialog() }
+        extraToolbarRows.visibility = if (!ribbonExpanded && loadExtraToolbarRows().isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun showToolbarAddDialog() {
+        val categories = toolbarCatalogCategories()
+        if (categories.isEmpty()) {
+            Toast.makeText(this, "Nenhuma ferramenta disponível para adicionar.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Adicionar ferramentas")
+            .setItems(categories.map { "${it.first} (${it.second.size})" }.toTypedArray()) { _, categoryIndex ->
+                val items = categories[categoryIndex].second
+                val existing = loadExtraToolbarRows().flatten().toSet()
+                val available = items.filter { it.key !in existing }
+                if (available.isEmpty()) {
+                    Toast.makeText(this, "Todos os comandos desta categoria já foram adicionados.", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
+                val checked = BooleanArray(available.size)
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Selecione os comandos")
+                    .setMultiChoiceItems(available.map { it.label }.toTypedArray(), checked) { _, which, value ->
+                        checked[which] = value
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Adicionar") { _, _ ->
+                        val chosen = available.indices.filter { checked[it] }.map { available[it].key }
+                        if (chosen.isNotEmpty()) {
+                            val rows = loadExtraToolbarRows()
+                            if (rows.isEmpty()) rows.add(mutableListOf())
+                            rows[0].addAll(chosen.filter { key -> rows.flatten().none { it == key } })
+                            saveExtraToolbarRows(rows)
+                            renderToolsRow()
+                            Toast.makeText(this, "${chosen.size} comando(s) adicionado(s).", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun loadExtraToolbarRows(): MutableList<MutableList<String>> {
