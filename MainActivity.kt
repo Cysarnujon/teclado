@@ -2662,6 +2662,65 @@ class SuperKeyboardService : InputMethodService() {
                 "Consulta Dataview (LIST)" to { commitText("```dataview\nLIST FROM #projeto\n```\n") }
             ))
         )),
+        FuncTab("markdown", "Markdown", emptyList(), listOf(
+            ToolGroup("Títulos e formatação ▾", listOf(
+                "H1 · Muito grande" to { applyMarkdownHeading(1) },
+                "H2 · Grande" to { applyMarkdownHeading(2) },
+                "H3 · Médio" to { applyMarkdownHeading(3) },
+                "Texto normal" to { applyMarkdownHeading(0) },
+                "Negrito **texto**" to { transformSel { "**$it**" } },
+                "Itálico *texto*" to { transformSel { "*$it*" } },
+                "Tachado ~~texto~~" to { transformSel { "~~$it~~" } },
+                "Destaque ==texto==" to { transformSel { "==$it==" } },
+                "`Código inline`" to { transformSel { "`$it`" } },
+                "Bloco de código" to { commitText("```\n\n```\n") }
+            )),
+            ToolGroup("Listas e tarefas ▾", listOf(
+                "• Marcador" to { commitText("- ") },
+                "1. Numerada" to { commitText("1. ") },
+                "[ ] Pendente" to { commitText("- [ ] ") },
+                "[x] Concluída" to { commitText("- [x] ") },
+                "[/] Em andamento" to { commitText("- [/] ") },
+                "[-] Cancelada" to { commitText("- [-] ") },
+                "[>] Adiada" to { commitText("- [>] ") },
+                "[!] Importante" to { commitText("- [!] ") },
+                "[?] Dúvida" to { commitText("- [?] ") }
+            )),
+            ToolGroup("Blocos e citações ▾", listOf(
+                "> Citação" to { commitText("> ") },
+                "— Divisor" to { commitText("\n---\n") },
+                "Callout · Nota" to { commitText("> [!note]+ Nota\n> Conteúdo...\n") },
+                "Callout · Dica" to { commitText("> [!tip]+ Dica\n> Conteúdo...\n") },
+                "Callout · Aviso" to { commitText("> [!warning]+ Aviso\n> Conteúdo...\n") },
+                "Callout · Tarefa" to { commitText("> [!todo]+ Tarefa\n> Conteúdo...\n") },
+                "Seção recolhível" to { commitText("<details>\n<summary>Título</summary>\nConteúdo...\n</details>\n") },
+                "Duas colunas" to { commitText("[Coluna 1]  |  [Coluna 2]\n") }
+            )),
+            ToolGroup("Tabelas e diagramas ▾", listOf(
+                "Tabela Markdown 2×2" to { commitText("| Col 1 | Col 2 |\n| :--- | :--- |\n| Dado | Dado |\n") },
+                "Tabela Markdown 3×3" to { commitText("| Col 1 | Col 2 | Col 3 |\n| :--- | :---: | ---: |\n| A | B | C |\n| D | E | F |\n") },
+                "Mermaid · Fluxo" to { commitText("```mermaid\ngraph TD;\n  Inicio-->Fim;\n```\n") },
+                "Mermaid · Sequência" to { commitText("```mermaid\nsequenceDiagram\n  A->>B: Olá\n```\n") },
+                "Kanban" to { commitText("🔴 A Fazer:\n- [ ] Tarefa 1\n\n🟡 Fazendo:\n- [/] Tarefa 2\n\n🟢 Feito:\n- [x] Tarefa 3\n") },
+                "Calendário" to { commitText("📅 Dom | Seg | Ter | Qua | Qui | Sex | Sáb\n") },
+                "Timeline" to { commitText("⏳ [████ Fase 1 ████] → [████ Fase 2 ████]\n") }
+            )),
+            ToolGroup("Notas e extensões ▾", listOf(
+                "[[Nota]]" to { commitText("[[Nova Nota]] ") },
+                "[[Nota#Seção]]" to { commitText("[[Nota#Seção]] ") },
+                "![[Embed]]" to { commitText("![[Nota]] ") },
+                "#Tag" to { commitText("#projeto ") },
+                "^ID Bloco" to { commitText(" ^" + UUID.randomUUID().toString().take(6)) },
+                "@Hoje" to { commitText("@" + SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) + " ") },
+                "Metadados YAML" to { commitText("---\ntitle: Nota\ndate: " + SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) + "\ntags: [nota]\n---\n") },
+                "Nota diária" to { commitText("# Nota Diária — " + SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) + "\n- [ ] Prioridade 1\n") },
+                "Zettelkasten ID" to { commitText("[[" + SimpleDateFormat("yyyyMMddHHmm", Locale.getDefault()).format(Date()) + " Nota]] ") },
+                "Ata de reunião" to { commitText("## Ata de Reunião\n**Participantes:** \n**Decisões:**\n- \n") },
+                "Comentário oculto" to { commitText("%% comentário %% ") },
+                "Consulta Dataview" to { commitText("```dataview\nLIST FROM #projeto\n```\n") },
+                "Nota de rodapé" to { commitText("[^1]") }
+            ))
+        )),
         FuncTab("referencias", "Referências", emptyList(), listOf(
             ToolGroup("Citações e modelos ▾", listOf(
                 "📚 ABNT" to { commitText("(AUTOR, 2026, p. 12) ") },
@@ -4534,6 +4593,7 @@ class SuperKeyboardService : InputMethodService() {
                 "conexoes" -> "Conexões e produtividade"
                 "referencias" -> "Documentos e referências"
                 "revisao" -> "Revisão e acessibilidade"
+                "markdown" -> "Markdown"
                 else -> "Outras ferramentas"
             }
             tab.quickBtns.forEach { (label, action) ->
@@ -5108,18 +5168,60 @@ class SuperKeyboardService : InputMethodService() {
         return value.map { map[it.lowercaseChar()] ?: it }.joinToString("")
     }
 
+    private fun applyMarkdownHeading(level: Int) {
+        val prefix = if (level <= 0) "" else "#".repeat(level.coerceIn(1, 6)) + " "
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString()
+        if (!selected.isNullOrEmpty()) {
+            val cleaned = selected.lines().joinToString("\n") { it.replace(Regex("^\\s{0,3}#{1,6}\\s*"), "") }
+            val updated = if (level <= 0) cleaned else cleaned.lines().joinToString("\n") { prefix + it }
+            ic.commitText(updated, 1)
+        } else {
+            val before = ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+            val lineStart = before.substringAfterLast('\n')
+            val oldPrefix = Regex("^\\s{0,3}#{1,6}\\s*").find(lineStart)?.value
+            if (oldPrefix != null) ic.deleteSurroundingText(oldPrefix.length, 0)
+            if (prefix.isNotEmpty()) ic.commitText(prefix, 1)
+        }
+        updateSuggestions()
+    }
+
+    private fun showMarkdownFontSizePanel() {
+        dropdownTitle.text = "Tamanho da letra · Markdown"
+        dropdownGrid.removeAllViews()
+        val note = TextView(this).apply {
+            text = "Escolha um nível de título Markdown. O tamanho visual depende do aplicativo onde o texto será exibido."
+            setTextColor(Color.LTGRAY); textSize = 11f; setPadding(dp(8), dp(6), dp(8), dp(8))
+        }
+        dropdownGrid.addView(note)
+        listOf("Muito grande · H1" to 1, "Grande · H2" to 2, "Médio · H3" to 3, "Normal · texto" to 0).forEach { (label, level) ->
+            dropdownGrid.addView(makeBarBtn(label, "#27272A") { applyMarkdownHeading(level); showFontLibrary() }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+            })
+        }
+        dropdownGrid.addView(makeBarBtn("Voltar às fontes", "#343A46") { showFontLibrary() })
+        dropdownPanel.visibility = View.VISIBLE
+        renderToolsRow()
+    }
     private fun showFontLibrary(category: String = "Mais usados") {
         dropdownTitle.text = "Biblioteca de fontes · " + category
         dropdownGrid.removeAllViews()
-        val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val fontNav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        val categoryScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; layoutParams = LinearLayout.LayoutParams(0, dp(118), 1f) }
+        val categoryColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fontCategories.forEach { item ->
-            categoryRow.addView(makeBarBtn(if (item == category) "✓ " + item else item, if (item == category) "#1D4ED8" else "#27272A") {
-                showFontLibrary(item)
-            })
+            categoryColumn.addView(makeBarBtn(if (item == category) "✓ " + item else item, if (item == category) "#1D4ED8" else "#27272A").apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
+            }) { showFontLibrary(item) }
         }
-        categoryScroll.addView(categoryRow)
-        dropdownGrid.addView(categoryScroll)
+        categoryScroll.addView(categoryColumn)
+        fontNav.addView(categoryScroll)
+        fontNav.addView(makeBarBtn("Aa\nTamanho", "#374151") { showMarkdownFontSizePanel() }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(88), dp(118)).apply { setMargins(dp(5), 0, dp(3), 0) }
+            textSize = 12f
+        })
+        dropdownGrid.addView(fontNav)
 
         if (category == "Fontes reais") {
             showOpenFontLibraryContent()
