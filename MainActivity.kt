@@ -565,7 +565,7 @@ class SuperKeyboardService : InputMethodService() {
         val ribbonCategoryColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
-            layoutParams = LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         ribbonCategorySelector = Button(this).apply {
             text = "Categorias  ▾"
@@ -574,7 +574,7 @@ class SuperKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
             setPadding(dp(4), 0, dp(4), 0)
             minHeight = dp(36)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(124), dp(38)).apply {
                 setMargins(dp(1), dp(2), dp(1), dp(4))
             }
             setOnClickListener {
@@ -603,6 +603,8 @@ class SuperKeyboardService : InputMethodService() {
 
         val dpScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            minimumHeight = dp(120)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
@@ -4089,8 +4091,13 @@ class SuperKeyboardService : InputMethodService() {
             "compartilhar" in value -> "↗"
             "salvar" in value -> "▣"
             else -> {
-                val first = label.codePointAt(0)
-                if (!Character.isLetterOrDigit(first)) String(Character.toChars(first)) else label
+                val trimmed = label.trim()
+                if (trimmed.isEmpty()) "•"
+                else {
+                    val first = trimmed.codePointAt(0)
+                    if (Character.isLetterOrDigit(first)) String(Character.toChars(first)).uppercase(Locale("pt", "BR"))
+                    else String(Character.toChars(first))
+                }
             }
         }
     }
@@ -4262,7 +4269,12 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.visibility = View.VISIBLE
         // Limita a faixa à altura normal do teclado; nunca força a janela do IME
         // ou a tela do aplicativo a ocupar MATCH_PARENT.
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(258))
+        // A Faixa recebe altura suficiente para manter o seletor vertical e
+        // pelo menos as primeiras linhas de comandos visíveis abaixo dele.
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (ribbonExpanded) dp(320) else dp(258)
+        )
         ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
