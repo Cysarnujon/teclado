@@ -2591,7 +2591,7 @@ class SuperKeyboardService : InputMethodService() {
             )),
             ToolGroup("Estrutura e separação ▾", listOf(
                 "Citação" to { commitText("> ") },
-                "Centralizar (marcador)" to { commitText("<center></center>") }
+                "Centralizar (HTML)" to { transformSel { "<div align=\"center\">\\n$it\\n</div>" } }
             ))
         )),
         FuncTab("blocos", "Blocos", emptyList(), listOf(
