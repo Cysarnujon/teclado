@@ -724,8 +724,9 @@ class SuperKeyboardService : InputMethodService() {
 
         candidateScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            isFillViewport = false
-            visibility = View.GONE
+            isFillViewport = true
+            // Reserva sempre a mesma faixa para sugestões, mesmo quando vazia.
+            visibility = View.VISIBLE
             setBackgroundColor(Color.parseColor("#141417"))
         }
         candidateRow = LinearLayout(this).apply {
@@ -2085,10 +2086,16 @@ class SuperKeyboardService : InputMethodService() {
         val suggestionText = if (light) Color.parseColor("#202124") else Color.WHITE
         candidateScroll.setBackgroundColor(suggestionSurface)
         candidateRow.setBackgroundColor(suggestionSurface)
-        if (!suggestionsEnabled || emojiPanelActive || settingsPageActive) {
+        if (settingsPageActive) {
             candidateScroll.visibility = View.GONE
             return
         }
+        if (!suggestionsEnabled || emojiPanelActive) {
+            // Não recolhe a faixa: mantém o espaço fixo acima das teclas.
+            candidateScroll.visibility = View.VISIBLE
+            return
+        }
+        candidateScroll.visibility = View.VISIBLE
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
         val trimmed = before.trimEnd()
@@ -2146,7 +2153,8 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         if (word.isBlank() && choices.isEmpty()) nextWordFallback.take(6).forEach { choices.add(it) }
-        candidateScroll.visibility = if (choices.isNotEmpty() || flaggedWord.isNotBlank()) View.VISIBLE else View.GONE
+        // A faixa permanece visível mesmo sem palavras sugeridas.
+        candidateScroll.visibility = View.VISIBLE
         choices.take(6).forEach { candidate ->
             val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
             val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && keyboardTheme == "Claro") Color.WHITE else suggestionText) {
@@ -2951,8 +2959,13 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCommandsScroll.visibility = View.VISIBLE
         dropdownTitle.visibility = View.VISIBLE
         dropdownTitle.text = "⚙ Configurações do teclado"
-        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(
+        // dropdownGrid está dentro de um ScrollView (FrameLayout); usar
+        // LinearLayout.LayoutParams aqui provoca ClassCastException no Android.
+        ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        dropdownGrid.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
         inputRootView?.requestLayout()
         dropdownPanel.requestLayout()
@@ -4602,16 +4615,20 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.removeAllViews()
 
         // Barra principal única, com altura fixa. Os comandos de edição ficam somente na Faixa.
-        fun addFullWidthAction(label: String, background: String, action: () -> Unit) {
-            val button = makeBarBtn(label, background) { action() }.apply {
+        fun addFullWidthAction(icon: String, description: String, background: String, action: () -> Unit) {
+            val button = makeBarBtn(icon, background) { action() }.apply {
                 setTextColor(labelColor)
-                textSize = 10f
+                textSize = 25f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
                 maxLines = 1
                 minWidth = 0
                 minimumWidth = 0
-                setPadding(dp(2), dp(4), dp(2), dp(4))
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                    setMargins(dp(2), 0, dp(2), 0)
+                minHeight = dp(46)
+                contentDescription = description
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
                 }
             }
             button.setOnClickListener { action() }
@@ -4624,11 +4641,11 @@ class SuperKeyboardService : InputMethodService() {
         val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
             .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
             .minus("organize").minus("organizer").minus("mode").minus("hide")
-        if ("ribbon" in visible) addFullWidthAction("⌃ Faixa", accentBg) { toggleRibbonExpanded() }
-        if ("convert" in visible) addFullWidthAction("🔄 Converter", buttonBg) {
+        if ("ribbon" in visible) addFullWidthAction("⌃", "Faixa", accentBg) { toggleRibbonExpanded() }
+        if ("convert" in visible) addFullWidthAction("⇄", "Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        if ("settings" in visible) addFullWidthAction("⚙ Ajustes", buttonBg) { showKeyboardSettings() }
+        if ("settings" in visible) addFullWidthAction("⚙", "Ajustes", buttonBg) { showKeyboardSettings() }
         extraToolbarRows.visibility = View.GONE
     }
 
@@ -4823,9 +4840,11 @@ class SuperKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(135)
             )
-            (dropdownGrid.parent as? View)?.layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+            ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            dropdownGrid.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
         } else {
             // Ações internas podem fechar um submenu, mas não podem deformar a Faixa.
