@@ -577,9 +577,8 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         // O espaço invisível ocupa o lado esquerdo e mantém o X no canto direito.
-        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-            visibility = View.INVISIBLE
-        })
+        dropdownTitle.visibility = View.INVISIBLE
+        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") {
             if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown()
         })
