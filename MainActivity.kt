@@ -4475,27 +4475,22 @@ class SuperKeyboardService : InputMethodService() {
             toolsRow.addView(button)
         }
 
-        addFullWidthAction("⌃ Faixa", accentBg) {
-            toggleRibbonExpanded()
-        }
-        addFullWidthAction("🔧 Organizar", buttonBg) {
-            showToolbarCustomizer()
-        }
-        addFullWidthAction("🔄 Converter", buttonBg) {
+        val defaults = linkedSetOf("ribbon", "organize", "convert", "mode", "settings", "hide")
+        val visible = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults
+        if ("ribbon" in visible) addFullWidthAction("⌃ Faixa", accentBg) { toggleRibbonExpanded() }
+        if ("organize" in visible) addFullWidthAction("🔧 Organizar", buttonBg) { showToolbarCustomizer() }
+        if ("convert" in visible) addFullWidthAction("🔄 Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        addFullWidthAction(if (viewModeSelects) "▦ Seleção" else "☷ Modo", buttonBg) {
+        if ("mode" in visible) addFullWidthAction(if (viewModeSelects) "▦ Seleção" else "☷ Modo", buttonBg) {
             viewModeSelects = !viewModeSelects
             closeDropdown()
             renderTabs()
             renderToolsRow()
         }
-        addFullWidthAction("⚙ Ajustes", buttonBg) {
-            showKeyboardSettings()
-        }
-        addFullWidthAction("⌨ Ocultar", buttonBg) {
-            requestHideSelf(0)
-        }
+        if ("settings" in visible) addFullWidthAction("⚙ Ajustes", buttonBg) { showKeyboardSettings() }
+        if ("hide" in visible) addFullWidthAction("⌨ Ocultar", buttonBg) { requestHideSelf(0) }
         extraToolbarRows.visibility = View.GONE
     }
 
@@ -4628,29 +4623,65 @@ class SuperKeyboardService : InputMethodService() {
     private fun showToolbarCustomizer() {
         settingsPageActive = true
         openDropdownTitle = "Organizar barra"
-        dropdownTitle.text = "🔧 Organizar barra"
+        dropdownTitle.text = "🔧 Organizar barra horizontal"
         dropdownGrid.removeAllViews()
 
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         val muted = if (light) Color.parseColor("#5F6368") else Color.LTGRAY
+        val defaults = linkedSetOf("ribbon", "organize", "convert", "mode", "settings", "hide")
+        val stored = prefs.getStringSet("toolbar_main_visible_actions_v1", null)
+        val visible = (stored?.toMutableSet() ?: defaults.toMutableSet())
 
         dropdownGrid.addView(TextView(this).apply {
-            text = "Os comandos de Texto, Parágrafo, Inserir, Blocos, Conexões, Referências e Revisão ficam exclusivamente na Faixa.\n\nAbra a Faixa para escolher uma categoria. A chave inglesa não exibe nem adiciona comandos de edição."
+            text = "Escolha quais botões aparecem na única barra horizontal. Esta tela organiza somente os botões da barra; os comandos de edição continuam dentro da Faixa."
             setTextColor(muted)
-            textSize = 13f
-            setPadding(dp(12), dp(14), dp(12), dp(14))
+            textSize = 12f
+            setPadding(dp(8), dp(6), dp(8), dp(10))
         })
-        dropdownGrid.addView(makeBarBtn("Abrir Faixa", if (light) "#E8F0FE" else "#263B61", ink) {
-            settingsPageActive = false
-            ribbonExpanded = true
-            openWordRibbonCategory(activeRibbonCategory)
-            renderTabs()
+
+        val options = listOf(
+            "ribbon" to "⌃ Faixa — escolher categoria de edição",
+            "organize" to "🔧 Organizar — adicionar ou remover botões da barra",
+            "convert" to "🔄 Converter",
+            "mode" to "▦ Seleção / Modo",
+            "settings" to "⚙ Ajustes",
+            "hide" to "⌨ Ocultar teclado"
+        )
+        options.forEach { (key, label) ->
+            val check = CheckBox(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(ink)
+                isChecked = key in visible
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) visible.add(key) else visible.remove(key)
+                    prefs.edit().putStringSet("toolbar_main_visible_actions_v1", visible.toSet()).apply()
+                    renderToolsRow()
+                }
+            }
+            dropdownGrid.addView(check)
+        }
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(makeBarBtn("Restaurar padrão", if (light) "#E8EAED" else "#343A46", ink) {
+            prefs.edit().putStringSet("toolbar_main_visible_actions_v1", defaults).apply()
+            showToolbarCustomizer()
+            renderToolsRow()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        dropdownGrid.addView(makeBarBtn("Concluir", if (light) "#E8EAED" else "#343A46", ink) {
-            settingsPageActive = false
+        actions.addView(makeBarBtn("Concluir", if (light) "#DCE8FC" else "#29466F", ink) {
             closeDropdown()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+        dropdownGrid.addView(actions)
 
         dropdownPanel.visibility = View.VISIBLE
         ctxScroll.visibility = View.GONE
@@ -4659,8 +4690,9 @@ class SuperKeyboardService : InputMethodService() {
         extraToolbarRows.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         keysContainer.visibility = View.GONE
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(258))
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     }
 
     private fun openDropdown(grp: ToolGroup) {
