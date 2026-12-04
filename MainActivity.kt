@@ -3638,58 +3638,125 @@ class SuperKeyboardService : InputMethodService() {
                 setTextColor(ink); setTypeface(null, Typeface.BOLD)
             }
             previewContent.addView(header)
-            // Usa os comandos reais da categoria atualmente selecionada, sem inventar botões.
+            // Clona visualmente os botões nativos já renderizados na barra real.
             val toolbarScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
             val toolbarLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val categories = toolbarCatalogCategories()
-            val activeItems = categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty()
-            val visibleActions = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-                .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: setOf("ribbon","convert","settings"))
-            val actualToolbarLabels = mutableListOf("‹", "Todos", "+")
-            if (categories.getOrNull(activeToolbarCategoryIndex)?.first == "Edição e formatação") actualToolbarLabels.addAll(listOf("Aa","↕","A","▰"))
-            actualToolbarLabels.addAll(activeItems.map { it.label })
-            if ("ribbon" in visibleActions) actualToolbarLabels.add("Faixa")
-            if ("convert" in visibleActions) actualToolbarLabels.add("Converter")
-            if ("settings" in visibleActions) actualToolbarLabels.add("Ajustes")
-            actualToolbarLabels.forEach { chip(toolbarLine, it, "toolbar") }
+            if (::toolsRow.isInitialized && toolsRow.childCount > 0) {
+                for (index in 0 until toolsRow.childCount) {
+                    val source = toolsRow.getChildAt(index)
+                    val sourceText = source as? TextView ?: continue
+                    val copy = TextView(this).apply {
+                        text = sourceText.text
+                        textSize = sourceText.textSize / resources.displayMetrics.scaledDensity
+                        setTextColor(sourceText.currentTextColor)
+                        typeface = sourceText.typeface
+                        gravity = sourceText.gravity
+                        isAllCaps = false
+                        includeFontPadding = sourceText.includeFontPadding
+                        maxLines = sourceText.maxLines
+                        compoundDrawablePadding = sourceText.compoundDrawablePadding
+                        val originalDrawables = sourceText.compoundDrawables
+                        setCompoundDrawables(
+                            originalDrawables[0]?.constantState?.newDrawable()?.mutate(),
+                            originalDrawables[1]?.constantState?.newDrawable()?.mutate(),
+                            originalDrawables[2]?.constantState?.newDrawable()?.mutate(),
+                            originalDrawables[3]?.constantState?.newDrawable()?.mutate()
+                        )
+                        background = sourceText.background?.constantState?.newDrawable()?.mutate()
+                        setPadding(sourceText.paddingLeft, sourceText.paddingTop, sourceText.paddingRight, sourceText.paddingBottom)
+                        contentDescription = sourceText.contentDescription
+                        layoutParams = LinearLayout.LayoutParams(
+                            (source.layoutParams as? LinearLayout.LayoutParams)?.width?.takeIf { it > 0 } ?: dp(46),
+                            dp((42 * workshopSizeValue("toolbar","v") / 100f).toInt().coerceAtLeast(24))
+                        ).apply { setMargins(dp(1), dp(1), dp(1), dp(1)) }
+                        setOnClickListener { selected = "toolbar"; refreshControls?.invoke(); refreshPreview?.invoke() }
+                    }
+                    toolbarLine.addView(copy)
+                }
+            }
             toolbarScroll.addView(toolbarLine)
             previewContent.addView(toolbarScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp((50 * workshopSizeValue("toolbar","v") / 100f).toInt().coerceAtLeast(30))))
 
-            // Replica os atalhos/sugestões que realmente estão ativos na linha de acesso.
+            // Clona os itens atualmente presentes na linha real de acesso/sugestões.
             val accessScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
             val accessLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val accessLabels = if (::candidateRow.isInitialized && candidateRow.childCount > 0) {
-                (0 until candidateRow.childCount).mapNotNull { idx ->
-                    val child = candidateRow.getChildAt(idx)
-                    (child as? TextView)?.text?.toString()?.takeIf { it.isNotBlank() }
+            if (::candidateRow.isInitialized && candidateRow.childCount > 0) {
+                for (index in 0 until candidateRow.childCount) {
+                    val source = candidateRow.getChildAt(index)
+                    val sourceText = source as? TextView ?: continue
+                    val copy = TextView(this).apply {
+                        text = sourceText.text; textSize = sourceText.textSize / resources.displayMetrics.scaledDensity
+                        setTextColor(sourceText.currentTextColor); typeface = sourceText.typeface; gravity = sourceText.gravity
+                        background = sourceText.background?.constantState?.newDrawable()?.mutate()
+                        setPadding(sourceText.paddingLeft, sourceText.paddingTop, sourceText.paddingRight, sourceText.paddingBottom)
+                        layoutParams = LinearLayout.LayoutParams(
+                            (source.layoutParams as? LinearLayout.LayoutParams)?.width?.takeIf { it > 0 } ?: dp(48),
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        ).apply { setMargins(dp(1), 0, dp(1), 0) }
+                        setOnClickListener { selected = "access"; refreshControls?.invoke(); refreshPreview?.invoke() }
+                    }
+                    accessLine.addView(copy)
                 }
-            } else listOf("Sugestões", "Área de transferência", "Emojis", "Idioma")
-            accessLabels.forEach { chip(accessLine, it, "access") }
+            } else {
+                listOf("Sugestões", "Área de transferência", "Emojis", "Idioma").forEach { label ->
+                    val item = TextView(this).apply {
+                        text = label; gravity = Gravity.CENTER; textSize = 10f; setTextColor(ink)
+                        layoutParams = LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.MATCH_PARENT)
+                        setOnClickListener { selected = "access"; refreshControls?.invoke(); refreshPreview?.invoke() }
+                    }
+                    accessLine.addView(item)
+                }
+            }
             accessScroll.addView(accessLine)
             previewContent.addView(accessScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp((42 * workshopSizeValue("access","v") / 100f).toInt().coerceAtLeast(24))))
 
-            // Teclas completas da camada atual, com a mesma distribuição de linhas do teclado.
+            // Copia todas as linhas e teclas reais do teclado já montado pelo IME.
             val keyboardPanel = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(4), dp(2), dp(4))
+                orientation = LinearLayout.VERTICAL
                 setBackgroundColor(if (light) Color.parseColor("#DDE2E8") else Color.parseColor("#0D0D10"))
             }
-            currentKeyboardRows().forEach { keys ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-                keys.forEach { key ->
-                    val special = key in listOf("⇧","⇪","⌫","?123","123","1234","!?#","SHIFT","ABC","áé","🌐","😀","↵","÷","×","−","+","%")
-                    val bg = if (special) (if (light) Color.parseColor("#D3D9E3") else Color.parseColor("#414653"))
-                        else (if (light) Color.WHITE else Color.parseColor("#292C34"))
-                    val tv = TextView(this).apply {
-                        text = key; gravity = Gravity.CENTER; textSize = if (key == "ESPAÇO") 8f else 10f
-                        setTextColor(if (light) Color.BLACK else Color.WHITE)
-                        background = GradientDrawable().apply { setColor(bg); cornerRadius = dp(4).toFloat(); setStroke(dp(1), if (light) Color.LTGRAY else Color.DKGRAY) }
-                        setPadding(dp(1), dp(3), dp(1), dp(3))
-                        layoutParams = LinearLayout.LayoutParams(0, dp((keyHeight * workshopSizeValue("keyboard","v") / 100f).toInt().coerceAtLeast(24)), 1f).apply { setMargins(dp(1), dp(1), dp(1), dp(1)) }
-                        setOnClickListener { selected = "keyboard"; updateControls(); renderPreview() }
+            if (::keysContainer.isInitialized && keysContainer.childCount > 0) {
+                for (rowIndex in 0 until keysContainer.childCount) {
+                    val sourceRow = keysContainer.getChildAt(rowIndex) as? LinearLayout ?: continue
+                    val rowCopy = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = sourceRow.gravity
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, sourceRow.layoutParams.height)
                     }
-                    row.addView(tv)
+                    for (keyIndex in 0 until sourceRow.childCount) {
+                        val sourceKey = sourceRow.getChildAt(keyIndex)
+                        val sourceButton = sourceKey as? Button ?: continue
+                        val lp = sourceButton.layoutParams as? LinearLayout.LayoutParams
+                        val copy = Button(this).apply {
+                            text = sourceButton.text; textSize = sourceButton.textSize / resources.displayMetrics.scaledDensity
+                            setTextColor(sourceButton.currentTextColor); typeface = sourceButton.typeface
+                            gravity = sourceButton.gravity; isAllCaps = sourceButton.isAllCaps
+                            background = sourceButton.background?.constantState?.newDrawable()?.mutate()
+                            setPadding(sourceButton.paddingLeft, sourceButton.paddingTop, sourceButton.paddingRight, sourceButton.paddingBottom)
+                            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+                            isClickable = true
+                            layoutParams = LinearLayout.LayoutParams(0, lp?.height ?: dp(keyHeight), lp?.weight ?: 1f).apply {
+                                setMargins(lp?.leftMargin ?: 0, lp?.topMargin ?: 0, lp?.rightMargin ?: 0, lp?.bottomMargin ?: 0)
+                            }
+                            setOnClickListener { selected = "keyboard"; refreshControls?.invoke(); refreshPreview?.invoke() }
+                        }
+                        rowCopy.addView(copy)
+                    }
+                    keyboardPanel.addView(rowCopy)
                 }
-                keyboardPanel.addView(row)
+            } else {
+                currentKeyboardRows().forEach { keys ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                    keys.forEach { key ->
+                        val tv = TextView(this).apply {
+                            text = key; gravity = Gravity.CENTER; textSize = 10f; setTextColor(ink)
+                            background = GradientDrawable().apply { setColor(tile); cornerRadius = dp(4).toFloat(); setStroke(dp(1), Color.GRAY) }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(keyHeight), 1f).apply { setMargins(dp(1), dp(1), dp(1), dp(1)) }
+                            setOnClickListener { selected = "keyboard"; refreshControls?.invoke(); refreshPreview?.invoke() }
+                        }
+                        row.addView(tv)
+                    }
+                    keyboardPanel.addView(row)
+                }
             }
             previewContent.addView(keyboardPanel)
             marksLayer.invalidate()
