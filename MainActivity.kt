@@ -4879,9 +4879,8 @@ class SuperKeyboardService : InputMethodService() {
         }
         addAction("/", "Todos os comandos", buttonBg) { showAllToolbarCommands() }
         addAction("+", "Adicionar ferramentas", accentBg) { showToolbarAddPanel() }
-        addAction("Aa", "Fontes", buttonBg, 54) { showRibbonPickerPanel("fontes") }
-        addAction("↕", "Tamanho da fonte", buttonBg, 48) { showRibbonPickerPanel("tamanho") }
-
+        // Os quatro seletores de texto pertencem somente à categoria
+        // "Edição e formatação". Ao alternar com "<", não se repetem nas outras barras.
         fun addColorAction(background: String, foreground: Int, description: String, type: String) {
             val button = makeBarBtn("A", background, foreground) {
                 showTextColorPicker(type)
@@ -4901,8 +4900,12 @@ class SuperKeyboardService : InputMethodService() {
             }
             toolsRow.addView(button)
         }
-        addColorAction("#FFFFFF", Color.RED, "Cor da letra", "text_color")
-        addColorAction("#E53935", Color.BLACK, "Cor de fundo do texto", "background_color")
+        if (categories.getOrNull(activeToolbarCategoryIndex)?.first == "Edição e formatação") {
+            addAction("Aa", "Fontes", buttonBg, 54) { showRibbonPickerPanel("fontes") }
+            addAction("↕", "Tamanho da fonte", buttonBg, 48) { showRibbonPickerPanel("tamanho") }
+            addColorAction("#FFFFFF", Color.RED, "Cor da letra", "text_color")
+            addColorAction("#E53935", Color.BLACK, "Cor de fundo do texto", "background_color")
+        }
 
         // Mostra os comandos da categoria ativa; a faixa continua rolável horizontalmente.
         categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty().forEach { item ->
