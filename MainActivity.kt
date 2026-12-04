@@ -587,17 +587,34 @@ class SuperKeyboardService : InputMethodService() {
             isVerticalFadingEdgeEnabled = true
             visibility = View.VISIBLE
         }
-        dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
-        ribbonCommandsScroll.addView(dropdownGrid)
+        dropdownGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            // A grade precisa ocupar a largura inteira do ScrollView; sem isso,
+            // o Android pode medir o conteúdo pela largura dos filhos e deixar
+            // os comandos concentrados somente no lado direito.
+            layoutParams = ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        ribbonCommandsScroll.addView(dropdownGrid, ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         ribbonBody.addView(ribbonCommandsScroll, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
 
         ribbonCategoryScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             visibility = View.GONE
-            elevation = dp(12).toFloat()
+            // Menu flutuante: sobrepõe os comandos sem reservar largura para si.
+            elevation = dp(14).toFloat()
             background = GradientDrawable().apply {
                 setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.parseColor("#202127"))
                 cornerRadius = dp(6).toFloat()
@@ -621,6 +638,7 @@ class SuperKeyboardService : InputMethodService() {
             leftMargin = dp(1)
             topMargin = dp(1)
         })
+        ribbonCategorySelector.elevation = dp(18).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
 
@@ -4292,6 +4310,12 @@ class SuperKeyboardService : InputMethodService() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
+                        // Cada linha distribui os comandos por toda a largura,
+                        // inclusive quando o seletor lateral está recolhido.
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
                     }
                     entries.forEach { (label, action) ->
                         val button = Button(this).apply {
@@ -4342,7 +4366,20 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(258)
         )
-        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210))
+        // Altura fixa da Faixa: abrir/recolher o seletor não altera o espaço
+        // disponível para os comandos nem a altura total do painel.
+        ribbonBody.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(210)
+        )
+        ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        dropdownGrid.layoutParams = ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         ribbonBody.requestLayout()
         dropdownGrid.requestLayout()
         ctxScroll.visibility = View.GONE
