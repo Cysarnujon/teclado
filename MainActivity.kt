@@ -4031,7 +4031,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         categories.forEach { (id, label) ->
             val selected = activeRibbonCategory == id
-            val categoryButton = makeBarBtn(label, if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"), ink).apply {
+            val categoryButton = makeBarBtn(label, if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"), ink) { openWordRibbonCategory(id) }.apply {
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 textSize = 11f
                 maxLines = 2
