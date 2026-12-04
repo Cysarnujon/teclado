@@ -567,7 +567,10 @@ class SuperKeyboardService : InputMethodService() {
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
                 ribbonCommandsScroll.visibility = View.VISIBLE
                 text = if (ribbonCategoriesExpanded) "▴" else "☷"
+                // A lista fica por cima dos comandos; o botão permanece na frente.
+                ribbonCategoryScroll.bringToFront()
                 bringToFront()
+                ribbonBody.requestLayout()
             }
         }
         // O cabeçalho mantém apenas o fechamento; o seletor fica sobre a área
@@ -4171,6 +4174,44 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    // Mantém uma única geometria para a Faixa em todos os estados e categorias.
+    // A área de comandos ocupa 100% do FrameLayout; o seletor é desenhado por cima.
+    private fun enforceRibbonGeometry() {
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(258)
+        )
+        ribbonBody.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(210)
+        )
+        ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        dropdownGrid.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        ribbonCategoryScroll.layoutParams = FrameLayout.LayoutParams(
+            dp(168),
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            Gravity.START or Gravity.TOP
+        ).apply { topMargin = dp(40) }
+        ribbonCategorySelector.layoutParams = FrameLayout.LayoutParams(
+            dp(42),
+            dp(38),
+            Gravity.START or Gravity.TOP
+        ).apply {
+            leftMargin = dp(1)
+            topMargin = dp(1)
+        }
+        ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+        ribbonCommandsScroll.visibility = View.VISIBLE
+        ribbonCategoryScroll.bringToFront()
+        ribbonCategorySelector.bringToFront()
+    }
+
     // Faixa nativa com seletor de categorias recolhível.
     private fun openWordRibbonCategory(categoryId: String) {
         activeRibbonCategory = categoryId
@@ -4358,28 +4399,9 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         dropdownPanel.visibility = View.VISIBLE
-        // Limita a faixa à altura normal do teclado; nunca força a janela do IME
-        // ou a tela do aplicativo a ocupar MATCH_PARENT.
-        // A Faixa recebe altura suficiente para manter o seletor vertical e
-        // pelo menos as primeiras linhas de comandos visíveis abaixo dele.
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(258)
-        )
-        // Altura fixa da Faixa: abrir/recolher o seletor não altera o espaço
-        // disponível para os comandos nem a altura total do painel.
-        ribbonBody.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(210)
-        )
-        ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        dropdownGrid.layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        // Reaplica a geometria única da Faixa após reconstruir qualquer categoria.
+        // O seletor é uma sobreposição: nunca participa da medição dos comandos.
+        enforceRibbonGeometry()
         ribbonBody.requestLayout()
         dropdownGrid.requestLayout()
         ctxScroll.visibility = View.GONE
@@ -4756,14 +4778,12 @@ class SuperKeyboardService : InputMethodService() {
         if (ribbonExpanded) {
             ctxScroll.visibility = View.GONE
             candidateScroll.visibility = View.GONE
-            tabsScroll.visibility = View.VISIBLE
+            tabsScroll.visibility = View.GONE
             toolsScroll.visibility = View.GONE
             keysContainer.visibility = View.GONE
             extraToolbarRows.visibility = View.GONE
-            val root = dropdownPanel.parent as? LinearLayout
-            root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
-            dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            // Nunca expande a janela do IME nem troca a altura fixa por peso.
+            enforceRibbonGeometry()
         }
         renderToolsRow()
     }
@@ -4780,9 +4800,23 @@ class SuperKeyboardService : InputMethodService() {
         openDropdownTitle = ""
         settingsPageActive = false
         dropdownPanel.visibility = View.GONE
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135))
-        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        if (!ribbonExpanded) {
+            dropdownPanel.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            ribbonBody.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(135)
+            )
+            (dropdownGrid.parent as? View)?.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        } else {
+            // Ações internas podem fechar um submenu, mas não podem deformar a Faixa.
+            enforceRibbonGeometry()
+        }
         ctxScroll.visibility = if (lastHasSelection && !ribbonExpanded) View.VISIBLE else View.GONE
         tabsScroll.visibility = View.VISIBLE
         toolsScroll.visibility = if (ribbonExpanded) View.GONE else View.VISIBLE
