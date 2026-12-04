@@ -560,11 +560,6 @@ class SuperKeyboardService : InputMethodService() {
         }
         ViewCompat.requestApplyInsets(root)
         inputRootView = root
-        root.post {
-            dropdownPanel.translationY = (toolsScroll.top + toolsScroll.height + dp(2)).toFloat()
-            dropdownPanel.bringToFront()
-        }
-
         // 1. Sub-painel expansível das caixas de seleção
         dropdownPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -739,7 +734,6 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategorySelector.elevation = dp(8).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         dropdownPanel.elevation = dp(30).toFloat()
-        root.addView(dropdownPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.TOP).apply { topMargin = 0 })
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
         ctxScroll = HorizontalScrollView(this).apply {
@@ -819,6 +813,25 @@ class SuperKeyboardService : InputMethodService() {
 
         renderTabs()
         renderToolsRow()
+
+        // Adiciona o painel por último, diretamente no FrameLayout raiz.
+        // Assim ele fica acima de todas as linhas do teclado e não participa
+        // do cálculo da altura da coluna de teclas.
+        dropdownPanel.elevation = dp(40).toFloat()
+        root.addView(dropdownPanel, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.TOP
+        ))
+        root.clipChildren = false
+        root.clipToPadding = false
+        root.post {
+            val rootLocation = IntArray(2)
+            val toolbarLocation = IntArray(2)
+            root.getLocationOnScreen(rootLocation)
+            toolsScroll.getLocationOnScreen(toolbarLocation)
+            dropdownPanel.translationY = (toolbarLocation[1] - rootLocation[1] + toolsScroll.height + dp(2)).toFloat()
+            dropdownPanel.bringToFront()
+        }
+
         // As teclas são montadas em onStartInputView, já com o estado correto
         // de maiúsculas do campo atual. Evita criar a árvore inteira duas vezes.
         return root
