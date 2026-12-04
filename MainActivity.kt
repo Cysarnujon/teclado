@@ -226,6 +226,7 @@ class SuperKeyboardService : InputMethodService() {
     private var viewModeSelects = true
     // Ribbon expandida: ocupa a janela do IME e oculta completamente o teclado de digitação.
     private var ribbonExpanded = false
+    private var ribbonCategoriesExpanded = false
     private var lastHasSelection = false
     private var inputRootView: View? = null
     private var floatingSelectionPopup: PopupWindow? = null
