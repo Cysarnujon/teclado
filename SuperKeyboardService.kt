@@ -181,7 +181,7 @@ class SuperKeyboardService : InputMethodService() {
     private var keySoundEnabled = false
     private var keySoundStyle = "Suave"
     private var keySoundVolume = 65
-    private val keySoundStyles = listOf("Suave", "Mecânico", "Cremoso (Thock)", "Retro", "Máquina de escrever", "Clicky", "Linear", "Membrana", "Laptop", "Vidro", "Madeira", "Bolhas", "Futurista", "Digital", "Arcade", "Minimalista", "Metálico", "Orgânico", "Robótico", "Personalizado")
+    private val keySoundStyles = KeyboardPreferenceCatalog.keySoundStyles
     private val favoriteFontStyles = linkedSetOf<String>()
     private val favoriteOpenFonts = linkedSetOf<String>()
     private var activeOpenFontName = ""
@@ -190,7 +190,7 @@ class SuperKeyboardService : InputMethodService() {
     private val fontStyleUsage = mutableMapOf<String, Int>()
     private var activeFontStyleName = ""
     private val activeInlineStyles = linkedSetOf<String>()
-    private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Circundadas", "Símbolos", "Invertidas", "Espaçadas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
+    private val fontCategories = KeyboardPreferenceCatalog.fontCategories
     private var activeFontCategory = "Mais usados"
     // Catálogo completo das 100 famílias TTF exclusivas do Teclado Barra Pro.
     private val openFontFamilies = FontCatalog.openFontFamilies
