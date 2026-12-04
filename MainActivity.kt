@@ -2765,7 +2765,7 @@ class SuperKeyboardService : InputMethodService() {
                 "🖼 Imagem" to { launchMediaPicker("image/*") },
                 "🎬 Vídeo" to { launchMediaPicker("video/*") },
                 "🎵 Áudio" to { launchMediaPicker("audio/*") },
-                "{ } Código" to { commitText("```\\n\\n```\\n") },
+                "{ } Código" to { commitText("```\n\n```\n") },
                 "📎 Arquivo" to { launchMediaPicker("*/*") },
                 "🔖 Marcador da web" to { showWebBookmarkPanel() }
             )),
@@ -3166,7 +3166,7 @@ class SuperKeyboardService : InputMethodService() {
             if (valid == null) {
                 Toast.makeText(this, "Digite um endereço válido, como https://exemplo.com", Toast.LENGTH_SHORT).show()
             } else {
-                commitText("[🔖 $title]($normalized)\\n")
+                commitText("[🔖 $title]($normalized)\n")
                 openWordRibbonCategory("inserir")
             }
         }.apply {
