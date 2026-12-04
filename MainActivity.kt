@@ -191,6 +191,11 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var ribbonCategoryScroll: ScrollView
     private lateinit var ribbonCommandsScroll: ScrollView
     private lateinit var ribbonCategorySelector: Button
+    private lateinit var ribbonFontSelector: Button
+    private lateinit var ribbonSizeSelector: Button
+    private lateinit var ribbonOptionScroll: ScrollView
+    private lateinit var ribbonOptionRail: LinearLayout
+    private var activeRibbonPicker = ""
     private lateinit var ctxScroll: HorizontalScrollView
     private lateinit var ctxBar: LinearLayout
     private lateinit var tabsBar: LinearLayout
@@ -588,10 +593,28 @@ class SuperKeyboardService : InputMethodService() {
                 ribbonBody.requestLayout()
             }
         }
-        // Barra horizontal superior da Faixa: categoria à esquerda e fechar à direita.
+        // Seletores recolhíveis de categoria, fontes e tamanho.
         dpHead.addView(ribbonCategorySelector, FrameLayout.LayoutParams(
-            dp(116), dp(38), Gravity.LEFT or Gravity.CENTER_VERTICAL
+            dp(112), dp(38), Gravity.LEFT or Gravity.CENTER_VERTICAL
         ))
+        ribbonFontSelector = Button(this).apply {
+            text = "Fontes ▾"; isAllCaps = false; textSize = 11f
+            gravity = Gravity.CENTER; minHeight = dp(36); setPadding(dp(3), 0, dp(3), 0)
+            visibility = View.GONE
+            setOnClickListener { toggleRibbonPicker("fontes") }
+        }
+        dpHead.addView(ribbonFontSelector, FrameLayout.LayoutParams(
+            dp(76), dp(38), Gravity.LEFT or Gravity.CENTER_VERTICAL
+        ).apply { leftMargin = dp(114) })
+        ribbonSizeSelector = Button(this).apply {
+            text = "Tamanho ▾"; isAllCaps = false; textSize = 10f
+            gravity = Gravity.CENTER; minHeight = dp(36); setPadding(dp(2), 0, dp(2), 0)
+            visibility = View.GONE
+            setOnClickListener { toggleRibbonPicker("tamanho") }
+        }
+        dpHead.addView(ribbonSizeSelector, FrameLayout.LayoutParams(
+            dp(82), dp(38), Gravity.LEFT or Gravity.CENTER_VERTICAL
+        ).apply { leftMargin = dp(192) })
         dropdownTitle.visibility = View.INVISIBLE
         dpHead.addView(dropdownTitle, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(38), Gravity.CENTER
@@ -663,10 +686,28 @@ class SuperKeyboardService : InputMethodService() {
         // diminuir a área dos comandos que continuam ocupando toda a largura.
         ribbonBody.addView(ribbonCategoryScroll, FrameLayout.LayoutParams(
             dp(176), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
-        ).apply {
-            topMargin = 0
-        })
+        ).apply { topMargin = 0 })
+        ribbonOptionScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            visibility = View.GONE
+            elevation = dp(16).toFloat()
+            background = GradientDrawable().apply {
+                setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.parseColor("#202127"))
+                cornerRadius = dp(6).toFloat()
+            }
+        }
+        ribbonOptionRail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        ribbonOptionScroll.addView(ribbonOptionRail)
+        ribbonBody.addView(ribbonOptionScroll, FrameLayout.LayoutParams(
+            dp(190), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
+        ))
         ribbonCategorySelector.elevation = dp(8).toFloat()
+        ribbonFontSelector.elevation = dp(8).toFloat()
+        ribbonSizeSelector.elevation = dp(8).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
 
@@ -4352,19 +4393,28 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         ribbonCategoryScroll.layoutParams = FrameLayout.LayoutParams(
-            dp(176),
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            Gravity.START or Gravity.TOP
+            dp(176), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
         ).apply { topMargin = 0 }
+        ribbonOptionScroll.layoutParams = FrameLayout.LayoutParams(
+            dp(190), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
+        )
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+        ribbonOptionScroll.visibility = if (activeRibbonPicker.isNotEmpty()) View.VISIBLE else View.GONE
         ribbonCommandsScroll.visibility = View.VISIBLE
         ribbonCategoryScroll.bringToFront()
+        ribbonOptionScroll.bringToFront()
         ribbonCategorySelector.bringToFront()
+        ribbonFontSelector.bringToFront()
+        ribbonSizeSelector.bringToFront()
     }
 
     // Faixa nativa com seletor de categorias recolhível.
     private fun openWordRibbonCategory(categoryId: String) {
         activeRibbonCategory = categoryId
+        activeRibbonPicker = ""
+        ribbonOptionScroll.visibility = View.GONE
+        ribbonFontSelector.visibility = if (categoryId == "texto") View.VISIBLE else View.GONE
+        ribbonSizeSelector.visibility = if (categoryId == "texto") View.VISIBLE else View.GONE
         ribbonCategorySelector.visibility = View.VISIBLE
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
@@ -4378,7 +4428,18 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = ribbonCategoryLabel(activeRibbonCategory) + if (ribbonCategoriesExpanded) " ▴" else " ▾"
         ribbonCategorySelector.contentDescription = "Selecionar categoria: " + ribbonCategoryLabel(activeRibbonCategory)
+        ribbonFontSelector.text = "Fontes ▾"
+        ribbonSizeSelector.text = "Tamanho ▾"
+        listOf(ribbonFontSelector, ribbonSizeSelector).forEach { selector ->
+            selector.setTextColor(ink)
+            selector.background = GradientDrawable().apply {
+                setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), line)
+            }
+        }
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+        ribbonOptionScroll.visibility = if (activeRibbonPicker.isNotEmpty()) View.VISIBLE else View.GONE
         ribbonCategorySelector.bringToFront()
         ribbonCommandsScroll.visibility = View.VISIBLE
         ribbonCategoryScroll.setBackgroundColor(surface)
@@ -4470,8 +4531,6 @@ class SuperKeyboardService : InputMethodService() {
             val uniqueItems = group.items.filter { seenRibbonCommands.add(it.first.trim().lowercase(Locale("pt", "BR"))) }
             if (uniqueItems.isEmpty()) null else ToolGroup(group.title, uniqueItems)
         }
-
-        if (categoryId == "texto") addRibbonFontSelector(ink, muted, line, surface)
 
         if (organizedGroups.isEmpty()) {
             val message = when (categoryId) {
@@ -5237,128 +5296,126 @@ class SuperKeyboardService : InputMethodService() {
         renderToolsRow()
     }
 
-    private fun addRibbonFontSelector(
-        ink: Int,
-        muted: Int,
-        line: Int,
-        surface: Int
-    ) {
-        val selector = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
-            setPadding(dp(3), dp(4), dp(3), dp(6))
-            background = GradientDrawable().apply {
-                setColor(surface)
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), line)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(132)
-            ).apply { setMargins(dp(3), dp(3), dp(3), dp(5)) }
+    private fun toggleRibbonPicker(type: String) {
+        if (activeRibbonPicker == type) {
+            activeRibbonPicker = ""
+            ribbonOptionScroll.visibility = View.GONE
+            ribbonFontSelector.text = "Fontes ▾"
+            ribbonSizeSelector.text = "Tamanho ▾"
+            return
         }
-
-        val categoryScroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(dp(112), dp(120))
-        }
-        val categoryColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fontCategories.forEach { category ->
-            val selected = activeFontCategory == category
-            categoryColumn.addView(makeBarBtn(
-                (if (selected) "✓ " else "") + category,
-                if (selected) "#DCE8FC" else "#FFFFFF",
-                ink
-            ) {
-                activeFontCategory = category
-                openWordRibbonCategory("texto")
-            }.apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                textSize = 10f
-                maxLines = 1
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(29)
-                ).apply { setMargins(dp(1), dp(1), dp(2), dp(1)) }
-            })
-        }
-        categoryScroll.addView(categoryColumn)
-        selector.addView(categoryScroll)
-
-        val stylesScroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, dp(120), 1f)
-        }
-        val stylesColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (activeFontCategory == "Fontes reais") {
-            stylesColumn.addView(makeBarBtn("Abrir biblioteca de 100 fontes TTF", "#E8F0FE", ink) {
-                showFontLibrary("Fontes reais")
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
-                ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
-            })
-        } else {
-            val filtered = when (activeFontCategory) {
-                "Mais usados" -> fontStyles.sortedByDescending { fontStyleUsage[it.name] ?: 0 }
-                    .filter { (fontStyleUsage[it.name] ?: 0) > 0 }.ifEmpty { fontStyles.take(8) }
-                "Favoritos" -> fontStyles.filter { favoriteFontStyles.contains(it.name) }
-                "Fontes do Word" -> fontStyles.filter { it.name.endsWith("(aproximação)") }
-                else -> fontStyles.filter { it.category == activeFontCategory }
-            }
-            if (filtered.isEmpty()) {
-                stylesColumn.addView(TextView(this).apply {
-                    text = if (activeFontCategory == "Favoritos") "Segure uma fonte para adicioná-la aos favoritos." else "Nenhuma fonte nesta categoria."
-                    setTextColor(muted)
-                    textSize = 10f
-                    setPadding(dp(5), dp(8), dp(5), dp(8))
-                })
-            }
-            filtered.forEach { style ->
-                val isActive = activeFontStyleName == style.name
-                val button = makeBarBtn(
-                    (if (isActive) "✓ " else "") + style.name + " · " + style.transform("Aa 123"),
-                    if (isActive) "#DCE8FC" else "#FFFFFF",
-                    ink
-                ) {
-                    activeFontStyleName = style.name
-                    getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                        .putString("active_font_style", activeFontStyleName).apply()
-                    fontStyleUsage[style.name] = (fontStyleUsage[style.name] ?: 0) + 1
-                    getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).edit()
-                        .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
-                    openWordRibbonCategory("texto")
-                }.apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    textSize = 10f
-                    maxLines = 1
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(31)
-                    ).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
-                }
-                button.setOnLongClickListener {
-                    if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name)
-                    else favoriteFontStyles.add(style.name)
-                    getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                        .putStringSet("font_favorites", favoriteFontStyles.toSet()).apply()
-                    openWordRibbonCategory("texto")
-                    true
-                }
-                stylesColumn.addView(button)
-            }
-        }
-        stylesScroll.addView(stylesColumn)
-        selector.addView(stylesScroll)
-
-        selector.addView(makeBarBtn("Aa\nTamanho", "#DCE8FC", ink) {
-            showFontSizePanel()
-        }.apply {
-            textSize = 11f
-            layoutParams = LinearLayout.LayoutParams(dp(66), dp(120)).apply {
-                setMargins(dp(3), 0, dp(2), 0)
-            }
-        })
-        dropdownGrid.addView(selector, 0)
+        activeRibbonPicker = type
+        ribbonCategoriesExpanded = false
+        ribbonCategoryScroll.visibility = View.GONE
+        ribbonCategorySelector.text = ribbonCategoryLabel(activeRibbonCategory) + " ▾"
+        renderRibbonPicker()
     }
+
+    private fun renderRibbonPicker() {
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        ribbonOptionRail.removeAllViews()
+        ribbonOptionScroll.setBackgroundColor(if (light) Color.WHITE else Color.parseColor("#202127"))
+        ribbonOptionRail.addView(TextView(this).apply {
+            text = if (activeRibbonPicker == "fontes") "FONTES" else "TAMANHO DA LETRA"
+            setTextColor(muted); textSize = 11f; setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(8), dp(6), dp(6))
+        })
+
+        fun addOption(label: String, selected: Boolean = false, action: () -> Unit) {
+            ribbonOptionRail.addView(makeBarBtn(
+                (if (selected) "✓ " else "") + label,
+                if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
+                ink
+            ) { action() }.apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                textSize = 12f; maxLines = 1; minHeight = dp(36)
+                setPadding(dp(9), dp(2), dp(5), dp(2))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                    setMargins(dp(1), dp(1), dp(1), dp(1))
+                }
+            })
+        }
+
+        if (activeRibbonPicker == "fontes") {
+            fontCategories.forEach { category ->
+                addOption(category, activeFontCategory == category) {
+                    activeFontCategory = category
+                    renderRibbonPicker()
+                }
+            }
+            ribbonOptionRail.addView(View(this).apply {
+                setBackgroundColor(line)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                    setMargins(dp(5), dp(5), dp(5), dp(5))
+                }
+            })
+            if (activeFontCategory == "Fontes reais") {
+                addOption("Abrir biblioteca TTF") {
+                    activeRibbonPicker = ""
+                    ribbonOptionScroll.visibility = View.GONE
+                    showFontLibrary("Fontes reais")
+                }
+            } else {
+                val filtered = when (activeFontCategory) {
+                    "Mais usados" -> fontStyles.sortedByDescending { fontStyleUsage[it.name] ?: 0 }
+                        .filter { (fontStyleUsage[it.name] ?: 0) > 0 }.ifEmpty { fontStyles.take(12) }
+                    "Favoritos" -> fontStyles.filter { favoriteFontStyles.contains(it.name) }
+                    "Fontes do Word" -> fontStyles.filter { it.name.endsWith("(aproximação)") }
+                    else -> fontStyles.filter { it.category == activeFontCategory }
+                }
+                filtered.forEach { style ->
+                    val isActive = activeFontStyleName == style.name
+                    val button = makeBarBtn(
+                        (if (isActive) "✓ " else "") + style.name + " · " + style.transform("Aa"),
+                        if (isActive) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
+                        ink
+                    ) {
+                        activeFontStyleName = style.name
+                        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                            .putString("active_font_style", activeFontStyleName).apply()
+                        fontStyleUsage[style.name] = (fontStyleUsage[style.name] ?: 0) + 1
+                        getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).edit()
+                            .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
+                        activeRibbonPicker = ""
+                        ribbonOptionScroll.visibility = View.GONE
+                        openWordRibbonCategory("texto")
+                    }.apply {
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                        textSize = 11f; maxLines = 1
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                            setMargins(dp(1), dp(1), dp(1), dp(1))
+                        }
+                    }
+                    button.setOnLongClickListener {
+                        if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name)
+                        else favoriteFontStyles.add(style.name)
+                        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                            .putStringSet("font_favorites", favoriteFontStyles.toSet()).apply()
+                        renderRibbonPicker()
+                        true
+                    }
+                    ribbonOptionRail.addView(button)
+                }
+            }
+        } else if (activeRibbonPicker == "tamanho") {
+            listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36).forEach { size ->
+                addOption("$size pt") {
+                    applyRichTextSize(size)
+                    activeRibbonPicker = ""
+                    ribbonOptionScroll.visibility = View.GONE
+                    ribbonSizeSelector.text = "Tamanho ▾"
+                }
+            }
+        }
+        ribbonOptionScroll.visibility = View.VISIBLE
+        ribbonOptionScroll.bringToFront()
+        ribbonFontSelector.bringToFront()
+        ribbonSizeSelector.bringToFront()
+    }
+
     private fun showFontLibrary(category: String = "Mais usados") {
         activeFontCategory = category
         dropdownTitle.text = "Biblioteca de fontes · " + category
