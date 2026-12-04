@@ -4496,7 +4496,8 @@ class SuperKeyboardService : InputMethodService() {
             "itálico" in v || "italico" in v -> "italic"
             "sublinhado" in v -> "underline"
             "tachado" in v || "riscado" in v -> "strike"
-            "copiar" in v || "selecionar tudo" in v -> "copy"
+            "selecionar tudo" in v -> "select_all"
+            "copiar" in v -> "copy"
             "recortar" in v -> "cut"
             "colar" in v -> "paste"
             "desfazer" in v -> "undo"
@@ -4505,7 +4506,8 @@ class SuperKeyboardService : InputMethodService() {
             "lista" in v || "marcador" in v -> "list"
             "checklist" in v || "pendente" in v || "feita" in v || "andamento" in v -> "check"
             "recuo" in v -> "indent"
-            "espaço" in v || "espaco" in v || "tamanho" in v -> "spacing"
+            "tamanho da fonte" in v || v == "tamanho" -> "font_size"
+            "espaço" in v || "espaco" in v -> "spacing"
             "citação" in v || "citacao" in v -> "quote"
             "centralizar" in v || "centraliz" in v -> "center"
             "esquerda" in v -> "left"
@@ -4582,12 +4584,14 @@ class SuperKeyboardService : InputMethodService() {
                     "underline" -> { t("U",5f,17f);l(5f,20f,19f,20f) }
                     "strike" -> { t("S",5f,18f);l(4f,12f,20f,12f) }
                     "copy" -> { r(7f,4f,19f,17f);r(4f,8f,16f,21f) }
+                    "select_all" -> { r(3f,3f,21f,21f);l(7f,7f,17f,7f);l(7f,17f,17f,17f);l(7f,7f,7f,17f);l(17f,7f,17f,17f);path.reset();path.moveTo(9f,12f);path.lineTo(11f,14f);path.lineTo(15f,10f);canvas.drawPath(path,p) }
                     "cut" -> { c(6f,17f,2.5f);c(17f,17f,2.5f);l(8f,15f,19f,5f);l(8f,5f,17f,15f) }
                     "paste" -> { r(5f,6f,19f,21f);r(9f,3f,15f,8f);l(8f,12f,16f,12f);l(8f,16f,16f,16f) }
                     "undo","redo" -> { path.reset();if(kind=="undo"){path.moveTo(8f,6f);path.lineTo(3f,6f);path.lineTo(7f,2f);path.moveTo(3f,6f);path.cubicTo(19f,3f,22f,12f,17f,20f)}else{path.moveTo(16f,6f);path.lineTo(21f,6f);path.lineTo(17f,2f);path.moveTo(21f,6f);path.cubicTo(5f,3f,2f,12f,7f,20f)};canvas.drawPath(path,p) }
                     "list","numbered","check" -> { for(i in 0..2){val y=5f+i*7f;if(kind=="numbered")t((i+1).toString(),2f,y+5f,8f)else if(kind=="check"){r(2f,y,7f,y+5f);l(3f,y+2f,4f,y+4f);l(4f,y+4f,6f,y+1f)}else c(4f,y+2.5f,1f);l(10f,y+2.5f,21f,y+2.5f)} }
                     "indent" -> { l(10f,5f,21f,5f);l(10f,12f,21f,12f);l(10f,19f,21f,19f);l(3f,9f,7f,12f);l(7f,12f,3f,15f) }
                     "spacing" -> { l(12f,3f,12f,21f);l(8f,7f,12f,3f);l(12f,3f,16f,7f);l(8f,17f,12f,21f);l(12f,21f,16f,17f) }
+                    "font_size" -> { t("A",1f,18f,16f);l(19f,4f,19f,20f);l(16f,7f,19f,4f);l(19f,4f,22f,7f);l(16f,17f,19f,20f);l(19f,20f,22f,17f) }
                     "quote" -> t("“ ”",1f,18f,15f)
                     "center","left","right","justify" -> { for(i in 0..3){val w=if(kind=="justify")18f else listOf(18f,13f,16f,10f)[i];val x=when(kind){"center"->(24f-w)/2f;"right"->24f-w;else->3f};l(x,5f+i*5f,x+w,5f+i*5f)} }
                     "font","upper","lower" -> { t(if(kind=="upper")"AA" else if(kind=="lower")"aa" else "A",2f,18f,if(kind=="font")19f else 13f);if(kind=="font")l(4f,21f,19f,21f) }
@@ -4602,7 +4606,8 @@ class SuperKeyboardService : InputMethodService() {
                     "link" -> { canvas.drawOval(android.graphics.RectF(2f,7f,14f,17f),p);canvas.drawOval(android.graphics.RectF(10f,7f,22f,17f),p);l(8f,12f,16f,12f) }
                     "table" -> { r(2f,4f,22f,20f);l(2f,10f,22f,10f);l(2f,15f,22f,15f);l(9f,4f,9f,20f);l(16f,4f,16f,20f) }
                     "calendar" -> { r(3f,5f,21f,21f);l(3f,9f,21f,9f);l(8f,3f,8f,7f);l(16f,3f,16f,7f);c(8f,14f,1f);c(13f,14f,1f);c(18f,14f,1f) }
-                    "equation","symbol" -> t(if(kind=="symbol")"Ω" else "∑",2f,19f,19f)
+                    "equation" -> { t("∑",2f,19f,19f) }
+                    "symbol" -> { t("Ω",2f,19f,19f) }
                     "diagram" -> { r(2f,3f,10f,9f);r(14f,15f,22f,21f);r(2f,15f,10f,21f);l(6f,9f,6f,12f);l(6f,12f,18f,12f);l(18f,12f,18f,15f) }
                     "tag" -> { path.reset();path.moveTo(3f,5f);path.lineTo(14f,5f);path.lineTo(22f,12f);path.lineTo(14f,20f);path.lineTo(3f,20f);path.close();canvas.drawPath(path,p);c(7f,9f,1f) }
                     "metadata" -> { t("{",1f,18f,18f);t("}",14f,18f,18f) }
@@ -4901,12 +4906,12 @@ class SuperKeyboardService : InputMethodService() {
                                 setMargins(dp(3), dp(3), dp(3), dp(3))
                             }
                             addView(ImageView(this@SuperKeyboardService).apply {
-                                setImageDrawable(ribbonIconDrawable(label, Color.BLACK, dp(22)))
+                                setImageDrawable(ribbonIconDrawable(label, ink, dp(22)))
                                 scaleType = ImageView.ScaleType.CENTER
                                 contentDescription = label
                             }, LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, dp(25)
-                            ))
+                                dp(28), dp(25)
+                            ).apply { gravity = Gravity.CENTER_HORIZONTAL })
                             addView(TextView(this@SuperKeyboardService).apply {
                                 text = label
                                 gravity = Gravity.CENTER
