@@ -49,6 +49,7 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
     private lateinit var panelGrid: LinearLayout
     private lateinit var contextScroll: HorizontalScrollView
     private lateinit var contextBar: LinearLayout
+    private lateinit var toolbarHeader: LinearLayout
     private lateinit var tabsBar: LinearLayout
     private lateinit var toolsRow: LinearLayout
     private lateinit var keys: LinearLayout
@@ -136,7 +137,29 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
         inlineBar.addView(inlineLabel); inlineBar.addView(fieldA); inlineBar.addView(fieldB); inlineBar.addView(actionButton); inlineBar.addView(barButton("✕","#7F1D1D"){ closeMode() })
         root.addView(inlineBar)
 
-        panel=LinearLayout(this).apply { orientation=1; setPadding(dp(8),dp(5),dp(8),dp(5)); setBackgroundColor(Color.rgb(255,255,255)); visibility=View.GONE }
+        // Cabeçalho nativo inspirado na faixa superior do Word Mobile.
+        toolbarHeader=LinearLayout(this).apply {
+            orientation=0; gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(8),dp(4),dp(6),dp(4)); setBackgroundColor(Color.rgb(24,90,189))
+        }
+        val brandMark=TextView(this).apply {
+            text="W"; textSize=14f; gravity=Gravity.CENTER
+            setTextColor(Color.rgb(24,90,189)); setTypeface(null,Typeface.BOLD)
+            background=GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(5).toFloat() }
+            layoutParams=LinearLayout.LayoutParams(dp(26),dp(26)).apply { rightMargin=dp(8) }
+        }
+        val brandTitle=TextView(this).apply {
+            text="Word · Barra Pro"; textSize=12f; setTextColor(Color.WHITE)
+            setTypeface(null,Typeface.BOLD); layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+        }
+        toolbarHeader.addView(brandMark); toolbarHeader.addView(brandTitle)
+        toolbarHeader.addView(headerIconButton("↶"){undo()})
+        toolbarHeader.addView(headerIconButton("↷"){redo()})
+        toolbarHeader.addView(headerIconButton("⌕"){if(mode=="search") closeMode() else openSearch()})
+        toolbarHeader.addView(headerIconButton("⌨"){requestHideSelf(0)})
+        root.addView(toolbarHeader,LinearLayout.LayoutParams(-1,dp(38)))
+
+        panel=LinearLayout(this).apply { orientation=1; setPadding(dp(8),dp(6),dp(8),dp(6)); setBackgroundColor(Color.WHITE); visibility=View.GONE }
         val header=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL }
         panelTitle=label("",12f).apply { setTextColor(Color.rgb(24,90,189)); layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
         header.addView(panelTitle); header.addView(barButton("✕","#7F1D1D"){ closePanel() }); panel.addView(header)
@@ -144,20 +167,26 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
         val panelScroll=ScrollView(this).apply { addView(panelGrid) }
         panel.addView(panelScroll,LinearLayout.LayoutParams(-1,dp(138))); root.addView(panel)
 
-        contextScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(220,234,250)); visibility=View.GONE }
+        contextScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(232,241,251)); visibility=View.GONE }
         contextBar=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(5),dp(4),dp(5),dp(4)) }
         contextScroll.addView(contextBar); root.addView(contextScroll)
 
-        val tabScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(242,245,249)) }
-        tabsBar=LinearLayout(this).apply { orientation=0; setPadding(dp(5),dp(4),dp(5),dp(4)) }
+        val tabScroll=HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(243,242,241))
+            layoutParams=LinearLayout.LayoutParams(-1,dp(36))
+        }
+        tabsBar=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(6),dp(2),dp(6),0) }
         tabScroll.addView(tabsBar); root.addView(tabScroll)
-        val toolScroll=HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.rgb(234,240,246)) }
-        toolsRow=LinearLayout(this).apply { orientation=0; setPadding(dp(5),dp(4),dp(5),dp(4)) }
+        val toolScroll=HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false; setBackgroundColor(Color.WHITE)
+            layoutParams=LinearLayout.LayoutParams(-1,dp(66))
+        }
+        toolsRow=LinearLayout(this).apply { orientation=0; gravity=Gravity.CENTER_VERTICAL; setPadding(dp(6),dp(5),dp(6),dp(5)) }
         toolScroll.addView(toolsRow); root.addView(toolScroll)
         suggestionBar=LinearLayout(this).apply {
             orientation=0; gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(5),dp(2),dp(5),dp(2))
-            setBackgroundColor(Color.rgb(242,245,249))
+            setBackgroundColor(Color.rgb(243,242,241))
         }
         root.addView(suggestionBar, LinearLayout.LayoutParams(-1, dp(38)))
         keys=LinearLayout(this).apply { orientation=1; setPadding(dp(3),dp(5),dp(3),dp(7)); setBackgroundColor(Color.rgb(230,235,242)) }
@@ -276,40 +305,33 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
 
     private fun renderTabs() {
         // Faixa superior Ribbon com abas no padrão visual do Word.
-        tabsBar.setBackgroundColor(Color.rgb(243,246,250))
+        tabsBar.setBackgroundColor(Color.rgb(243,242,241))
         tabsBar.removeAllViews()
-        tabsBar.addView(barButton("🔍","#FFFFFF"){if(mode=="search") closeMode() else openSearch()})
-        tabsBar.addView(barButton(if(selectMode)"📦" else "🔘","#FFFFFF"){selectMode=!selectMode;closePanel();renderTabs();renderTools()})
+        tabsBar.addView(ribbonTabButton(if(selectMode)"Grupos" else "Tudo",false){selectMode=!selectMode;closePanel();renderTabs();renderTools()})
         tabs().forEach { tab ->
-            val fill = when {
-                tab.id == activeTab -> "#2563EB"
-                tab.id == "arquivo" -> "#1E3A8A"
-                else -> "#FFFFFF"
-            }
-            tabsBar.addView(barButton(tab.label,fill){activeTab=tab.id;closePanel();renderTabs();renderTools()})
+            tabsBar.addView(ribbonTabButton(tab.label,tab.id==activeTab){activeTab=tab.id;closePanel();renderTabs();renderTools()})
         }
-        tabsBar.addView(barButton("⌨⌄","#FFFFFF"){requestHideSelf(0)})
     }
     private fun renderTools() {
         // Segunda faixa Ribbon: comandos rápidos e grupos da guia selecionada.
-        toolsRow.setBackgroundColor(Color.rgb(234,240,246))
+        toolsRow.setBackgroundColor(Color.WHITE)
         toolsRow.removeAllViews()
         val tab=tabs().firstOrNull{it.id==activeTab}?:return
-        tab.quick.forEach{(name,action)->toolsRow.addView(barButton(name,"#FFFFFF",action))}
+        tab.quick.forEach{(name,action)->toolsRow.addView(ribbonQuickButton(name,action))}
         tab.groups.forEachIndexed { index, group ->
             if(index > 0) toolsRow.addView(View(this).apply {
-                setBackgroundColor(Color.rgb(189,201,216))
-                layoutParams=LinearLayout.LayoutParams(dp(1),dp(28)).apply { setMargins(dp(2),0,dp(6),0) }
+                setBackgroundColor(Color.rgb(210,214,220))
+                layoutParams=LinearLayout.LayoutParams(dp(1),dp(44)).apply { setMargins(dp(4),0,dp(5),0) }
             })
             if(selectMode) {
                 val opened=openGroup==group.title && panel.visibility==View.VISIBLE
-                toolsRow.addView(barButton(group.title,if(opened)"#2563EB" else "#FFFFFF"){
+                toolsRow.addView(ribbonGroupButton(group.title.removeSuffix(" ▾"),opened){
                     openGroup=group.title
                     panelTitle.text=group.title.removeSuffix(" ▾")
                     populate(group.items)
                 })
             } else {
-                group.items.forEach{(name,action)->toolsRow.addView(barButton(name,"#FFFFFF",action))}
+                group.items.forEach{(name,action)->toolsRow.addView(ribbonQuickButton(name,action))}
             }
         }
     }
@@ -646,6 +668,43 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
             if(mapped>=0)out.append(mapped.toChar()) else if(cp!=0x0332&&cp!=0x0336)out.appendCodePoint(cp)
             i+=Character.charCount(cp)
         };return out.toString()
+    }
+    private fun headerIconButton(glyph:String,action:()->Unit)=TextView(this).apply {
+        text=glyph; textSize=19f; gravity=Gravity.CENTER; setTextColor(Color.WHITE)
+        setPadding(dp(5),0,dp(5),0); background=android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        layoutParams=LinearLayout.LayoutParams(dp(34),dp(30)); setOnClickListener{action()}
+    }
+    private fun ribbonTabButton(title:String,active:Boolean,action:()->Unit)=TextView(this).apply {
+        text=title; textSize=11f; gravity=Gravity.CENTER; isSingleLine=true
+        setTypeface(null,if(active)Typeface.BOLD else Typeface.NORMAL)
+        setTextColor(if(active)Color.rgb(24,90,189) else Color.rgb(55,53,52))
+        setPadding(dp(9),dp(5),dp(9),dp(5))
+        background=GradientDrawable().apply {
+            setColor(if(active)Color.WHITE else Color.TRANSPARENT)
+            cornerRadii=floatArrayOf(dp(4).toFloat(),dp(4).toFloat(),dp(4).toFloat(),dp(4).toFloat(),0f,0f,0f,0f)
+            if(active)setStroke(dp(1),Color.rgb(210,214,220))
+        }
+        layoutParams=LinearLayout.LayoutParams(-2,dp(32)).apply { rightMargin=dp(2) }
+        setOnClickListener{action()}
+    }
+    private fun ribbonQuickButton(title:String,action:()->Unit)=TextView(this).apply {
+        text=title; textSize=11f; gravity=Gravity.CENTER; maxLines=2
+        setTextColor(Color.rgb(37,36,35)); setPadding(dp(7),dp(5),dp(7),dp(5))
+        background=GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(5).toFloat() }
+        layoutParams=LinearLayout.LayoutParams(-2,dp(52)).apply { setMargins(0,0,dp(3),0) }
+        setOnClickListener{action()}
+    }
+    private fun ribbonGroupButton(title:String,opened:Boolean,action:()->Unit)=TextView(this).apply {
+        text=title+"  ▾"; textSize=10.5f; gravity=Gravity.CENTER; maxLines=2; minWidth=dp(64)
+        setTextColor(if(opened)Color.rgb(24,90,189) else Color.rgb(55,53,52))
+        setPadding(dp(8),dp(5),dp(8),dp(5))
+        background=GradientDrawable().apply {
+            setColor(if(opened)Color.rgb(231,241,252) else Color.rgb(243,242,241))
+            cornerRadius=dp(5).toFloat()
+            setStroke(dp(1),if(opened)Color.rgb(24,90,189) else Color.rgb(218,216,214))
+        }
+        layoutParams=LinearLayout.LayoutParams(-2,dp(48)).apply { setMargins(0,0,dp(4),0) }
+        setOnClickListener{action()}
     }
     private fun label(text:String,size:Float)=TextView(this).apply{this.text=text;textSize=size;setTextColor(Color.rgb(31,41,55));setTypeface(null,Typeface.BOLD)}
     private fun barButton(text:String,color:String,action:()->Unit)=Button(this).apply{
