@@ -4504,7 +4504,7 @@ class SuperKeyboardService : InputMethodService() {
             "marcador" in value && "lista" in value -> "☷"
             "numerada" in value || "numeração" in value || "numeracao" in value -> "1≡"
             "pendente" in value || "feita" in value || "andamento" in value || "checklist" in value -> "☑"
-            "recuo" in value -> "⇥"
+            "recuo" in value -> "↦"
             "espaço" in value || "espaco" in value -> "↕"
             "citação" in value || "citacao" in value -> "❞"
             "centralizar" in value || "centraliz" in value -> "≡"
@@ -4519,7 +4519,7 @@ class SuperKeyboardService : InputMethodService() {
             "minúscula" in value || "minuscula" in value -> "aa"
             "destaque" in value -> "▰"
             "código" in value || "codigo" in value -> "</>"
-            "imagem" in value || "foto" in value -> "▧"
+            "imagem" in value || "foto" in value -> "▣"
             "vídeo" in value || "video" in value -> "▶"
             "áudio" in value || "audio" in value -> "♫"
             "arquivo" in value || "anexo" in value -> "📎"
@@ -4540,6 +4540,13 @@ class SuperKeyboardService : InputMethodService() {
             "editar" in value -> "✎"
             "inteligência" in value || "inteligencia" in value || value == "ia" -> "✧"
             "copiados" in value || "histórico" in value || "historico" in value -> "▤"
+            "lista" in value || "marcador" in value -> "☷"
+            "linha" in value || "separador" in value || "divisor" in value -> "⫶"
+            "inverter" in value -> "⇅"
+            "contar" in value || "palavras" in value -> "≣"
+            "parar" in value -> "■"
+            else -> value.split(" ").firstOrNull()?.take(2)?.uppercase(Locale("pt", "BR")) ?: "•"
+        }
     }
 
     // Mantém uma única geometria para a Faixa em todos os estados e categorias.
