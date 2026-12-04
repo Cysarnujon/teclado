@@ -4263,26 +4263,28 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     entries.forEach { (label, action) ->
                         val button = Button(this).apply {
-                            text = ribbonCommandIcon(label)
+                            // Mostra o símbolo e o nome do comando: o ícone sozinho
+                            // fazia os grupos parecerem vazios ou sem identificação.
+                            text = ribbonCommandIcon(label) + "\\n" + label
                             contentDescription = label
                             tooltipText = label
                             isAllCaps = false
                             maxLines = 2
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
-                            textSize = 12f
+                            textSize = 9.5f
                             setTextColor(ink)
                             minimumWidth = 0
                             minWidth = 0
                             minimumHeight = 0
-                            minHeight = dp(38)
-                            setPadding(dp(4), dp(3), dp(4), dp(3))
+                            minHeight = dp(48)
+                            setPadding(dp(3), dp(3), dp(3), dp(3))
                             background = GradientDrawable().apply {
                                 setColor(if (light) Color.WHITE else Color.parseColor("#2B2E36"))
                                 cornerRadius = dp(5).toFloat()
                                 setStroke(dp(1), line)
                             }
-                            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply {
                                 setMargins(dp(2), dp(2), dp(2), dp(2))
                             }
                             setOnClickListener {
