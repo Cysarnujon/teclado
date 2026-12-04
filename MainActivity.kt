@@ -771,8 +771,8 @@ class SuperKeyboardService : InputMethodService() {
             )
         }
         toolsScroll.addView(toolsRow, ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
         ))
         root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
 
@@ -4772,6 +4772,8 @@ class SuperKeyboardService : InputMethodService() {
         return (saved.filter { it in valid } + items.map { it.key }.filter { it !in saved }).toMutableList()
     }
 
+    private var activeToolbarCategoryIndex = 0
+
     private fun renderToolsRow() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val surface = runCatching {
@@ -4786,44 +4788,101 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.setPadding(dp(4), dp(4), dp(4), dp(4))
         toolsRow.removeAllViews()
 
-        // Barra principal única, com altura fixa. Os comandos de edição ficam somente na Faixa.
-        fun addFullWidthAction(icon: String, description: String, background: String, action: () -> Unit) {
+        fun addAction(icon: String, description: String, background: String, width: Int = 46, action: () -> Unit) {
             val button = makeBarBtn(icon, background) { action() }.apply {
                 setTextColor(labelColor)
-                textSize = 25f
+                textSize = 23f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 maxLines = 1
                 minWidth = 0
                 minimumWidth = 0
-                minHeight = dp(46)
+                minHeight = dp(42)
                 contentDescription = description
+                tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply {
-                    setMargins(dp(3), 0, dp(3), 0)
+                layoutParams = LinearLayout.LayoutParams(dp(width), dp(42)).apply {
+                    setMargins(dp(2), 0, dp(2), 0)
                 }
             }
             button.setOnClickListener { action() }
             toolsRow.addView(button)
         }
 
-        // Ordem fixa: inserir "/", adicionar comandos, depois os atalhos principais.
-        // Os comandos existentes permanecem configuráveis pelas preferências.
+        val categories = toolbarCatalogCategories()
+        if (categories.isNotEmpty()) activeToolbarCategoryIndex =
+            activeToolbarCategoryIndex.coerceIn(0, categories.lastIndex)
+
+        // Ordem solicitada: alternar categoria, comandos diretos, adicionar ferramentas.
+        addAction("<", "Próxima categoria de comandos", accentBg) {
+            val available = toolbarCatalogCategories()
+            if (available.isNotEmpty()) {
+                activeToolbarCategoryIndex = (activeToolbarCategoryIndex + 1) % available.size
+                renderToolsRow()
+            }
+        }
+        addAction("/", "Todos os comandos", buttonBg) { showAllToolbarCommands() }
+        addAction("+", "Adicionar ferramentas", accentBg) { showToolbarAddPanel() }
+
+        // Mostra os comandos da categoria ativa; a faixa continua rolável horizontalmente.
+        categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty().forEach { item ->
+            addAction(ribbonCommandIcon(item.label), item.label, buttonBg, 48) {
+                item.action()
+            }
+        }
+
         val defaults = linkedSetOf("ribbon", "convert", "settings")
         val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
             .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
             .minus("organize").minus("organizer").minus("mode").minus("hide")
-        addFullWidthAction("/", "Inserir barra", buttonBg) {
-            currentInputConnection?.commitText("/", 1)
-            updateSuggestions()
-        }
-        addFullWidthAction("+", "Adicionar ferramentas", accentBg) { showToolbarAddPanel() }
-        if ("ribbon" in visible) addFullWidthAction("⌄", "Faixa", accentBg) { toggleRibbonExpanded() }
-        if ("convert" in visible) addFullWidthAction("⇄", "Converter", buttonBg) {
+        if ("ribbon" in visible) addAction("⌄", "Faixa", accentBg) { toggleRibbonExpanded() }
+        if ("convert" in visible) addAction("⇄", "Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        if ("settings" in visible) addFullWidthAction("⚙", "Ajustes", buttonBg) { showKeyboardSettings() }
+        if ("settings" in visible) addAction("⚙", "Ajustes", buttonBg) { showKeyboardSettings() }
+
+        // O conteúdo interno precisa ter largura natural para permitir rolagem lateral.
+        toolsRow.layoutParams = toolsRow.layoutParams?.apply {
+            width = ViewGroup.LayoutParams.WRAP_CONTENT
+            height = ViewGroup.LayoutParams.MATCH_PARENT
+        }
         extraToolbarRows.visibility = if (!ribbonExpanded && loadExtraToolbarRows().isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    // Atalho "/" abre todos os comandos diretamente, agrupados por assunto.
+    private fun showAllToolbarCommands() {
+        val categories = toolbarCatalogCategories()
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        dropdownTitle.text = "Todos os comandos"
+        dropdownGrid.removeAllViews()
+        dropdownGrid.setPadding(dp(6), dp(6), dp(6), dp(8))
+
+        categories.forEach { (category, items) ->
+            if (items.isEmpty()) return@forEach
+            dropdownGrid.addView(TextView(this).apply {
+                text = category
+                setTextColor(if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8C0CC"))
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(7), dp(12), dp(7), dp(5))
+            })
+            items.forEach { item ->
+                val button = makeBarBtn("${ribbonCommandIcon(item.label)}  ${item.label}", if (light) "#F1F3F4" else "#292C33", ink) {
+                    item.action()
+                }.apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    textSize = 13f
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+                    ).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
+                }
+                dropdownGrid.addView(button)
+            }
+        }
+        dropdownPanel.visibility = View.VISIBLE
+        ribbonExpanded = false
+        renderToolsRow()
     }
 
     // O seletor é desenhado dentro do painel nativo do teclado; não usa AlertDialog,
