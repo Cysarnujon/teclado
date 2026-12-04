@@ -3544,6 +3544,8 @@ class SuperKeyboardService : InputMethodService() {
         val previewAccess = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val previewToolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val previewKeys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var refreshPreview: (() -> Unit)? = null
+        var refreshControls: (() -> Unit)? = null
         fun previewChip(parent: LinearLayout, label: String, component: String, weight: Float = 1f) {
             val b = TextView(this).apply {
                 text = label; gravity = Gravity.CENTER
@@ -3555,7 +3557,7 @@ class SuperKeyboardService : InputMethodService() {
                     setStroke(dp(1), if (selected == component) Color.parseColor("#2563EB") else Color.GRAY)
                 }
                 isClickable = true
-                setOnClickListener { selected = component; renderPreview(); renderControls() }
+                setOnClickListener { selected = component; refreshPreview?.invoke(); refreshControls?.invoke() }
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
             }
             parent.addView(b)
@@ -3614,6 +3616,8 @@ class SuperKeyboardService : InputMethodService() {
                 override fun onStopTrackingTouch(seek: android.widget.SeekBar?) {}
             })
         }
+        refreshPreview = { renderPreview() }
+        refreshControls = { renderControls() }
         renderPreview(); renderControls()
         page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar todos os elementos para 100%") {
             components.forEach { item ->
