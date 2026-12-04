@@ -500,7 +500,11 @@ class SuperKeyboardService : InputMethodService() {
             if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
         }
         showAccentKey = prefs.getBoolean("show_accent_key", false)
-        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
+        if (!prefs.getBoolean("auto_correct_default_applied", false)) {
+            prefs.edit().putBoolean("auto_correct", false)
+                .putBoolean("auto_correct_default_applied", true).apply()
+        }
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", false)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
