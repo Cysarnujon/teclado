@@ -5805,14 +5805,18 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun toggleRibbonPicker(type: String) {
-        if (activeRibbonPicker == type) {
+        // Os botões da barra horizontal devem abrir o mesmo painel flutuante
+        // usado pela Faixa. O painel legado ribbonOptionScroll ficava no fluxo
+        // vertical do teclado e, por isso, aparecia abaixo das teclas.
+        if (activeRibbonPicker == type && dropdownPanel.visibility == View.VISIBLE) {
             activeRibbonPicker = ""
+            dropdownPanel.visibility = View.GONE
             ribbonOptionScroll.visibility = View.GONE
             return
         }
         activeRibbonPicker = type
-        ribbonOptionScroll.visibility = View.VISIBLE
-        renderRibbonPicker()
+        ribbonOptionScroll.visibility = View.GONE
+        showRibbonPickerPanel(type)
     }
 
     private fun renderRibbonPicker() {
