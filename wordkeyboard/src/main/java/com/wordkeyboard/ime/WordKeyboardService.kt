@@ -108,8 +108,12 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt","BR")
         }
-        getSharedPreferences("word_keyboard_prefs", Context.MODE_PRIVATE)
-            .getStringSet("learned_words", emptySet())?.forEach { learnedWords[it] = 5 }
+        val keyboardPrefs = getSharedPreferences("word_keyboard_prefs", Context.MODE_PRIVATE)
+        if (!keyboardPrefs.getBoolean("autocorrect_default_applied", false)) {
+            keyboardPrefs.edit().putBoolean("autocorrect", false)
+                .putBoolean("autocorrect_default_applied", true).apply()
+        }
+        keyboardPrefs.getStringSet("learned_words", emptySet())?.forEach { learnedWords[it] = 5 }
         try {
             val manager = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
             spellSession = manager?.newSpellCheckerSession(null, Locale("pt", "BR"), this, false)
