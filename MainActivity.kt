@@ -4815,7 +4815,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.visibility = View.GONE
         if (!ribbonExpanded) {
             ribbonExpandedHeightPx = 0
-            inputRootView.minimumHeight = 0
+            inputRootView?.minimumHeight = 0
             dropdownPanel.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
