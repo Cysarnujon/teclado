@@ -186,6 +186,8 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var dropdownPanel: LinearLayout
     private lateinit var dropdownGrid: LinearLayout
     private lateinit var dropdownTitle: TextView
+    private lateinit var ribbonBody: LinearLayout
+    private lateinit var ribbonCategoryRail: LinearLayout
     private lateinit var ctxScroll: HorizontalScrollView
     private lateinit var ctxBar: LinearLayout
     private lateinit var tabsBar: LinearLayout
@@ -537,13 +539,13 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#141418"))
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(6), dp(5), dp(6), dp(5))
             visibility = View.GONE
         }
         val dpHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         dropdownTitle = TextView(this).apply {
             setTextColor(Color.parseColor("#93C5FD"))
-            textSize = 11.5f
+            textSize = 12f
             setTypeface(null, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -551,10 +553,30 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
         dropdownPanel.addView(dpHead)
 
-        val dpScroll = ScrollView(this)
-        dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(2)) }
+        // Área de conteúdo: categorias em coluna à esquerda e comandos à direita.
+        ribbonBody = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val categoryScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(dp(108), ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        ribbonCategoryRail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(4), dp(4))
+        }
+        categoryScroll.addView(ribbonCategoryRail)
+        ribbonBody.addView(categoryScroll, LinearLayout.LayoutParams(dp(108), ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val dpScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
+        dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(4), dp(2), dp(4)) }
         dpScroll.addView(dropdownGrid)
-        dropdownPanel.addView(dpScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135)))
+        ribbonBody.addView(dpScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135)))
         root.addView(dropdownPanel)
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
@@ -3996,8 +4018,33 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid.removeAllViews()
         dropdownPanel.setBackgroundColor(surface)
-        dropdownPanel.setPadding(dp(10), dp(8), dp(10), dp(6))
+        dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
+        ribbonCategoryRail.removeAllViews()
+        val categories = listOf(
+            "home" to "Página Inicial",
+            "insert" to "Inserir",
+            "draw" to "Desenhar",
+            "layout" to "Layout",
+            "review" to "Revisão",
+            "view" to "Exibir"
+        )
+        categories.forEach { (id, label) ->
+            val selected = activeRibbonCategory == id
+            val categoryButton = makeBarBtn(label, if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"), ink).apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                textSize = 11f
+                maxLines = 2
+                minHeight = dp(42)
+                setPadding(dp(7), dp(5), dp(5), dp(5))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                    setMargins(dp(1), dp(2), dp(3), dp(2))
+                }
+                alpha = if (selected) 1f else 0.86f
+            }
+            categoryButton.setOnClickListener { openWordRibbonCategory(id) }
+            ribbonCategoryRail.addView(categoryButton)
+        }
         val sourceIds = when (categoryId) {
             "home" -> setOf("texto", "paragrafo")
             "insert" -> setOf("inserir", "blocos", "conexoes", "referencias")
@@ -4076,13 +4123,13 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         dropdownPanel.visibility = View.VISIBLE
-        val root = dropdownPanel.parent as? LinearLayout
-        root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        // Limita a faixa à altura normal do teclado; nunca força a janela do IME
+        // ou a tela do aplicativo a ocupar MATCH_PARENT.
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(258))
+        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
-        tabsScroll.visibility = View.VISIBLE
+        tabsScroll.visibility = View.GONE
         toolsScroll.visibility = View.GONE
         keysContainer.visibility = View.GONE
         extraToolbarRows.visibility = View.GONE
@@ -4098,38 +4145,10 @@ class SuperKeyboardService : InputMethodService() {
         tabsBar.setPadding(dp(6), dp(4), dp(6), dp(4))
         tabsBar.removeAllViews()
         if (ribbonExpanded) {
-            val categories = listOf(
-                "home" to "Página Inicial",
-                "insert" to "Inserir",
-                "draw" to "Desenhar",
-                "layout" to "Layout",
-                "review" to "Revisão",
-                "view" to "Exibir"
-            )
-            categories.forEach { (id, label) ->
-                val shortLabel = when (id) {
-                    "home" -> "Início"
-                    "insert" -> "Inserir"
-                    "draw" -> "Desenhar"
-                    "layout" -> "Layout"
-                    "review" -> "Revisão"
-                    else -> "Exibir"
-                }
-                tabsBar.addView(makeBarBtn(shortLabel, if (activeRibbonCategory == id) active else idle, ink) {
-                    openWordRibbonCategory(id)
-                    renderTabs()
-                }.apply {
-                    textSize = 12f
-                    minHeight = dp(42)
-                    setPadding(dp(12), dp(7), dp(12), dp(7))
-                    alpha = if (activeRibbonCategory == id) 1f else 0.82f
-                    contentDescription = label
-                })
-            }
-            tabsBar.addView(makeBarBtn("⌄", if (light) "#E5E7EB" else "#30343D", ink) {
-                toggleRibbonExpanded()
-            }.apply { minWidth = dp(42); contentDescription = "Recolher faixa" })
+            tabsScroll.visibility = View.GONE
+            return
         } else {
+            tabsScroll.visibility = View.VISIBLE
             tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", if (light) "#E8EEF9" else "#303541") {
                 viewModeSelects = !viewModeSelects
                 closeDropdown()
@@ -4790,11 +4809,8 @@ class SuperKeyboardService : InputMethodService() {
         settingsPageActive = false
         dropdownPanel.visibility = View.GONE
         dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135))
-        (dropdownPanel.parent as? LinearLayout)?.layoutParams?.let { lp ->
-            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            dropdownPanel.parent?.let { (it as? View)?.layoutParams = lp }
-        }
+        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135))
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         ctxScroll.visibility = if (lastHasSelection && !ribbonExpanded) View.VISIBLE else View.GONE
         tabsScroll.visibility = View.VISIBLE
         toolsScroll.visibility = if (ribbonExpanded) View.GONE else View.VISIBLE
