@@ -35,3 +35,10 @@ data class ToolbarActionItem(
     val action: () -> Unit,
     val kind: String = "normal"
 )
+
+
+/** Opções estáticas de idioma e disposição do teclado. */
+internal object KeyboardLayoutCatalog {
+    val layouts = listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK")
+    val languages = listOf("Português", "Espanhol", "Inglês")
+}
