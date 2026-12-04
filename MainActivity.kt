@@ -565,7 +565,7 @@ class SuperKeyboardService : InputMethodService() {
         val ribbonCategoryColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         ribbonCategorySelector = Button(this).apply {
             text = ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
@@ -591,7 +591,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategoryScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
+            layoutParams = LinearLayout.LayoutParams(dp(124), 0)
         }
         ribbonCategoryRail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -660,7 +660,7 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        root.addView(toolsScroll)
+        root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
 
         // Linhas adicionais personalizáveis; a barra original permanece intacta.
         extraToolbarRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -716,6 +716,8 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        repeatHandler.removeCallbacksAndMessages(null)
+        suggestionHandler.removeCallbacksAndMessages(null)
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
         lastHasSelection = false
         hideFloatingSelectionToolbar()
@@ -2088,20 +2090,25 @@ class SuperKeyboardService : InputMethodService() {
             candidateRow.addView(warning)
         }
 
-        if (choices.isEmpty()) nextWordFallback.take(8).forEach { choices.add(it) }
-        candidateScroll.visibility = View.VISIBLE
-        choices.take(8).forEach { candidate ->
+        if (word.isBlank() && choices.isEmpty()) nextWordFallback.take(6).forEach { choices.add(it) }
+        candidateScroll.visibility = if (choices.isNotEmpty() || flaggedWord.isNotBlank()) View.VISIBLE else View.GONE
+        choices.take(6).forEach { candidate ->
             val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
             val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && keyboardTheme == "Claro") Color.WHITE else suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
                 val previousWord = previous
-                if (word.isNotBlank()) connection.deleteSurroundingText(rawWord.length, 0)
-                commitTypedText(candidate)
-                learnWord(candidate)
-                learnBigram(previousWord, candidate)
-                lastCorrection = null
-                // Cada seleção conclui a palavra e já prepara a próxima.
-                commitText(" ")
+                connection.beginBatchEdit()
+                try {
+                    if (word.isNotBlank()) connection.deleteSurroundingText(rawWord.length, 0)
+                    commitTypedText(candidate)
+                    learnWord(candidate)
+                    learnBigram(previousWord, candidate)
+                    lastCorrection = null
+                    // A substituição e o espaço são uma única edição para evitar cursor intermediário.
+                    commitText(" ")
+                } finally {
+                    connection.endBatchEdit()
+                }
                 updateSuggestions()
             }
             // Usa o mesmo tamanho tipográfico das letras do teclado.
@@ -2306,8 +2313,14 @@ class SuperKeyboardService : InputMethodService() {
             val ic = currentInputConnection
             if (ic != null) {
                 val selected = ic.getSelectedText(0)
-                if (!selected.isNullOrEmpty()) ic.commitText("", 1)
-                else if (!undoLastCorrection()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                if (!selected.isNullOrEmpty()) {
+                    ic.commitText("", 1)
+                    lastCorrection = null
+                    updateSuggestions()
+                } else if (!undoLastCorrection()) {
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                    updateSuggestions()
+                }
             }
         }
         val repeater = object : Runnable {
@@ -4194,7 +4207,28 @@ class SuperKeyboardService : InputMethodService() {
                 "✨ IA" to { showAiPanel() }
             )))
         }
-        if (sourceGroups.isEmpty()) {
+        // Reúne também os comandos que antes ficavam no organizador da chave.
+        // Cada ferramenta passa a pertencer à categoria correspondente da Faixa.
+        val catalogCategories = when (categoryId) {
+            "texto" -> setOf("Edição e formatação", "Edição e navegação")
+            "paragrafo" -> setOf("Parágrafos e listas")
+            "blocos" -> setOf("Blocos e estruturas")
+            "inserir" -> setOf("Inserção e símbolos", "Símbolos e caracteres")
+            "conexoes" -> setOf("Conexões e produtividade", "Produtividade e textos rápidos")
+            "referencias" -> setOf("Documentos e referências")
+            "revisao" -> setOf("Revisão e acessibilidade", "Inteligência artificial")
+            else -> emptySet()
+        }
+        toolbarCatalogCategories().filter { it.first in catalogCategories }.forEach { (title, items) ->
+            if (items.isNotEmpty()) sourceGroups.add(ToolGroup(title, items.map { it.label to it.action }))
+        }
+        val seenRibbonCommands = mutableSetOf<String>()
+        val organizedGroups = sourceGroups.mapNotNull { group ->
+            val uniqueItems = group.items.filter { seenRibbonCommands.add(it.first.trim().lowercase(Locale("pt", "BR"))) }
+            if (uniqueItems.isEmpty()) null else ToolGroup(group.title, uniqueItems)
+        }
+
+        if (organizedGroups.isEmpty()) {
             val message = when (categoryId) {
                 "draw" -> "Desenho à mão livre ainda não possui ferramentas nativas implementadas."
                 "layout" -> "Os controles nativos de margens, orientação e tamanho de página ainda precisam ser implementados."
@@ -4214,7 +4248,7 @@ class SuperKeyboardService : InputMethodService() {
                 })
             }
         } else {
-            sourceGroups.forEach { group ->
+            organizedGroups.forEach { group ->
                 val heading = TextView(this).apply {
                     text = group.title.replace(" ▾", "")
                     setTextColor(if (light) Color.parseColor("#5F6368") else Color.parseColor("#C4C7CE"))
@@ -4457,8 +4491,7 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.setPadding(dp(4), dp(4), dp(4), dp(4))
         toolsRow.removeAllViews()
 
-        // Uma única barra horizontal, preenchendo toda a largura.
-        // Ordem: Faixa, organizar, converter, visualização, ajustes e ocultar.
+        // Barra principal única, com altura fixa. Os comandos de edição ficam somente na Faixa.
         fun addFullWidthAction(label: String, background: String, action: () -> Unit) {
             val button = makeBarBtn(label, background) { action() }.apply {
                 setTextColor(labelColor)
@@ -4475,11 +4508,10 @@ class SuperKeyboardService : InputMethodService() {
             toolsRow.addView(button)
         }
 
-        val defaults = linkedSetOf("ribbon", "organize", "convert", "mode", "settings", "hide")
+        val defaults = linkedSetOf("ribbon", "convert", "mode", "settings", "hide")
         val visible = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-            .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults
+            .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet()?.minus("organize") ?: defaults
         if ("ribbon" in visible) addFullWidthAction("⌃ Faixa", accentBg) { toggleRibbonExpanded() }
-        if ("organize" in visible) addFullWidthAction("🔧 Organizar", buttonBg) { showToolbarCustomizer() }
         if ("convert" in visible) addFullWidthAction("🔄 Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
