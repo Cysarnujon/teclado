@@ -1435,7 +1435,7 @@ class SuperKeyboardService : InputMethodService() {
             "Figurinhas" to linkedMapOf("Pesquisar figurinhas" to ""),
             "Copiados" to linkedMapOf("Histórico" to "")
         )
-        val collectionNames = listOf("Emojis", "GIFs", "Figurinhas", "Símbolos", "Elementos", "Vetores", "Kaomojis", "Textos", "★ Mais usados", "★ Favoritos", "Copiados")
+        val collectionNames = KeyboardCharacterCatalog.collections
         val activeMap = collections[characterCollection]
         val activeCategory = activeMap?.get(selectedCharacterCategory).orEmpty()
         val chars = when (characterCollection) {
@@ -2810,7 +2810,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             })
         }
-        val sections = listOf("GIFs", "Figurinhas", "Emojis", "Kaomojis", "Textos", "Copiados")
+        val sections = KeyboardCharacterCatalog.mediaSections
         val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         sections.forEach { item ->
