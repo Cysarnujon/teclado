@@ -693,11 +693,11 @@ class SuperKeyboardService : InputMethodService() {
             dp(190), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
         ).apply { leftMargin = dp(56) })
 
-        // Fontes e tamanho ficam como seletores verticais dentro da área dos comandos.
-        // O painel de opções abre ao lado deles, sobrepondo os comandos sem reduzir sua largura.
+        // Fontes e tamanho ficam lado a lado; cada menu continua abrindo em lista vertical.
+        // O grupo permanece à esquerda e sobrepõe os comandos sem reduzir sua largura.
         ribbonPickerControls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP or Gravity.CENTER_VERTICAL
             visibility = View.GONE
             elevation = dp(18).toFloat()
             setPadding(dp(2), dp(3), dp(2), dp(3))
@@ -706,27 +706,27 @@ class SuperKeyboardService : InputMethodService() {
                 cornerRadius = dp(6).toFloat()
             }
         }
-        ribbonFontSelector = makeBarBtn("Aa\\nFontes ▾", "#F1F3F4") {
+        ribbonFontSelector = makeBarBtn("Aa  Fontes ▾", "#F1F3F4") {
             toggleRibbonPicker("fontes")
         }.apply {
             textSize = 10f
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply {
-                setMargins(0, 0, 0, dp(3))
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                rightMargin = dp(3)
             }
         }
-        ribbonSizeSelector = makeBarBtn("↕\\nTamanho ▾", "#F1F3F4") {
+        ribbonSizeSelector = makeBarBtn("↕  Tamanho ▾", "#F1F3F4") {
             toggleRibbonPicker("tamanho")
         }.apply {
             textSize = 9f
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58))
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
         }
         ribbonPickerControls.addView(ribbonFontSelector)
         ribbonPickerControls.addView(ribbonSizeSelector)
         ribbonBody.addView(ribbonPickerControls, FrameLayout.LayoutParams(
-            dp(58), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.TOP
-        ))
+            dp(190), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.TOP
+        ).apply { leftMargin = dp(56) })
         ribbonCategorySelector.elevation = dp(8).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
@@ -4447,8 +4447,8 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = ribbonCategoryLabel(activeRibbonCategory) + if (ribbonCategoriesExpanded) " ▴" else " ▾"
         ribbonCategorySelector.contentDescription = "Selecionar categoria: " + ribbonCategoryLabel(activeRibbonCategory)
-        ribbonFontSelector.text = "Aa\nFontes ▾"
-        ribbonSizeSelector.text = "↕\nTamanho ▾"
+        ribbonFontSelector.text = "Aa  Fontes ▾"
+        ribbonSizeSelector.text = "↕  Tamanho ▾"
         listOf(ribbonFontSelector, ribbonSizeSelector).forEach { selector ->
             selector.setTextColor(ink)
             selector.background = GradientDrawable().apply {
