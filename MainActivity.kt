@@ -4885,7 +4885,16 @@ class SuperKeyboardService : InputMethodService() {
             }
             add(category, item)
         }
-        return categories.map { it.key to it.value.toList() }
+        val allCommands = categories.values.flatten()
+            .filter { it.kind != "fixed" && it.kind != "ai" }
+            .distinctBy { it.key }
+        val controls = toolbarActionItems()
+            .filter { it.kind == "fixed" || it.kind == "ai" }
+            .distinctBy { it.key }
+        return listOf(
+            "Comandos" to allCommands,
+            "Controle" to controls
+        ) + categories.map { it.key to it.value.toList() }
     }
 
     private fun toolbarActionItems(): List<ToolbarActionItem> {
@@ -4941,8 +4950,19 @@ class SuperKeyboardService : InputMethodService() {
         val buttonBg = if (light) "#FFFFFF" else "#292C34"
         val accentBg = if (light) "#DCE8FC" else "#29466F"
 
+        // Viewport e altura da barra são fixos; somente o conteúdo interno rola.
+        toolsScroll.layoutParams = (toolsScroll.layoutParams as? LinearLayout.LayoutParams
+            ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50))).apply {
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            height = dp(50)
+        }
+        toolsScroll.isFillViewport = true
         toolsRow.setBackgroundColor(surface)
         toolsScroll.setBackgroundColor(surface)
+        toolsRow.orientation = LinearLayout.HORIZONTAL
+        toolsRow.gravity = Gravity.CENTER_VERTICAL
+        toolsRow.clipToPadding = false
+        toolsRow.clipChildren = false
         toolsRow.setPadding(dp(4), dp(4), dp(4), dp(4))
         toolsRow.removeAllViews()
 
@@ -4953,9 +4973,11 @@ class SuperKeyboardService : InputMethodService() {
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 maxLines = 1
+                includeFontPadding = false
                 minWidth = 0
                 minimumWidth = 0
-                minHeight = dp(42)
+                minHeight = 0
+                minimumHeight = 0
                 contentDescription = description
                 tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
@@ -5027,7 +5049,8 @@ class SuperKeyboardService : InputMethodService() {
         if ("settings" in visible) addAction("⚙", "Ajustes", buttonBg) { showKeyboardSettings() }
 
         // O conteúdo interno precisa ter largura natural para permitir rolagem lateral.
-        toolsRow.layoutParams = toolsRow.layoutParams?.apply {
+        toolsRow.layoutParams = (toolsRow.layoutParams as? FrameLayout.LayoutParams
+            ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)).apply {
             width = ViewGroup.LayoutParams.WRAP_CONTENT
             height = ViewGroup.LayoutParams.MATCH_PARENT
         }
