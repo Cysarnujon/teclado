@@ -530,6 +530,32 @@ class SuperKeyboardService : InputMethodService() {
         ViewCompat.requestApplyInsets(root)
         inputRootView = root
 
+        // Cabeçalho nativo da Barra Pro, inspirado na faixa superior do Word Mobile.
+        val ribbonHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(5), dp(7), dp(5))
+            setBackgroundColor(Color.rgb(24, 90, 189))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38))
+        }
+        ribbonHeader.addView(TextView(this).apply {
+            text = "W"; textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(24, 90, 189)); setTypeface(null, Typeface.BOLD)
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(5).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(dp(25), dp(25)).apply { rightMargin = dp(8) }
+        })
+        ribbonHeader.addView(TextView(this).apply {
+            text = "Barra Pro"; textSize = 12f; setTextColor(Color.WHITE)
+            setTypeface(null, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val toolbarActions = toolbarActionItems().associateBy { it.key }
+        ribbonHeader.addView(makeRibbonHeaderButton("↶") { toolbarActions["fixed:undo"]?.action?.invoke() })
+        ribbonHeader.addView(makeRibbonHeaderButton("↷") { toolbarActions["fixed:redo"]?.action?.invoke() })
+        ribbonHeader.addView(makeRibbonHeaderButton("⚙") { showKeyboardSettings() })
+        ribbonHeader.addView(makeRibbonHeaderButton("⌨") { requestHideSelf(0) })
+        root.addView(ribbonHeader)
+
         // 1. Sub-painel expansível das caixas de seleção
         dropdownPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -571,12 +597,13 @@ class SuperKeyboardService : InputMethodService() {
         // 3. Abas Funcionais
         tabsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            setBackgroundColor(Color.parseColor("#141417"))
+            setBackgroundColor(Color.rgb(243, 242, 241))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38))
         }
         tabsBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            setPadding(dp(6), dp(2), dp(6), 0)
         }
         tabsScroll.addView(tabsBar)
         root.addView(tabsScroll)
@@ -584,7 +611,8 @@ class SuperKeyboardService : InputMethodService() {
         // 4. Linha de Ferramentas
         toolsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            setBackgroundColor(Color.parseColor("#1C1C1F"))
+            setBackgroundColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(66))
         }
         toolsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3956,14 +3984,14 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun renderTabs() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra superior"] ?: if (light) "#F1F3F4" else "#15161B") }.getOrDefault(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#15161B"))
-        val active = if (light) "#DCE8FC" else "#263B61"
-        val idle = if (light) "#FFFFFF" else "#24262D"
+        val surface = if (light) Color.rgb(243, 242, 241) else Color.rgb(35, 37, 42)
+        val active = if (light) "#FFFFFF" else "#334B70"
+        val idle = if (light) "#F3F2F1" else "#292C32"
         val accent = if (light) "#E8EEF9" else "#303541"
         tabsBar.setBackgroundColor(surface)
-        tabsBar.setPadding(dp(8), dp(6), dp(8), dp(6))
+        tabsBar.setPadding(dp(6), dp(2), dp(6), 0)
         tabsBar.removeAllViews()
-        tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", accent) {
+        tabsBar.addView(makeRibbonTabBtn(if (viewModeSelects) "Tudo" else "Grupos", false) {
             viewModeSelects = !viewModeSelects
             closeDropdown()
             renderTabs()
@@ -3971,15 +3999,14 @@ class SuperKeyboardService : InputMethodService() {
         })
         getTabs().forEach { tab ->
             val selected = tab.id == activeTabId
-            tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, if (light) Color.parseColor("#202124") else Color.WHITE) {
+            tabsBar.addView(makeRibbonTabBtn(tab.name, selected) {
                 activeTabId = tab.id
                 closeDropdown()
                 renderTabs()
                 renderToolsRow()
             }.apply { alpha = if (selected) 1f else 0.88f })
         }
-        tabsBar.addView(makeBarBtn("⚙", accent) { showKeyboardSettings() })
-        tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
+        tabsBar.addView(makeRibbonTabBtn("Configurações", false) { showKeyboardSettings() })
     }
 
     private fun toolbarCatalogCategories(): List<Pair<String, List<ToolbarActionItem>>> {
@@ -4136,7 +4163,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun renderToolsRow() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23") }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
+        val surface = if (light) Color.WHITE else Color.rgb(29, 31, 36)
         val idle = if (light) "#FFFFFF" else "#292C34"
         val selectedBg = if (light) "#D7E5FC" else "#254A7D"
         val utilityBg = if (light) "#E1E7F0" else "#343A46"
@@ -4146,7 +4173,7 @@ class SuperKeyboardService : InputMethodService() {
         val items = toolbarActionItems().associateBy { it.key }
         val order = savedToolbarOrder(items.values.toList())
         toolsRow.setBackgroundColor(surface)
-        toolsRow.setPadding(dp(8), dp(6), dp(8), dp(6))
+        toolsRow.setPadding(dp(6), dp(5), dp(6), dp(5))
         toolsRow.removeAllViews()
         order.mapNotNull { items[it] }.filter { it.key !in hidden }.forEach { item ->
             val style = when (item.label) { "N" -> "Negrito"; "I" -> "Itálico"; "S" -> "Sublinhado"; "abc" -> "Riscado"; else -> "" }
@@ -4156,17 +4183,17 @@ class SuperKeyboardService : InputMethodService() {
                 "fixed" -> if (item.key == "fixed:edit") selectedBg else utilityBg
                 else -> if (selected || activeFormatButton == item.label) selectedBg else idle
             }
-            toolsRow.addView(makeBarBtn(item.label, bg, labelColor) {
+            toolsRow.addView(makeRibbonToolBtn(item.label, bg, labelColor) {
                 item.action()
                 renderToolsRow()
             })
         }
         // O acesso ao organizador permanece fixo ao lado da IA.
-        toolsRow.addView(makeBarBtn("🔧", if (light) "#DCE6F3" else "#343A46", labelColor) {
+        toolsRow.addView(makeRibbonToolBtn("🔧", if (light) "#F3F2F1" else "#343A46", labelColor) {
             showToolbarCustomizer()
         })
         // Conversor Universal: fica imediatamente à direita do organizador.
-        toolsRow.addView(makeBarBtn("🔄", if (light) "#DCE6F3" else "#343A46", labelColor) {
+        toolsRow.addView(makeRibbonToolBtn("🔄", if (light) "#F3F2F1" else "#343A46", labelColor) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
         renderExtraToolbarRows()
@@ -5183,6 +5210,35 @@ class SuperKeyboardService : InputMethodService() {
         activeAlternativeValues = emptyList()
         activeAlternativeBounds = emptyList()
         activeAlternativeIndex = -1
+    }
+
+    private fun makeRibbonHeaderButton(glyph: String, action: () -> Unit): TextView = TextView(this).apply {
+        text = glyph; textSize = 19f; gravity = Gravity.CENTER
+        setTextColor(Color.WHITE); background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        layoutParams = LinearLayout.LayoutParams(dp(32), dp(30))
+        setOnClickListener { action() }
+    }
+
+    private fun makeRibbonTabBtn(label: String, selected: Boolean, action: () -> Unit): TextView = TextView(this).apply {
+        text = label; textSize = 11f; gravity = Gravity.CENTER; isSingleLine = true
+        setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        setTextColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.rgb(24, 90, 189) else Color.WHITE)
+        setPadding(dp(9), dp(5), dp(9), dp(5))
+        background = GradientDrawable().apply {
+            setColor(if (selected) (if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.rgb(51, 75, 112)) else Color.TRANSPARENT)
+            cornerRadius = dp(5).toFloat()
+            if (selected && (keyboardTheme == "Claro" || keyboardTheme == "Google")) setStroke(dp(1), Color.rgb(210, 214, 220))
+        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)).apply { rightMargin = dp(2) }
+        setOnClickListener { action() }
+    }
+
+    private fun makeRibbonToolBtn(label: String, bgHex: String, textColor: Int, action: () -> Unit): TextView = TextView(this).apply {
+        text = label; textSize = 11f; gravity = Gravity.CENTER; maxLines = 2
+        setTextColor(textColor); setPadding(dp(7), dp(5), dp(7), dp(5))
+        background = GradientDrawable().apply { setColor(Color.parseColor(bgHex)); cornerRadius = dp(5).toFloat() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)).apply { setMargins(0, 0, dp(4), 0) }
+        setOnClickListener { action() }
     }
 
     private fun makeBarBtn(label: String, bgHex: String, onClick: () -> Unit): Button =
