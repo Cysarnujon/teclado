@@ -47,6 +47,7 @@ jobs:
           mkdir -p app/src/main/res/xml
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
           cp KeyboardModels.kt app/src/main/java/com/meueditor/app/KeyboardModels.kt
+          cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 
           cat << 'EOF' > gradle.properties
