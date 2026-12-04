@@ -3418,6 +3418,15 @@ class SuperKeyboardService : InputMethodService() {
 
     // ==================== MODO OFICINA ====================
 
+    private fun runWorkshopAction(label: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (error: Exception) {
+            android.util.Log.e("TecladoModoOficina", "Falha ao executar: $label", error)
+            Toast.makeText(this, "Não foi possível aplicar \"$label\". O ajuste foi interrompido sem fechar o teclado.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun workshopButton(label: String, detail: String = "", action: () -> Unit = {}): View {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         return LinearLayout(this).apply {
@@ -3438,7 +3447,7 @@ class SuperKeyboardService : InputMethodService() {
                 setPadding(0, dp(3), 0, 0)
             })
             isClickable = true; isFocusable = true
-            setOnClickListener { action() }
+            setOnClickListener { runWorkshopAction(label, action) }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
         }
@@ -3771,7 +3780,7 @@ class SuperKeyboardService : InputMethodService() {
             widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val value = progress + 50; widthLabel.text = "Largura: ${value}%"
-                    if (fromUser) applyWorkshopSize(selected, "h", value)
+                    if (fromUser) runWorkshopAction("Ajustar largura") { applyWorkshopSize(selected, "h", value); renderPreview() }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -3779,7 +3788,7 @@ class SuperKeyboardService : InputMethodService() {
             heightSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val value = progress + 50; heightLabel.text = "Altura: ${value}%"
-                    if (fromUser) { applyWorkshopSize(selected, "v", value); renderPreview() }
+                    if (fromUser) runWorkshopAction("Ajustar altura") { applyWorkshopSize(selected, "v", value); renderPreview() }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -3818,7 +3827,7 @@ class SuperKeyboardService : InputMethodService() {
         })
         refreshPreview = { renderPreview() }
         refreshControls = { updateControls() }
-        renderPreview(); updateControls()
+        runWorkshopAction("Abrir prévia dos tamanhos") { renderPreview(); updateControls() }
         page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar os quatro componentes para 100%") {
             components.forEach { item ->
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
@@ -4431,6 +4440,7 @@ class SuperKeyboardService : InputMethodService() {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
                 chip.setOnClickListener {
+                    runWorkshopAction("Selecionar tecla") {
                     val first = selectedLayoutPosition
                     if (first == null) {
                         selectedLayoutPosition = rowIndex to keyIndex
@@ -4441,10 +4451,11 @@ class SuperKeyboardService : InputMethodService() {
                         selectedLayoutPosition = null
                     }
                     renderKeyLayoutEditor()
+                    }
                 }
                 chip.setOnLongClickListener {
                     val clip = android.content.ClipData.newPlainText("keyboard-key", key)
-                    chip.startDragAndDrop(clip, View.DragShadowBuilder(chip), rowIndex to keyIndex, 0)
+                    runWorkshopAction("Mover tecla") { chip.startDragAndDrop(clip, View.DragShadowBuilder(chip), rowIndex to keyIndex, 0) }
                     true
                 }
                 chip.setOnDragListener { _, event ->
@@ -4482,7 +4493,7 @@ class SuperKeyboardService : InputMethodService() {
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
-            button.setOnClickListener { action() }
+            button.setOnClickListener { runWorkshopAction(label, action) }
             page.addView(button)
         }
         control("Mover selecionada para outra fileira") { moveSelectedKeyToRow() }
