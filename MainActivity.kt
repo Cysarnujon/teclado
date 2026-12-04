@@ -188,6 +188,8 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var dropdownTitle: TextView
     private lateinit var ribbonBody: LinearLayout
     private lateinit var ribbonCategoryRail: LinearLayout
+    private lateinit var ribbonCategoryScroll: ScrollView
+    private lateinit var ribbonCategorySelector: Button
     private lateinit var ctxScroll: HorizontalScrollView
     private lateinit var ctxBar: LinearLayout
     private lateinit var tabsBar: LinearLayout
@@ -553,30 +555,44 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
         dropdownPanel.addView(dpHead)
 
-        // Área de conteúdo: categorias em coluna à esquerda e comandos à direita.
+        // Seletor recolhível: as categorias não ficam todas expostas na faixa.
         ribbonBody = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
         }
-        val categoryScroll = ScrollView(this).apply {
+        ribbonCategorySelector = makeBarBtn("Selecionar categoria: Texto ▾", "#E8EEF9", Color.parseColor("#202124")).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textSize = 12f
+            minHeight = dp(38)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            }
+            setOnClickListener {
+                val show = ribbonCategoryScroll.visibility != View.VISIBLE
+                ribbonCategoryScroll.visibility = if (show) View.VISIBLE else View.GONE
+                text = "Selecionar categoria: " + ribbonCategoryLabel(activeRibbonCategory) + if (show) " ▴" else " ▾"
+            }
+        }
+        ribbonBody.addView(ribbonCategorySelector)
+
+        ribbonCategoryScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(dp(108), ViewGroup.LayoutParams.MATCH_PARENT)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(108))
         }
         ribbonCategoryRail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(4), dp(4), dp(4))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
         }
-        categoryScroll.addView(ribbonCategoryRail)
-        ribbonBody.addView(categoryScroll, LinearLayout.LayoutParams(dp(108), ViewGroup.LayoutParams.MATCH_PARENT))
+        ribbonCategoryScroll.addView(ribbonCategoryRail)
+        ribbonBody.addView(ribbonCategoryScroll)
 
-        val dpScroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-        }
+        val dpScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(4), dp(2), dp(4)) }
         dpScroll.addView(dropdownGrid)
-        ribbonBody.addView(dpScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(135)))
+        ribbonBody.addView(dpScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(dropdownPanel)
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
@@ -3999,8 +4015,18 @@ class SuperKeyboardService : InputMethodService() {
         renderTabs()
     }
 
-    // Faixa nativa inspirada no Word para Android: comandos no painel superior
-    // e seletor de categorias na borda inferior da janela do teclado.
+    private fun ribbonCategoryLabel(categoryId: String): String = when (categoryId) {
+        "texto" -> "Texto"
+        "paragrafo" -> "Parágrafo"
+        "blocos" -> "Blocos"
+        "inserir" -> "Inserir"
+        "conexoes" -> "Conexões"
+        "referencias" -> "Referências"
+        "revisao" -> "Revisão"
+        else -> "Texto"
+    }
+
+    // Faixa nativa com seletor de categorias recolhível.
     private fun openWordRibbonCategory(categoryId: String) {
         activeRibbonCategory = categoryId
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
@@ -4021,6 +4047,8 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.setBackgroundColor(surface)
         dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
+        ribbonCategorySelector.text = "Selecionar categoria: " + ribbonCategoryLabel(categoryId) + " ▾"
+        ribbonCategoryScroll.visibility = View.GONE
         ribbonCategoryRail.removeAllViews()
         val categories = listOf(
             "texto" to "Texto",
@@ -4034,19 +4062,20 @@ class SuperKeyboardService : InputMethodService() {
         categories.forEach { (id, label) ->
             val selected = activeRibbonCategory == id
             val categoryButton = makeBarBtn(
-                label,
+                (if (selected) "✓ " else "") + label,
                 if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
                 ink
-            ) { openWordRibbonCategory(id) }.apply {
+            ) {
+                openWordRibbonCategory(id)
+            }.apply {
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 textSize = 11f
-                maxLines = 2
-                minHeight = dp(42)
-                setPadding(dp(7), dp(5), dp(5), dp(5))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
-                    setMargins(dp(1), dp(2), dp(3), dp(2))
+                maxLines = 1
+                minHeight = dp(34)
+                setPadding(dp(10), dp(3), dp(8), dp(3))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                    setMargins(dp(1), dp(1), dp(1), dp(1))
                 }
-                alpha = if (selected) 1f else 0.86f
             }
             ribbonCategoryRail.addView(categoryButton)
         }
