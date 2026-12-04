@@ -4635,59 +4635,94 @@ class SuperKeyboardService : InputMethodService() {
             toolsRow.addView(button)
         }
 
-        // Barra horizontal enxuta: Faixa, Converter e Ajustes.
-        // Remove também opções antigas salvas nas preferências para que não reapareçam.
+        // Ordem fixa: inserir "/", adicionar comandos, depois os atalhos principais.
+        // Os comandos existentes permanecem configuráveis pelas preferências.
         val defaults = linkedSetOf("ribbon", "convert", "settings")
         val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
             .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
             .minus("organize").minus("organizer").minus("mode").minus("hide")
+        addFullWidthAction("/", "Inserir barra", buttonBg) {
+            currentInputConnection?.commitText("/", 1)
+            updateSuggestions()
+        }
+        addFullWidthAction("+", "Adicionar ferramentas", accentBg) { showToolbarAddPanel() }
         if ("ribbon" in visible) addFullWidthAction("⌄", "Faixa", accentBg) { toggleRibbonExpanded() }
         if ("convert" in visible) addFullWidthAction("⇄", "Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         if ("settings" in visible) addFullWidthAction("⚙", "Ajustes", buttonBg) { showKeyboardSettings() }
-        addFullWidthAction("+", "Adicionar ferramentas", buttonBg) { showToolbarAddDialog() }
         extraToolbarRows.visibility = if (!ribbonExpanded && loadExtraToolbarRows().isNotEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun showToolbarAddDialog() {
+    // O seletor é desenhado dentro do painel nativo do teclado; não usa AlertDialog,
+    // que pode não receber uma janela válida quando chamado pelo serviço de IME.
+    private fun showToolbarAddPanel(categoryIndex: Int? = null) {
         val categories = toolbarCatalogCategories()
-        if (categories.isEmpty()) {
-            Toast.makeText(this, "Nenhuma ferramenta disponível para adicionar.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Adicionar ferramentas")
-            .setItems(categories.map { "${it.first} (${it.second.size})" }.toTypedArray()) { _, categoryIndex ->
-                val items = categories[categoryIndex].second
-                val existing = loadExtraToolbarRows().flatten().toSet()
-                val available = items.filter { it.key !in existing }
-                if (available.isEmpty()) {
-                    Toast.makeText(this, "Todos os comandos desta categoria já foram adicionados.", Toast.LENGTH_SHORT).show()
-                    return@setItems
-                }
-                val checked = BooleanArray(available.size)
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("Selecione os comandos")
-                    .setMultiChoiceItems(available.map { it.label }.toTypedArray(), checked) { _, which, value ->
-                        checked[which] = value
+        dropdownTitle.text = if (categoryIndex == null) "＋ Adicionar ferramentas" else categories.getOrNull(categoryIndex)?.first ?: "Adicionar ferramentas"
+        dropdownGrid.removeAllViews()
+        dropdownGrid.setPadding(dp(6), dp(6), dp(6), dp(8))
+
+        if (categoryIndex == null) {
+            val hint = TextView(this).apply {
+                text = "Escolha uma categoria para ver os comandos disponíveis"
+                setTextColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.DKGRAY else Color.LTGRAY)
+                textSize = 12f
+                setPadding(dp(8), dp(4), dp(8), dp(8))
+            }
+            dropdownGrid.addView(hint)
+            categories.forEachIndexed { index, entry ->
+                val count = entry.second.count { item -> item.key !in loadExtraToolbarRows().flatten().toSet() }
+                val button = makeBarBtn("${entry.first}  ·  $count", "#263449") {
+                    showToolbarAddPanel(index)
+                }.apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                        setMargins(dp(3), dp(2), dp(3), dp(2))
                     }
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Adicionar") { _, _ ->
-                        val chosen = available.indices.filter { checked[it] }.map { available[it].key }
-                        if (chosen.isNotEmpty()) {
-                            val rows = loadExtraToolbarRows()
-                            if (rows.isEmpty()) rows.add(mutableListOf())
-                            rows[0].addAll(chosen.filter { key -> rows.flatten().none { it == key } })
+                }
+                dropdownGrid.addView(button)
+            }
+        } else {
+            val back = makeBarBtn("‹  Categorias", "#343A46") { showToolbarAddPanel() }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                    setMargins(dp(3), dp(2), dp(3), dp(6))
+                }
+            }
+            dropdownGrid.addView(back)
+            val items = categories.getOrNull(categoryIndex)?.second.orEmpty()
+            val existing = loadExtraToolbarRows().flatten().toSet()
+            val available = items.filter { it.key !in existing }
+            if (available.isEmpty()) {
+                dropdownGrid.addView(TextView(this).apply {
+                    text = "Todos os comandos desta categoria já estão na barra."
+                    setTextColor(Color.LTGRAY)
+                    textSize = 12f
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                })
+            } else {
+                available.forEach { item ->
+                    val button = makeBarBtn("＋  ${item.label}", "#263449") {
+                        val rows = loadExtraToolbarRows()
+                        if (rows.isEmpty()) rows.add(mutableListOf())
+                        if (rows.flatten().none { it == item.key }) {
+                            rows[0].add(item.key)
                             saveExtraToolbarRows(rows)
-                            renderToolsRow()
-                            Toast.makeText(this, "${chosen.size} comando(s) adicionado(s).", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, "Comando adicionado: ${item.label}", Toast.LENGTH_SHORT).show()
+                            showToolbarAddPanel(categoryIndex)
+                        }
+                    }.apply {
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
+                            setMargins(dp(3), dp(2), dp(3), dp(2))
                         }
                     }
-                    .show()
+                    dropdownGrid.addView(button)
+                }
             }
-            .setNegativeButton("Cancelar", null)
-            .show()
+        }
+        dropdownPanel.visibility = View.VISIBLE
+        ribbonExpanded = false
+        renderToolsRow()
     }
 
     private fun loadExtraToolbarRows(): MutableList<MutableList<String>> {
