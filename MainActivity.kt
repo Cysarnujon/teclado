@@ -560,7 +560,7 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
         }
-        ribbonCategorySelector = makeBarBtn("Selecionar categoria: Texto ▾", "#E8EEF9", Color.parseColor("#202124")).apply {
+        ribbonCategorySelector = makeBarBtn("Selecionar categoria: Texto ▾", "#E8EEF9", Color.parseColor("#202124")) { }.apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             textSize = 12f
             minHeight = dp(38)
