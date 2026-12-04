@@ -554,31 +554,35 @@ class SuperKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         ribbonCategorySelector = Button(this).apply {
-            text = "☷"
+            text = "Texto ▾"
             isAllCaps = false
-            textSize = 16f
+            textSize = 13f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            contentDescription = "Selecionar categoria"
+            setPadding(dp(10), 0, dp(10), 0)
+            contentDescription = "Selecionar categoria: Texto"
             minHeight = dp(36)
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(104), dp(38)).apply {
                 setMargins(dp(1), dp(1), dp(1), dp(2))
             }
             setOnClickListener {
                 ribbonCategoriesExpanded = !ribbonCategoriesExpanded
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
                 ribbonCommandsScroll.visibility = View.VISIBLE
-                text = if (ribbonCategoriesExpanded) "▴" else "☷"
+                text = ribbonCategoryLabel(activeRibbonCategory) + if (ribbonCategoriesExpanded) " ▴" else " ▾"
+                contentDescription = "Selecionar categoria: " + ribbonCategoryLabel(activeRibbonCategory)
                 // A lista fica por cima dos comandos; o botão permanece na frente.
                 ribbonCategoryScroll.bringToFront()
                 bringToFront()
                 ribbonBody.requestLayout()
             }
         }
-        // O cabeçalho mantém apenas o fechamento; o seletor fica sobre a área
-        // dos comandos, fixo à esquerda, sem reservar largura ou altura para si.
-        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, 1, 1f))
-        dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
+        // O espaço invisível ocupa o lado esquerdo e mantém o X no canto direito.
+        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+            visibility = View.INVISIBLE
+        })
+        dpHead.addView(makeBarBtn("✕", "#7F1D1D") {
+            if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown()
+        })
         dropdownPanel.addView(dpHead)
 
         // A lista de categorias e os comandos usam a mesma área útil.
@@ -4212,7 +4216,7 @@ class SuperKeyboardService : InputMethodService() {
             Gravity.START or Gravity.TOP
         ).apply { topMargin = dp(40) }
         ribbonCategorySelector.layoutParams = FrameLayout.LayoutParams(
-            dp(42),
+            dp(104),
             dp(38),
             Gravity.START or Gravity.TOP
         ).apply {
@@ -4239,7 +4243,8 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.setBackgroundColor(surface)
         dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
-        ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "▴" else "☷"
+        ribbonCategorySelector.text = ribbonCategoryLabel(activeRibbonCategory) + if (ribbonCategoriesExpanded) " ▴" else " ▾"
+        ribbonCategorySelector.contentDescription = "Selecionar categoria: " + ribbonCategoryLabel(activeRibbonCategory)
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
         ribbonCategorySelector.bringToFront()
         ribbonCommandsScroll.visibility = View.VISIBLE
