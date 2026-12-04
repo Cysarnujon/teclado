@@ -555,31 +555,47 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
         dropdownPanel.addView(dpHead)
 
-        // Faixa em duas áreas: categorias grandes e fixas à esquerda,
-        // comandos da categoria selecionada à direita.
+        // Faixa em coluna única: seletor recolhível no topo e comandos abaixo.
         ribbonBody = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
         }
+        ribbonCategorySelector = Button(this).apply {
+            text = "Categoria: Texto  ▾"
+            isAllCaps = false
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+            minHeight = dp(36)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(4))
+            }
+            setOnClickListener {
+                ribbonCategoriesExpanded = !ribbonCategoriesExpanded
+                ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+                text = "Categoria: ${ribbonCategoryLabel(activeRibbonCategory)}  " + if (ribbonCategoriesExpanded) "▴" else "▾"
+            }
+        }
+        ribbonBody.addView(ribbonCategorySelector)
         ribbonCategoryScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            visibility = View.VISIBLE
-            layoutParams = LinearLayout.LayoutParams(dp(116), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                rightMargin = dp(6)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(4)
             }
         }
         ribbonCategoryRail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setPadding(dp(2), dp(1), dp(2), dp(1))
         }
         ribbonCategoryScroll.addView(ribbonCategoryRail)
         ribbonBody.addView(ribbonCategoryScroll)
 
         val dpScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(4), dp(2), dp(4)) }
+        dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
         dpScroll.addView(dropdownGrid)
         ribbonBody.addView(dpScroll)
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -4046,7 +4062,14 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.setBackgroundColor(surface)
         dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
-        ribbonCategoryScroll.visibility = View.VISIBLE
+        ribbonCategorySelector.text = "Categoria: ${ribbonCategoryLabel(categoryId)}  " + if (ribbonCategoriesExpanded) "▴" else "▾"
+        ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+        ribbonCategorySelector.setTextColor(ink)
+        ribbonCategorySelector.background = GradientDrawable().apply {
+            setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
+            cornerRadius = dp(5).toFloat()
+            setStroke(dp(1), line)
+        }
         ribbonCategoryRail.removeAllViews()
         val categories = listOf(
             "texto" to "Texto",
@@ -4064,16 +4087,18 @@ class SuperKeyboardService : InputMethodService() {
                 if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
                 ink
             ) {
+                activeRibbonCategory = id
+                ribbonCategoriesExpanded = false
                 openWordRibbonCategory(id)
             }.apply {
-                gravity = Gravity.CENTER
-                textSize = 18f
-                setTypeface(null, Typeface.BOLD)
-                maxLines = 2
-                minHeight = dp(54)
-                setPadding(dp(6), dp(7), dp(6), dp(7))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply {
-                    setMargins(dp(1), dp(2), dp(1), dp(2))
+                gravity = Gravity.CENTER_VERTICAL
+                textSize = 13f
+                setTypeface(null, Typeface.NORMAL)
+                maxLines = 1
+                minHeight = dp(34)
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                    setMargins(dp(1), dp(1), dp(1), dp(1))
                 }
             }
             ribbonCategoryRail.addView(categoryButton)
@@ -4145,19 +4170,19 @@ class SuperKeyboardService : InputMethodService() {
                             maxLines = 2
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
-                            textSize = 11f
+                            textSize = 12f
                             setTextColor(ink)
                             minimumWidth = 0
                             minWidth = 0
                             minimumHeight = 0
-                            minHeight = dp(46)
-                            setPadding(dp(5), dp(5), dp(5), dp(5))
+                            minHeight = dp(38)
+                            setPadding(dp(4), dp(3), dp(4), dp(3))
                             background = GradientDrawable().apply {
                                 setColor(if (light) Color.WHITE else Color.parseColor("#2B2E36"))
                                 cornerRadius = dp(5).toFloat()
                                 setStroke(dp(1), line)
                             }
-                            layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
                                 setMargins(dp(2), dp(2), dp(2), dp(2))
                             }
                             setOnClickListener {
@@ -4168,7 +4193,7 @@ class SuperKeyboardService : InputMethodService() {
                         row.addView(button)
                     }
                     repeat(3 - entries.size) {
-                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(50), 1f))
+                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(40), 1f))
                     }
                     dropdownGrid.addView(row)
                 }
