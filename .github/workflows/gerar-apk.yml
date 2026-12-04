@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
@@ -153,8 +154,23 @@ jobs:
           </manifest>
           EOF
 
-      - name: Compilar APK Release
-        run: ./gradle-8.9/bin/gradle assembleRelease --no-daemon
+      - name: Compilar APK Release (com novas tentativas para falhas temporárias do Maven)
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "Tentativa ${attempt}/3 de compilação"
+            if ./gradle-8.9/bin/gradle assembleRelease --no-daemon --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              wait_seconds=$((attempt * 30))
+              echo "Compilação falhou. Aguardando ${wait_seconds}s antes de tentar novamente (ex.: limite HTTP 429 do Maven Central)."
+              sleep "$wait_seconds"
+            fi
+          done
+          echo "Falha após 3 tentativas de compilação."
+          exit 1
 
       - name: Disponibilizar APK Release para Download
         uses: actions/upload-artifact@v4
