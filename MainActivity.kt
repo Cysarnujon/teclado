@@ -840,7 +840,7 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(5), dp(2), dp(5), dp(2))
         }
         candidateScroll.addView(candidateRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        keyboardColumn.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        keyboardColumn.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp((42 * workshopSizeValue("access", "v") / 100f).toInt().coerceAtLeast(24))))
 
         // 5. Corpo do Teclado QWERTY Nativo
         keysContainer = LinearLayout(this).apply {
@@ -1326,7 +1326,7 @@ class SuperKeyboardService : InputMethodService() {
 
         val displayRows = if (keyLayer == 4) rows else loadCustomKeyRows(rows)
         displayRows.forEach { rowKeys ->
-            val rowHeight = if (keyLayer == 4) keyHeight + 12 else rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight
+            val rowHeight = ((if (keyLayer == 4) keyHeight + 12 else rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -1349,7 +1349,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 val sizeKey = normalizeLayoutKey(key)
                 val widthPercent = if (keyLayer == 4) 100 else (customKeyWidths[sizeKey] ?: 100).coerceIn(50, 200)
-                val adjustedWeight = weight * widthPercent / 100f
+                val adjustedWeight = weight * widthPercent / 100f * workshopSizeValue("keyboard", "h") / 100f
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","123","1234","!?#","SHIFT","ABC","áé","🌐","😀","↵","=\\<","÷","×","−","+","%")
                 val palette = when (keyboardTheme) {
                     "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
@@ -1426,7 +1426,7 @@ class SuperKeyboardService : InputMethodService() {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(if (keyLayer == 4) rowHeight else customKeyHeights[sizeKey] ?: rowHeight), adjustedWeight).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(((if (keyLayer == 4) rowHeight else customKeyHeights[sizeKey] ?: rowHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)), adjustedWeight).apply {
                         gravity = Gravity.CENTER_VERTICAL
                         setMargins(0, 0, 0, 0)
                     }
@@ -1573,6 +1573,7 @@ class SuperKeyboardService : InputMethodService() {
         // A biblioteca fica cerca de um dedo mais alta que a área normal das teclas.
         // As barras funcionais externas são ocultadas enquanto o painel de caracteres está aberto.
         tabsScroll.visibility = View.GONE
+        tabsScroll.layoutParams = (tabsScroll.layoutParams ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))).apply { height = dp((42 * workshopSizeValue("tabs", "v") / 100f).toInt().coerceAtLeast(24)) }
         toolsScroll.visibility = View.GONE
         keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
@@ -3461,6 +3462,7 @@ class SuperKeyboardService : InputMethodService() {
             setTextColor(Color.parseColor("#2563EB")); setPadding(dp(8), dp(10), dp(8), dp(8))
         })
         page.addView(workshopButton("Editor do teclado", "Mover, trocar e redimensionar teclas") { openKeyLayoutEditor() })
+        page.addView(workshopButton("Tamanhos", "Visualizar e ajustar largura e altura da barra, teclado, teclas de acesso e abas") { openWorkshopSizes() })
         page.addView(workshopButton("Categorias e comandos", "Pesquisar, executar, mover e renomear comandos") { openWorkshopCatalog() })
         page.addView(workshopButton("Barra horizontal", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() })
         page.addView(workshopButton("Biblioteca de ícones", "Escolher ícones vetoriais monocromáticos") { openWorkshopIcons() })
@@ -3469,6 +3471,162 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(workshopButton("Perfis", "Salvar e aplicar conjuntos de configurações") { openWorkshopProfiles() })
         page.addView(workshopButton("Backup e restauração", "Exportar e importar personalizações") { openWorkshopBackup() })
         page.addView(workshopButton("Diagnóstico", "Auditar comandos e referências da barra") { openWorkshopDiagnostics() })
+    }
+
+    // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
+
+    private fun workshopSizeValue(component: String, axis: String): Int {
+        return getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .getInt("workshop_size_${component}_${axis}_v1", 100).coerceIn(50, 180)
+    }
+
+    private fun applyWorkshopSize(component: String, axis: String, value: Int) {
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putInt("workshop_size_${component}_${axis}_v1", value.coerceIn(50, 180)).apply()
+        when (component) {
+            "toolbar" -> {
+                if (::toolsScroll.isInitialized) {
+                    val lp = toolsScroll.layoutParams
+                    lp.height = dp((50 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(30))
+                    toolsScroll.layoutParams = lp
+                    if (::toolsRow.isInitialized) renderToolsRow()
+                }
+            }
+            "keyboard" -> if (::keysContainer.isInitialized) renderKeyboardKeys()
+            "access" -> if (::candidateScroll.isInitialized) {
+                val lp = candidateScroll.layoutParams
+                lp.height = dp((42 * workshopSizeValue("access", "v") / 100f).toInt().coerceAtLeast(24))
+                candidateScroll.layoutParams = lp
+                candidateScroll.requestLayout()
+            }
+            "tabs" -> if (::tabsScroll.isInitialized) {
+                val lp = tabsScroll.layoutParams
+                lp.height = dp((42 * workshopSizeValue("tabs", "v") / 100f).toInt().coerceAtLeast(24))
+                tabsScroll.layoutParams = lp
+                tabsScroll.requestLayout()
+            }
+        }
+    }
+
+    private fun openWorkshopSizes() {
+        val page = workshopPage("Tamanhos")
+        page.addView(TextView(this).apply {
+            text = "Toque em um elemento da prévia para selecioná-lo. Ajuste largura e altura separadamente."
+            textSize = 12f
+            setTextColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.DKGRAY else Color.LTGRAY)
+            setPadding(dp(8), dp(5), dp(8), dp(10))
+        })
+
+        val components = listOf(
+            Triple("toolbar", "Barra horizontal", "Ícones e botões da faixa de ferramentas"),
+            Triple("keyboard", "Teclado", "Teclas de letras, números e símbolos"),
+            Triple("access", "Teclas de acesso", "Linha de sugestões e atalhos"),
+            Triple("tabs", "Abas", "Área das abas e seletores")
+        )
+        var selected = "toolbar"
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val preview = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                setColor(if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#20242D"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), if (light) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
+            }
+        }
+        val previewTitle = TextView(this).apply {
+            text = "PRÉVIA · TOQUE PARA ESCOLHER"
+            textSize = 10f; setTypeface(null, Typeface.BOLD); setTextColor(ink)
+        }
+        preview.addView(previewTitle)
+        val previewTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val previewAccess = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val previewToolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val previewKeys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun previewChip(parent: LinearLayout, label: String, component: String, weight: Float = 1f) {
+            val b = TextView(this).apply {
+                text = label; gravity = Gravity.CENTER
+                textSize = 10f; setTextColor(ink)
+                setPadding(dp(4), dp(5), dp(4), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(if (selected == component) Color.parseColor("#BFDBFE") else if (light) Color.WHITE else Color.parseColor("#343A46"))
+                    cornerRadius = dp(5).toFloat()
+                    setStroke(dp(1), if (selected == component) Color.parseColor("#2563EB") else Color.GRAY)
+                }
+                isClickable = true
+                setOnClickListener { selected = component; renderPreview(); renderControls() }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+            }
+            parent.addView(b)
+        }
+        preview.addView(previewTabs)
+        preview.addView(previewAccess)
+        preview.addView(previewToolbar)
+        preview.addView(previewKeys)
+        page.addView(preview)
+
+        val selectedLabel = TextView(this).apply {
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(ink)
+            setPadding(dp(8), dp(12), dp(8), dp(6))
+        }
+        page.addView(selectedLabel)
+        val horizontalLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
+        val horizontal = SeekBar(this).apply { max = 130; progress = workshopSizeValue(selected, "h") - 50 }
+        val verticalLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
+        val vertical = SeekBar(this).apply { max = 130; progress = workshopSizeValue(selected, "v") - 50 }
+        page.addView(horizontalLabel); page.addView(horizontal)
+        page.addView(verticalLabel); page.addView(vertical)
+
+        fun renderPreview() {
+            previewTabs.removeAllViews(); previewAccess.removeAllViews()
+            previewToolbar.removeAllViews(); previewKeys.removeAllViews()
+            previewChip(previewTabs, "Texto", "tabs"); previewChip(previewTabs, "Inserir", "tabs"); previewChip(previewTabs, "Revisão", "tabs")
+            previewChip(previewAccess, "⌨ ABC", "access"); previewChip(previewAccess, "🌐", "access"); previewChip(previewAccess, "😀", "access")
+            previewChip(previewToolbar, "↶", "toolbar"); previewChip(previewToolbar, "B", "toolbar"); previewChip(previewToolbar, "＋", "toolbar"); previewChip(previewToolbar, "⚙", "toolbar")
+            listOf("Q W E R T Y", "A S D F G", "⇧ Z X C ⌫").forEach { row ->
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                row.split(" ").forEach { previewChip(r, it, "keyboard") }
+                previewKeys.addView(r)
+            }
+        }
+        fun renderControls() {
+            val item = components.first { it.first == selected }
+            selectedLabel.text = item.second
+            horizontalLabel.text = "Largura: ${workshopSizeValue(selected, "h")}%"
+            verticalLabel.text = "Altura: ${workshopSizeValue(selected, "v")}%"
+            horizontal.progress = workshopSizeValue(selected, "h") - 50
+            vertical.progress = workshopSizeValue(selected, "v") - 50
+            horizontal.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seek: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                    val v = progress + 50; horizontalLabel.text = "Largura: ${v}%"
+                    if (fromUser) { applyWorkshopSize(selected, "h", v); renderPreview() }
+                }
+                override fun onStartTrackingTouch(seek: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(seek: android.widget.SeekBar?) {}
+            })
+            vertical.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seek: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                    val v = progress + 50; verticalLabel.text = "Altura: ${v}%"
+                    if (fromUser) { applyWorkshopSize(selected, "v", v); renderPreview() }
+                }
+                override fun onStartTrackingTouch(seek: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(seek: android.widget.SeekBar?) {}
+            })
+        }
+        renderPreview(); renderControls()
+        page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar todos os elementos para 100%") {
+            components.forEach { item ->
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                    .remove("workshop_size_${item.first}_h_v1")
+                    .remove("workshop_size_${item.first}_v_v1").apply()
+                applyWorkshopSize(item.first, "h", 100); applyWorkshopSize(item.first, "v", 100)
+            }
+            selected = "toolbar"; renderPreview(); renderControls()
+        })
+        page.addView(workshopButton("Aplicar e atualizar prévia", "Salvar os ajustes neste aparelho") {
+            renderToolsRow(); renderKeyboardKeys(); Toast.makeText(this, "Tamanhos aplicados.", Toast.LENGTH_SHORT).show()
+        })
     }
 
     private fun openWorkshopCatalog(query: String = "") {
@@ -5596,7 +5754,7 @@ class SuperKeyboardService : InputMethodService() {
         toolsScroll.layoutParams = (toolsScroll.layoutParams as? LinearLayout.LayoutParams
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50))).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
-            height = dp(50)
+            height = dp((50 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(30))
         }
         toolsScroll.isFillViewport = true
         toolsRow.setBackgroundColor(surface)
@@ -5624,7 +5782,7 @@ class SuperKeyboardService : InputMethodService() {
                 contentDescription = description
                 tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                layoutParams = LinearLayout.LayoutParams(dp(width), dp(42)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp((width * workshopSizeValue("toolbar", "h") / 100f).toInt().coerceAtLeast(24)), dp((42 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(24))).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
             }
@@ -5661,7 +5819,7 @@ class SuperKeyboardService : InputMethodService() {
                 contentDescription = description
                 tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp((42 * workshopSizeValue("toolbar", "h") / 100f).toInt().coerceAtLeast(24)), dp((42 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(24))).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
             }
