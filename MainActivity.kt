@@ -2554,15 +2554,14 @@ class SuperKeyboardService : InputMethodService() {
                     "iNVERTER" to { transformSel { it.map { c -> if (c.isUpperCase()) c.lowercaseChar() else c.uppercaseChar() }.joinToString("") } },
                     "==Destaque==" to { transformSel { "==$it==" } }
                 )),
-                ToolGroup("Títulos & Código ▾", listOf(
+                ToolGroup("Títulos e código ▾", listOf(
                     "H1 (# )" to { commitText("# ") },
                     "H2 (## )" to { commitText("## ") },
                     "H3 (### )" to { commitText("### ") },
-                    "Citação (> )" to { commitText("> ") },
                     "`Código Inline`" to { transformSel { "`$it`" } },
                     "```Bloco Código" to { commitText("```javascript\n// código\n```\n") }
                 )),
-                ToolGroup("Assistente ▾", listOf(
+                ToolGroup("Textos rápidos ▾", listOf(
                     "• Virar Lista" to { transformSel { it.split("\n").joinToString("\n") { l -> "• ${l.trim()}" } } },
                     "👔 Saudação Formal" to { commitText("Prezado(a), conforme alinhado:\n") }
                 ))
@@ -2588,12 +2587,11 @@ class SuperKeyboardService : InputMethodService() {
             )),
             ToolGroup("Estrutura e separação ▾", listOf(
                 "Citação" to { commitText("> ") },
-                "Centralizar (marcador)" to { commitText("<center></center>") },
-                "Separador" to { commitText("\n────────────────────────\n") }
+                "Centralizar (marcador)" to { commitText("<center></center>") }
             ))
         )),
         FuncTab("blocos", "Blocos", emptyList(), listOf(
-            ToolGroup("Estruturas ▾", listOf(
+            ToolGroup("Estrutura de blocos ▾", listOf(
                 "— Divisor" to { commitText("\n────────────────────────\n") },
                 "▶ Seção / Toggle" to { commitText("<details>\n<summary>Título</summary>\nConteúdo...\n</details>\n") },
                 "◫ 2 Colunas" to { commitText("[Coluna 1]  |  [Coluna 2]\n") }
@@ -2601,37 +2599,37 @@ class SuperKeyboardService : InputMethodService() {
             ToolGroup("Callouts (13) ▾", listOf(
                 "note","abstract","info","todo","tip","success","question","warning","failure","danger","bug","example","quote"
             ).map { t -> "[!$t]" to { commitText("> [!$t]+ ${t.uppercase()}\n> Conteúdo...\n") } }),
-            ToolGroup("Databases ▾", listOf(
+            ToolGroup("Quadros e cronogramas ▾", listOf(
                 "🗂 Kanban" to { commitText("🔴 A Fazer:\n- [ ] Tarefa 1\n\n🟡 Fazendo:\n- [/] Tarefa 2\n\n🟢 Feito:\n- [x] Tarefa 3\n") },
                 "📅 Calendário" to { commitText("📅 Dom | Seg | Ter | Qua | Qui | Sex | Sáb\n") },
                 "⏳ Timeline" to { commitText("⏳ [████ Fase 1 ████] → [████ Fase 2 ████]\n") }
             ))
         )),
         FuncTab("inserir", "Inserir", emptyList(), listOf(
-            ToolGroup("Tabelas ▾", listOf(
-                "Tabela 2×2" to { commitText("| Col 1 | Col 2 |\n| :--- | :--- |\n| Dado | Dado |\n") },
-                "Tabela 3×3" to { commitText("| Col 1 | Col 2 | Col 3 |\n| :--- | :---: | ---: |\n| A | B | C |\n| D | E | F |\n") }
+            ToolGroup("Tabelas Markdown ▾", listOf(
+                "Tabela Markdown 2×2" to { commitText("| Col 1 | Col 2 |\n| :--- | :--- |\n| Dado | Dado |\n") },
+                "Tabela Markdown 3×3" to { commitText("| Col 1 | Col 2 | Col 3 |\n| :--- | :---: | ---: |\n| A | B | C |\n| D | E | F |\n") }
             )),
             ToolGroup("Data & Página ▾", listOf(
                 "📅 Data Hoje" to { commitText(SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) + " ") },
                 "🕒 Data e Hora" to { commitText(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date()) + " ") },
                 "✂ Quebra de Página" to { commitText("\n═══════ Quebra de Página ═══════\n") }
             )),
-            ToolGroup("Eq & Símbolos ▾", listOf(
-                "LaTeX $$ $$" to { commitText("$$\nE = mc^2\n$$\n") },
+            ToolGroup("Equações ▾", listOf(
+                "Equação LaTeX" to { commitText("$$\nE = mc^2\n$$\n") },
                 "Bhaskara" to { commitText("x = (-b ± √(b² - 4ac)) / 2a ") },
                 "Integral ∫" to { commitText("∫ f(x) dx = F(b) - F(a) ") }
-            ) + listOf("Ω","©","®","™","€","±","≠","≤","≥","≈","∞","→","←","★","✓","✖").map { s ->
+            )),
+            ToolGroup("Símbolos especiais ▾", listOf("Ω","©","®","™","€","±","≠","≤","≥","≈","∞","→","←","★","✓","✖").map { s ->
                 s to { commitText(s) }
             }),
-            ToolGroup("Diagramas ▾", listOf(
+            ToolGroup("Diagramas Mermaid ▾", listOf(
                 "📊 Mermaid Fluxo" to { commitText("```mermaid\ngraph TD;\n  Inicio-->Fim;\n```\n") },
-                "📊 Mermaid Seq" to { commitText("```mermaid\nsequenceDiagram\n  A->>B: Olá\n```\n") },
-                "🔎 Dataview LIST" to { commitText("```dataview\nLIST FROM #projeto\n```\n") }
+                "📊 Mermaid Seq" to { commitText("```mermaid\nsequenceDiagram\n  A->>B: Olá\n```\n") }
             ))
         )),
         FuncTab("conexoes", "Conexões", emptyList(), listOf(
-            ToolGroup("Links & Tags ▾", listOf(
+            ToolGroup("Notas e links ▾", listOf(
                 "[[Nota]]" to { commitText("[[Nova Nota]] ") },
                 "[[Nota#Seção]]" to { commitText("[[Nota#Seção]] ") },
                 "![[Embed]]" to { commitText("![[Nota]] ") },
@@ -2639,12 +2637,17 @@ class SuperKeyboardService : InputMethodService() {
                 "^ID Bloco" to { commitText(" ^" + UUID.randomUUID().toString().take(6)) },
                 "@Hoje" to { commitText("@" + SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()) + " ") }
             )),
-            ToolGroup("YAML & Templates ▾", listOf(
-                "--- YAML" to { commitText("---\ntitle: Nota\ndate: ${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}\ntags: [nota]\n---\n") },
+            ToolGroup("Metadados YAML ▾", listOf(
+                "--- YAML" to { commitText("---\ntitle: Nota\ndate: ${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}\ntags: [nota]\n---\n") }
+            )),
+            ToolGroup("Modelos de notas ▾", listOf(
                 "📅 Nota Diária" to { commitText("# Nota Diária — ${SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())}\n- [ ] Prioridade 1\n") },
                 "🪪 Zettel ID" to { commitText("[[${SimpleDateFormat("yyyyMMddHHmm", Locale.getDefault()).format(Date())} Nota]] ") },
                 "🤝 Ata Reunião" to { commitText("## Ata de Reunião\n**Participantes:** \n**Decisões:**\n- \n") },
                 "%% Oculto %%" to { commitText("%% comentário %% ") }
+            )),
+            ToolGroup("Consultas Dataview ▾", listOf(
+                "Consulta Dataview (LIST)" to { commitText("```dataview\nLIST FROM #projeto\n```\n") }
             ))
         )),
         FuncTab("referencias", "Referências", emptyList(), listOf(
