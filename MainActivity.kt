@@ -699,6 +699,7 @@ class SuperKeyboardService : InputMethodService() {
         super.onStartInputView(info, restarting)
         lastHasSelection = false
         ribbonExpanded = false
+        ribbonCategoriesExpanded = false
         latestCursorAnchor = null
         hideFloatingSelectionToolbar()
         lastSpellQuery = ""
@@ -4040,11 +4041,13 @@ class SuperKeyboardService : InputMethodService() {
     private fun toggleRibbonExpanded() {
         if (ribbonExpanded) {
             ribbonExpanded = false
+            ribbonCategoriesExpanded = false
             closeDropdown()
             renderTabs()
             return
         }
         ribbonExpanded = true
+        ribbonCategoriesExpanded = false
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         tabsScroll.visibility = View.VISIBLE
@@ -4139,7 +4142,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "Categorias  ▴" else ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
         ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(124),
             if (ribbonCategoriesExpanded) dp(142) else 0
         )
         ribbonCategorySelector.setTextColor(ink)
