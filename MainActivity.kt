@@ -556,16 +556,16 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
         dropdownPanel.addView(dpHead)
 
-        // Faixa em duas áreas: seletor vertical fixo à esquerda e comandos à direita.
+        // Faixa: seletor de categorias compacto à esquerda, que abre verticalmente.
+        // Os comandos permanecem sempre abaixo do seletor e ocupam toda a largura.
         ribbonBody = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
         }
         val ribbonCategoryColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(dp(116), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                rightMargin = dp(5)
-            }
+            gravity = Gravity.START
+            layoutParams = LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         ribbonCategorySelector = Button(this).apply {
             text = "Categorias  ▾"
@@ -580,6 +580,10 @@ class SuperKeyboardService : InputMethodService() {
             setOnClickListener {
                 ribbonCategoriesExpanded = !ribbonCategoriesExpanded
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+                ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    if (ribbonCategoriesExpanded) dp(142) else 0
+                )
                 text = "Categorias  " + if (ribbonCategoriesExpanded) "▴" else "▾"
             }
         }
@@ -587,7 +591,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategoryScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
         }
         ribbonCategoryRail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -599,7 +603,7 @@ class SuperKeyboardService : InputMethodService() {
 
         val dpScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
         dpScroll.addView(dropdownGrid)
@@ -4070,6 +4074,10 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = "Categorias  " + if (ribbonCategoriesExpanded) "▴" else "▾"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+        ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            if (ribbonCategoriesExpanded) dp(142) else 0
+        )
         ribbonCategorySelector.setTextColor(ink)
         ribbonCategorySelector.background = GradientDrawable().apply {
             setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
@@ -4171,7 +4179,10 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     entries.forEach { (label, action) ->
                         val button = Button(this).apply {
-                            text = label
+                            val firstCodePoint = label.codePointAt(0)
+                            val hasLeadingSymbol = !Character.isLetterOrDigit(firstCodePoint)
+                            text = if (hasLeadingSymbol) String(Character.toChars(firstCodePoint)) else label
+                            contentDescription = label
                             isAllCaps = false
                             maxLines = 2
                             ellipsize = TextUtils.TruncateAt.END
