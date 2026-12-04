@@ -3497,12 +3497,20 @@ class SuperKeyboardService : InputMethodService() {
                 val lp = candidateScroll.layoutParams
                 lp.height = dp((42 * workshopSizeValue("access", "v") / 100f).toInt().coerceAtLeast(24))
                 candidateScroll.layoutParams = lp
+                if (::candidateRow.isInitialized) {
+                    candidateRow.scaleX = workshopSizeValue("access", "h") / 100f
+                    candidateRow.pivotX = 0f
+                }
                 candidateScroll.requestLayout()
             }
             "tabs" -> if (::tabsScroll.isInitialized) {
                 val lp = tabsScroll.layoutParams
                 lp.height = dp((42 * workshopSizeValue("tabs", "v") / 100f).toInt().coerceAtLeast(24))
                 tabsScroll.layoutParams = lp
+                if (::tabsBar.isInitialized) {
+                    tabsBar.scaleX = workshopSizeValue("tabs", "h") / 100f
+                    tabsBar.pivotX = 0f
+                }
                 tabsScroll.requestLayout()
             }
         }
