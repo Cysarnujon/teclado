@@ -4079,8 +4079,32 @@ class SuperKeyboardService : InputMethodService() {
             }
             ribbonCategoryRail.addView(categoryButton)
         }
-        val sourceIds = setOf(categoryId)
-        val sourceGroups = getTabs().filter { it.id in sourceIds }.flatMap { it.groups }
+        val selectedTab = getTabs().firstOrNull { it.id == categoryId }
+        val sourceGroups = (selectedTab?.groups ?: emptyList()).toMutableList()
+        // Os quatro atalhos de formatação rápida pertencem à categoria Texto,
+        // não à barra horizontal principal.
+        if (categoryId == "texto" && selectedTab != null && selectedTab.quickBtns.isNotEmpty()) {
+            sourceGroups.add(0, ToolGroup("Formatação rápida", selectedTab.quickBtns))
+        }
+        // Atalhos que antes ocupavam a barra horizontal agora ficam agrupados
+        // na categoria correspondente da Faixa.
+        when (categoryId) {
+            "texto" -> sourceGroups.add(0, ToolGroup("Transferência e área de transferência", listOf(
+                "📋 Copiar" to { currentInputConnection?.performContextMenuAction(android.R.id.copy) },
+                "✂ Recortar" to { currentInputConnection?.performContextMenuAction(android.R.id.cut) },
+                "📥 Colar" to { currentInputConnection?.performContextMenuAction(android.R.id.paste) },
+                "☑ Selecionar Tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) },
+                "📋 Copiados" to { showMediaHub("Copiados") }
+            )))
+            "revisao" -> sourceGroups.add(0, ToolGroup("Ações e assistência", listOf(
+                "✎ Editar" to { showEditorPanel() },
+                "↶ Desfazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Z) },
+                "↷ Refazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Y) },
+                "🎙 Voz" to { launchVoiceInput() },
+                "🌐 Traduzir" to { translateCurrentText() },
+                "✨ IA" to { showAiPanel() }
+            )))
+        }
         if (sourceGroups.isEmpty()) {
             val message = when (categoryId) {
                 "draw" -> "Desenho à mão livre ainda não possui ferramentas nativas implementadas."
@@ -4181,9 +4205,6 @@ class SuperKeyboardService : InputMethodService() {
             closeDropdown()
             renderTabs()
             renderToolsRow()
-        })
-        tabsBar.addView(makeBarBtn("⌃ Faixa", if (light) "#DCE8FC" else "#29466F", ink) {
-            toggleRibbonExpanded()
         })
         tabsBar.addView(makeBarBtn("⚙", if (light) "#E8EEF9" else "#303541", ink) { showKeyboardSettings() })
         tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
@@ -4355,20 +4376,12 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.setBackgroundColor(surface)
         toolsRow.setPadding(dp(8), dp(6), dp(8), dp(6))
         toolsRow.removeAllViews()
-        order.mapNotNull { items[it] }.filter { it.key !in hidden }.forEach { item ->
-            val style = when (item.label) { "N" -> "Negrito"; "I" -> "Itálico"; "S" -> "Sublinhado"; "abc" -> "Riscado"; else -> "" }
-            val selected = style.isNotEmpty() && activeInlineStyles.contains(style)
-            val bg = when (item.kind) {
-                "ai" -> if (light) "#E9DDFB" else "#49316E"
-                "fixed" -> if (item.key == "fixed:edit") selectedBg else utilityBg
-                else -> if (selected || activeFormatButton == item.label) selectedBg else idle
-            }
-            toolsRow.addView(makeBarBtn(item.label, bg, labelColor) {
-                item.action()
-                renderToolsRow()
-            })
-        }
-        // O acesso ao organizador permanece fixo ao lado da IA.
+        // A barra horizontal principal fica enxuta: os comandos de edição foram
+        // movidos para suas categorias dentro da Faixa.
+        toolsRow.addView(makeBarBtn("⌃ Faixa", if (light) "#DCE8FC" else "#29466F", labelColor) {
+            toggleRibbonExpanded()
+        })
+        // Ferramentas auxiliares permanecem acessíveis na barra principal.
         toolsRow.addView(makeBarBtn("🔧", if (light) "#DCE6F3" else "#343A46", labelColor) {
             showToolbarCustomizer()
         })
