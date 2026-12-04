@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -38,7 +40,7 @@ class ConverterActivity : AppCompatActivity() {
 
     private val categories = linkedMapOf(
         "Documentos" to listOf("TXT", "HTML", "MD", "PDF", "DOCX", "ODT", "RTF", "EPUB"),
-        "Planilhas" to listOf("XLSX", "CSV", "ODS", "TSV", "NUMBERS"),
+        "Planilhas" to listOf("CSV", "TSV", "XLSX", "ODS", "NUMBERS"),
         "Imagens" to listOf("JPG", "PNG", "WEBP", "GIF", "BMP", "TIFF", "SVG", "HEIC", "AVIF"),
         "Áudios" to listOf("MP3", "WAV", "FLAC", "AAC", "OGG", "M4A", "OPUS", "AIFF"),
         "Vídeos" to listOf("MP4", "MKV", "AVI", "MOV", "WEBM", "WMV", "3GP"),
@@ -129,8 +131,8 @@ class ConverterActivity : AppCompatActivity() {
         convertButton = actionButton("Converter arquivo") { startConversion() }
         content.addView(convertButton)
         content.addView(sectionTitle("Recursos desta versão"))
-        content.addView(infoText("Conversão ativa: imagens JPG, PNG e WEBP; documentos de texto TXT, HTML e MD."))
-        content.addView(infoText("As demais categorias aparecem no catálogo, mas precisam de motores próprios. O app não simula conversões indisponíveis."))
+        content.addView(infoText("Conversão offline ativa: imagens JPG/PNG/WEBP; documentos TXT/HTML/MD para PDF; planilhas CSV/TSV; formatação JSON/XML."))
+        content.addView(infoText("DOCX, XLSX/ODS, áudio, vídeo, compactados avançados e modelos 3D ainda precisam de motores próprios. O app não simula conversões indisponíveis."))
         content.addView(infoText("Links aceitos: arquivos diretos, vídeos do YouTube, Shorts, playlists e vídeos; Spotify: músicas, álbuns, artistas, playlists e podcasts. Links de streaming são reconhecidos e abertos no serviço, não convertidos ou baixados."))
         setContentView(root)
         refreshSupport()
@@ -179,7 +181,7 @@ class ConverterActivity : AppCompatActivity() {
             sourceUri = null
             sourceBytes = null
             sourceName = if (platform == "YouTube") "link_youtube" else "link_spotify"
-            sourceLabel.text = "Link reconhecido: $platform\\n$link"
+            sourceLabel.text = "Link reconhecido: $platform\n$link"
             platformOpenButton.text = "▶  Abrir no $platform"
             platformOpenButton.visibility = View.VISIBLE
             statusLabel.text = if (platform == "YouTube") "Link do YouTube reconhecido. Você pode abrir o vídeo, Short ou playlist no aplicativo ou navegador. O streaming não será baixado pelo conversor."
@@ -232,7 +234,9 @@ class ConverterActivity : AppCompatActivity() {
         val category = categorySpinner.selectedItem?.toString().orEmpty()
         val format = formatSpinner.selectedItem?.toString().orEmpty()
         val supported = (category == "Imagens" && format in listOf("JPG", "PNG", "WEBP")) ||
-            (category == "Documentos" && format in listOf("TXT", "HTML", "MD"))
+            (category == "Documentos" && format in listOf("TXT", "HTML", "MD", "PDF")) ||
+            (category == "Planilhas" && format in listOf("CSV", "TSV")) ||
+            (category == "Código e dados" && format in listOf("JSON", "XML"))
         convertButton.isEnabled = supported
         convertButton.alpha = if (supported) 1f else 0.45f
         statusLabel.text = if (supported) "Formato disponível para conversão nesta versão."
@@ -291,7 +295,8 @@ class ConverterActivity : AppCompatActivity() {
 
     private fun convertText(input: ByteArray, format: String): ByteArray {
         val original = input.toString(Charsets.UTF_8)
-        val plain = if (sourceName.endsWith(".html", true)) {
+        val extension = sourceName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val plain = if (extension == "html" || original.trimStart().startsWith("<!doctype html", true)) {
             original.replace(Regex("(?is)<script[^>]*>.*?</script>"), "")
                 .replace(Regex("(?is)<style[^>]*>.*?</style>"), "")
                 .replace(Regex("(?s)<[^>]+>"), " ")
@@ -303,22 +308,112 @@ class ConverterActivity : AppCompatActivity() {
         } else original
         val result = when (format) {
             "TXT" -> plain
-            "MD" -> if (sourceName.endsWith(".html", true)) plain else original
-            "HTML" -> if (sourceName.endsWith(".html", true)) original else {
+            "MD" -> if (extension == "html") plain else original
+            "HTML" -> if (extension == "html") original else {
                 val escaped = plain.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Documento convertido</title></head><body><pre>" +
-                    escaped + "</pre></body></html>"
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Documento convertido</title></head><body><pre>" + escaped + "</pre></body></html>"
             }
-            else -> throw IllegalArgumentException("Formato de texto não suportado.")
+            "PDF" -> return createPdf(plain)
+            "CSV" -> convertDelimited(original, if (extension == "tsv") '\t' else ',')
+            "TSV" -> convertDelimited(original, if (extension == "csv") ',' else '\t', '\t')
+            "JSON" -> {
+                if (extension != "json") throw IllegalArgumentException("Selecione um arquivo .json para formatar JSON.")
+                val value = org.json.JSONTokener(original).nextValue()
+                when (value) {
+                    is org.json.JSONObject -> value.toString(2)
+                    is org.json.JSONArray -> value.toString(2)
+                    else -> value.toString()
+                }
+            }
+            "XML" -> {
+                if (extension != "xml") throw IllegalArgumentException("Selecione um arquivo .xml para formatar XML.")
+                val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                val document = factory.newDocumentBuilder().parse(org.xml.sax.InputSource(java.io.StringReader(original)))
+                val transformer = javax.xml.transform.TransformerFactory.newInstance().newTransformer()
+                transformer.setOutputProperty(javax.xml.transform.OutputKeys.INDENT, "yes")
+                transformer.setOutputProperty(javax.xml.transform.OutputKeys.ENCODING, "UTF-8")
+                transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2")
+                val writer = java.io.StringWriter()
+                transformer.transform(javax.xml.transform.dom.DOMSource(document), javax.xml.transform.stream.StreamResult(writer))
+                writer.toString()
+            }
+            else -> throw IllegalArgumentException("Este formato ainda não possui mecanismo de conversão.")
         }
         return result.toByteArray(Charsets.UTF_8)
+    }
+
+    private fun convertDelimited(text: String, sourceDelimiter: Char, targetDelimiter: Char = ','): String {
+        val rows = mutableListOf<List<String>>()
+        val row = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            when {
+                ch == '"' && quoted && i + 1 < text.length && text[i + 1] == '"' -> { cell.append('"'); i++ }
+                ch == '"' -> quoted = !quoted
+                ch == sourceDelimiter && !quoted -> { row.add(cell.toString()); cell.setLength(0) }
+                (ch == '\n' || ch == '\r') && !quoted -> {
+                    if (ch == '\n' || i + 1 >= text.length || text[i + 1] != '\n') {
+                        row.add(cell.toString()); rows.add(row.toList()); row.clear(); cell.setLength(0)
+                    }
+                }
+                else -> cell.append(ch)
+            }
+            i++
+        }
+        if (cell.isNotEmpty() || row.isNotEmpty()) { row.add(cell.toString()); rows.add(row.toList()) }
+        return rows.joinToString("\n") { values ->
+            values.joinToString(targetDelimiter.toString()) { value ->
+                if (value.contains(targetDelimiter) || value.contains('"') || value.contains('\n')) "\"" + value.replace("\"", "\"\"") + "\""
+                else value
+            }
+        }
+    }
+
+    private fun createPdf(text: String): ByteArray {
+        val pdf = PdfDocument()
+        val paint = Paint().apply { textSize = 11f; color = Color.BLACK; isAntiAlias = true }
+        val width = 595
+        val height = 842
+        val lines = mutableListOf<String>()
+        text.split("\n").forEach { paragraph ->
+            if (paragraph.isEmpty()) { lines.add(""); return@forEach }
+            var current = ""
+            paragraph.split(Regex("\\s+")).forEach { word ->
+                val candidate = if (current.isEmpty()) word else "$current $word"
+                if (paint.measureText(candidate) > 510f && current.isNotEmpty()) { lines.add(current); current = word }
+                else current = candidate
+            }
+            lines.add(current)
+        }
+        var index = 0
+        var pageNumber = 1
+        do {
+            val info = PdfDocument.PageInfo.Builder(width, height, pageNumber).create()
+            val page = pdf.startPage(info)
+            var y = 48f
+            while (index < lines.size && y < height - 40f) {
+                page.canvas.drawText(lines[index], 42f, y, paint)
+                y += 16f
+                index++
+            }
+            pdf.finishPage(page)
+            pageNumber++
+        } while (index < lines.size)
+        val output = ByteArrayOutputStream()
+        pdf.writeTo(output)
+        pdf.close()
+        return output.toByteArray()
     }
 
     private fun saveOutput() {
         val format = formatSpinner.selectedItem?.toString().orEmpty()
         val mime = when (format) {
             "JPG" -> "image/jpeg"; "PNG" -> "image/png"; "WEBP" -> "image/webp"
-            "HTML" -> "text/html"; "MD" -> "text/markdown"; else -> "text/plain"
+            "HTML" -> "text/html"; "MD" -> "text/markdown"; "PDF" -> "application/pdf"; "CSV" -> "text/csv"; "TSV" -> "text/tab-separated-values"; "JSON" -> "application/json"; "XML" -> "application/xml"; else -> "text/plain"
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = mime
