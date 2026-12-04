@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.speech.RecognizerIntent
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.RectF
 import android.graphics.Matrix
