@@ -593,12 +593,12 @@ class SuperKeyboardService : InputMethodService() {
             // A grade precisa ocupar a largura inteira do ScrollView; sem isso,
             // o Android pode medir o conteúdo pela largura dos filhos e deixar
             // os comandos concentrados somente no lado direito.
-            layoutParams = ScrollView.LayoutParams(
+            layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        ribbonCommandsScroll.addView(dropdownGrid, ScrollView.LayoutParams(
+        ribbonCommandsScroll.addView(dropdownGrid, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -4376,7 +4376,7 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
-        dropdownGrid.layoutParams = ScrollView.LayoutParams(
+        dropdownGrid.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
