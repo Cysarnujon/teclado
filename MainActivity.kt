@@ -4009,12 +4009,13 @@ class SuperKeyboardService : InputMethodService() {
         val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
         val surface = if (light) Color.WHITE else Color.parseColor("#202127")
         dropdownTitle.text = when (categoryId) {
-            "home" -> "Página Inicial"
-            "insert" -> "Inserir"
-            "draw" -> "Desenhar"
-            "layout" -> "Layout"
-            "review" -> "Revisão"
-            else -> "Exibir"
+            "texto" -> "Texto"
+            "paragrafo" -> "Parágrafo"
+            "blocos" -> "Blocos"
+            "inserir" -> "Inserir"
+            "conexoes" -> "Conexões"
+            "referencias" -> "Referências"
+            else -> "Revisão"
         }
         dropdownGrid.removeAllViews()
         dropdownPanel.setBackgroundColor(surface)
@@ -4022,16 +4023,21 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.setTextColor(ink)
         ribbonCategoryRail.removeAllViews()
         val categories = listOf(
-            "home" to "Página Inicial",
-            "insert" to "Inserir",
-            "draw" to "Desenhar",
-            "layout" to "Layout",
-            "review" to "Revisão",
-            "view" to "Exibir"
+            "texto" to "Texto",
+            "paragrafo" to "Parágrafo",
+            "blocos" to "Blocos",
+            "inserir" to "Inserir",
+            "conexoes" to "Conexões",
+            "referencias" to "Referências",
+            "revisao" to "Revisão"
         )
         categories.forEach { (id, label) ->
             val selected = activeRibbonCategory == id
-            val categoryButton = makeBarBtn(label, if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"), ink) { openWordRibbonCategory(id) }.apply {
+            val categoryButton = makeBarBtn(
+                label,
+                if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
+                ink
+            ) { openWordRibbonCategory(id) }.apply {
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 textSize = 11f
                 maxLines = 2
@@ -4042,15 +4048,9 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 alpha = if (selected) 1f else 0.86f
             }
-            categoryButton.setOnClickListener { openWordRibbonCategory(id) }
             ribbonCategoryRail.addView(categoryButton)
         }
-        val sourceIds = when (categoryId) {
-            "home" -> setOf("texto", "paragrafo")
-            "insert" -> setOf("inserir", "blocos", "conexoes", "referencias")
-            "review" -> setOf("revisao")
-            else -> emptySet()
-        }
+        val sourceIds = setOf(categoryId)
         val sourceGroups = getTabs().filter { it.id in sourceIds }.flatMap { it.groups }
         if (sourceGroups.isEmpty()) {
             val message = when (categoryId) {
@@ -4138,8 +4138,6 @@ class SuperKeyboardService : InputMethodService() {
     private fun renderTabs() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val surface = if (light) Color.parseColor("#F3F4F6") else Color.parseColor("#17191F")
-        val active = if (light) "#DCE8FC" else "#29466F"
-        val idle = if (light) "#F3F4F6" else "#24262D"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         tabsBar.setBackgroundColor(surface)
         tabsBar.setPadding(dp(6), dp(4), dp(6), dp(4))
@@ -4147,27 +4145,19 @@ class SuperKeyboardService : InputMethodService() {
         if (ribbonExpanded) {
             tabsScroll.visibility = View.GONE
             return
-        } else {
-            tabsScroll.visibility = View.VISIBLE
-            tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", if (light) "#E8EEF9" else "#303541") {
-                viewModeSelects = !viewModeSelects
-                closeDropdown()
-                renderTabs()
-                renderToolsRow()
-            })
-            getTabs().forEach { tab ->
-                val selected = tab.id == activeTabId
-                tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, ink) {
-                    activeTabId = tab.id
-                    closeDropdown()
-                    renderTabs()
-                    renderToolsRow()
-                }.apply { alpha = if (selected) 1f else 0.88f })
-            }
-            tabsBar.addView(makeBarBtn("⌃ Faixa", if (light) "#E8EEF9" else "#303541", ink) { toggleRibbonExpanded() })
-            tabsBar.addView(makeBarBtn("⚙", if (light) "#E8EEF9" else "#303541", ink) { showKeyboardSettings() })
-            tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
         }
+        tabsScroll.visibility = View.VISIBLE
+        tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", if (light) "#E8EEF9" else "#303541") {
+            viewModeSelects = !viewModeSelects
+            closeDropdown()
+            renderTabs()
+            renderToolsRow()
+        })
+        tabsBar.addView(makeBarBtn("⌃ Faixa", if (light) "#DCE8FC" else "#29466F", ink) {
+            toggleRibbonExpanded()
+        })
+        tabsBar.addView(makeBarBtn("⚙", if (light) "#E8EEF9" else "#303541", ink) { showKeyboardSettings() })
+        tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
     }
 
     private fun toolbarCatalogCategories(): List<Pair<String, List<ToolbarActionItem>>> {
