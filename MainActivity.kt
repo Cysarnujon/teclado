@@ -219,6 +219,8 @@ class SuperKeyboardService : InputMethodService() {
     private var openDropdownTitle = ""
     private var settingsPageActive = false
     private var viewModeSelects = true
+    // Ribbon expandida: ocupa a janela do IME e oculta completamente o teclado de digitação.
+    private var ribbonExpanded = false
     private var lastHasSelection = false
     private var inputRootView: View? = null
     private var floatingSelectionPopup: PopupWindow? = null
@@ -545,7 +547,7 @@ class SuperKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         dpHead.addView(dropdownTitle)
-        dpHead.addView(makeBarBtn("✕", "#7F1D1D") { closeDropdown() })
+        dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
         dropdownPanel.addView(dpHead)
 
         val dpScroll = ScrollView(this)
@@ -630,6 +632,7 @@ class SuperKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lastHasSelection = false
+        ribbonExpanded = false
         latestCursorAnchor = null
         hideFloatingSelectionToolbar()
         lastSpellQuery = ""
@@ -2784,6 +2787,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showKeyboardSettings() {
         settingsPageActive = true
+        ribbonExpanded = false
         openDropdownTitle = "Configurações"
         dropdownTitle.text = "⚙ Configurações do teclado"
         dropdownGrid.removeAllViews()
@@ -3954,6 +3958,33 @@ class SuperKeyboardService : InputMethodService() {
         } catch (_: Exception) { null }
     }
 
+    private fun toggleRibbonExpanded() {
+        if (ribbonExpanded) {
+            ribbonExpanded = false
+            closeDropdown()
+            renderTabs()
+            return
+        }
+        ribbonExpanded = true
+        ctxScroll.visibility = View.GONE
+        candidateScroll.visibility = View.GONE
+        keysContainer.visibility = View.GONE
+        extraToolbarRows.visibility = View.GONE
+        val firstGroup = getTabs().find { it.id == activeTabId }?.groups?.firstOrNull()
+        if (firstGroup != null) {
+            openDropdown(firstGroup)
+        } else {
+            dropdownTitle.text = getTabs().find { it.id == activeTabId }?.name ?: "Ferramentas"
+            dropdownGrid.removeAllViews()
+            dropdownPanel.visibility = View.VISIBLE
+            val root = dropdownPanel.parent as? LinearLayout
+            root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+            dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        renderTabs()
+    }
+
     private fun renderTabs() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val surface = runCatching { Color.parseColor(customPaletteComponents["Barra superior"] ?: if (light) "#F1F3F4" else "#15161B") }.getOrDefault(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#15161B"))
@@ -3973,11 +4004,14 @@ class SuperKeyboardService : InputMethodService() {
             val selected = tab.id == activeTabId
             tabsBar.addView(makeBarBtn(tab.name, if (selected) active else idle, if (light) Color.parseColor("#202124") else Color.WHITE) {
                 activeTabId = tab.id
-                closeDropdown()
+                if (ribbonExpanded) {
+                    getTabs().find { it.id == activeTabId }?.groups?.firstOrNull()?.let { openDropdown(it) }
+                } else closeDropdown()
                 renderTabs()
                 renderToolsRow()
             }.apply { alpha = if (selected) 1f else 0.88f })
         }
+        tabsBar.addView(makeBarBtn(if (ribbonExpanded) "⌄ Recolher" else "⌃ Faixa", accent) { toggleRibbonExpanded() })
         tabsBar.addView(makeBarBtn("⚙", accent) { showKeyboardSettings() })
         tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
     }
@@ -4102,7 +4136,7 @@ class SuperKeyboardService : InputMethodService() {
             tab.groups.forEach { grp ->
                 items.add(ToolbarActionItem("group:${grp.title}", grp.title, {
                     val isOpen = grp.title == openDropdownTitle && dropdownPanel.visibility == View.VISIBLE
-                    if (isOpen) closeDropdown() else openDropdown(grp)
+                    if (isOpen) { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() } else openDropdown(grp)
                 }))
             }
         } else {
@@ -4576,8 +4610,13 @@ class SuperKeyboardService : InputMethodService() {
                 dropdownGrid.addView(row)
             }
             val b = makeBarBtn(lbl, "#27272A") {
-                closeDropdown()
-                fn()
+                if (ribbonExpanded) {
+                    fn()
+                    openDropdown(grp)
+                } else {
+                    closeDropdown()
+                    fn()
+                }
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     setMargins(0, 0, dp(4), 0)
@@ -4588,6 +4627,16 @@ class SuperKeyboardService : InputMethodService() {
             row?.addView(b)
         }
         dropdownPanel.visibility = View.VISIBLE
+        if (ribbonExpanded) {
+            ctxScroll.visibility = View.GONE
+            candidateScroll.visibility = View.GONE
+            keysContainer.visibility = View.GONE
+            extraToolbarRows.visibility = View.GONE
+            val root = dropdownPanel.parent as? LinearLayout
+            root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+            dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
         renderToolsRow()
     }
 
