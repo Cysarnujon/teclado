@@ -3652,16 +3652,6 @@ class SuperKeyboardService : InputMethodService() {
                     }
                 }.show()
         })
-        val data = runCatching { org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty()) }
-                            .getOrDefault(org.json.JSONObject())
-                        val values = org.json.JSONArray()
-                        steps.forEach { values.put(it.key) }
-                        data.put(name, values)
-                        prefs.edit().putString("workshop_macros_v1", data.toString()).apply()
-                        openWorkshopMacros()
-                    } else Toast.makeText(this, "Informe um nome e selecione ao menos um comando.", Toast.LENGTH_LONG).show()
-                }.show()
-        })
         val data = runCatching {
             org.json.JSONObject(getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getString("workshop_macros_v1", "{}").orEmpty())
         }.getOrDefault(org.json.JSONObject())
