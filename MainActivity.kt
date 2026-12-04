@@ -4443,8 +4443,8 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = ribbonCategoryLabel(activeRibbonCategory) + if (ribbonCategoriesExpanded) " ▴" else " ▾"
         ribbonCategorySelector.contentDescription = "Selecionar categoria: " + ribbonCategoryLabel(activeRibbonCategory)
-        ribbonFontSelector.text = "Aa\\nFontes ▾"
-        ribbonSizeSelector.text = "↕\\nTamanho ▾"
+        ribbonFontSelector.text = "Aa\nFontes ▾"
+        ribbonSizeSelector.text = "↕\nTamanho ▾"
         listOf(ribbonFontSelector, ribbonSizeSelector).forEach { selector ->
             selector.setTextColor(ink)
             selector.background = GradientDrawable().apply {
@@ -5388,7 +5388,6 @@ class SuperKeyboardService : InputMethodService() {
                         true
                     }
                     ribbonOptionRail.addView(button)
-                }
             }
         } else if (activeRibbonPicker == "tamanho") {
             listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36).forEach { size ->
