@@ -5195,16 +5195,20 @@ class SuperKeyboardService : InputMethodService() {
                 setPadding(dp(7), dp(12), dp(7), dp(5))
             })
             items.forEach { item ->
-                val button = makeBarBtn("  ${item.label}", if (light) "#F1F3F4" else "#292C33", ink) {
+                val button = makeBarBtn(item.label, if (light) "#F1F3F4" else "#292C33", ink) {
                     item.action()
                 }.apply {
-                    setCompoundDrawablesWithIntrinsicBounds(ribbonIconDrawable(item.label, ink, dp(20)), null, null, null)
-                    compoundDrawablePadding = dp(8)
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    textSize = 13f
+                    setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(item.label, ink, dp(20)), null, null)
+                    compoundDrawablePadding = dp(3)
+                    gravity = Gravity.CENTER
+                    textAlignment = View.TEXT_ALIGNMENT_CENTER
+                    textSize = 12f
+                    maxLines = 1
+                    includeFontPadding = false
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
                     layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
-                    ).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
                 }
                 dropdownGrid.addView(button)
             }
