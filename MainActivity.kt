@@ -538,12 +538,17 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#121215"))
-            // Mantém o teclado dentro da área útil da janela, acima da barra de navegação.
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        // Conteúdo normal do IME. Os seletores ficam em uma camada sobreposta,
+        // para abrir por cima das teclas sem alterar a altura ou deslocar o teclado.
+        val keyboardColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        root.addView(keyboardColumn)
 
         // Em aparelhos com navegação por três botões, o IME pode receber a área
         // da navigation bar como parte da janela. Reservamos esse espaço no rodapé
@@ -555,6 +560,10 @@ class SuperKeyboardService : InputMethodService() {
         }
         ViewCompat.requestApplyInsets(root)
         inputRootView = root
+        root.post {
+            dropdownPanel.translationY = (toolsScroll.top + toolsScroll.height + dp(2)).toFloat()
+            dropdownPanel.bringToFront()
+        }
 
         // 1. Sub-painel expansível das caixas de seleção
         dropdownPanel = LinearLayout(this).apply {
@@ -729,7 +738,8 @@ class SuperKeyboardService : InputMethodService() {
         // Os seletores são exibidos dentro do grupo "Estilos do texto", não como flutuantes na Faixa.
         ribbonCategorySelector.elevation = dp(8).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
-        root.addView(dropdownPanel)
+        dropdownPanel.elevation = dp(30).toFloat()
+        root.addView(dropdownPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.TOP).apply { topMargin = dp(50) })
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
         ctxScroll = HorizontalScrollView(this).apply {
@@ -743,7 +753,7 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         ctxScroll.addView(ctxBar)
-        root.addView(ctxScroll)
+        keyboardColumn.addView(ctxScroll)
 
         // 3. Abas Funcionais
         tabsScroll = HorizontalScrollView(this).apply {
@@ -778,11 +788,11 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        root.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
+        keyboardColumn.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
 
         // Linhas adicionais personalizáveis; a barra original permanece intacta.
         extraToolbarRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        root.addView(extraToolbarRows)
+        keyboardColumn.addView(extraToolbarRows)
 
         candidateScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -797,7 +807,7 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(5), dp(2), dp(5), dp(2))
         }
         candidateScroll.addView(candidateRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        root.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
+        keyboardColumn.addView(candidateScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)))
 
         // 5. Corpo do Teclado QWERTY Nativo
         keysContainer = LinearLayout(this).apply {
@@ -805,7 +815,7 @@ class SuperKeyboardService : InputMethodService() {
             setBackgroundColor(Color.parseColor("#0D0D10"))
             setPadding(dp(3), dp(6), dp(3), dp(8))
         }
-        root.addView(keysContainer)
+        keyboardColumn.addView(keysContainer)
 
         renderTabs()
         renderToolsRow()
