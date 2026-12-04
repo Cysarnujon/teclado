@@ -356,7 +356,6 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
-    private data class ToolbarActionItem(val key: String, val label: String, val action: () -> Unit, val kind: String = "normal")
 
     override fun onCreate() {
         super.onCreate()
