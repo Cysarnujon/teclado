@@ -3572,6 +3572,8 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(widthLabel); page.addView(widthSeek)
         page.addView(heightLabel); page.addView(heightSeek)
 
+        var refreshPreview: (() -> Unit)? = null
+        var refreshControls: (() -> Unit)? = null
         fun chip(parent: LinearLayout, label: String, component: String, weight: Float = 1f) {
             val selectedColor = if (selected == component) Color.parseColor("#BFDBFE") else tile
             val button = TextView(this).apply {
@@ -3582,8 +3584,8 @@ class SuperKeyboardService : InputMethodService() {
                     setStroke(dp(1), if (selected == component) Color.parseColor("#2563EB") else Color.GRAY)
                 }
                 isClickable = true
-                setOnClickListener { selected = component; updateControls(); renderPreview() }
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply {
+                setOnClickListener { selected = component; refreshControls?.invoke(); refreshPreview?.invoke() }
+                layoutParams = LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     setMargins(dp(1), dp(2), dp(1), dp(2))
                 }
             }
@@ -3708,11 +3710,15 @@ class SuperKeyboardService : InputMethodService() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        val marksButton = workshopButton("Marcações: desativadas", "Mostrar ou ocultar linhas-guia ajustáveis") {
-            marksEnabled = !marksEnabled
-            marksLayer.invalidate()
-            // Atualiza o rótulo do próprio botão.
-            (it as? TextView)?.text = if (marksEnabled) "Marcações: ativadas" else "Marcações: desativadas"
+        val marksButton = TextView(this).apply {
+            text = "Marcações: desativadas"; textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(ink); setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply { setColor(tile); cornerRadius = dp(8).toFloat(); setStroke(dp(1), Color.GRAY) }
+            setOnClickListener {
+                marksEnabled = !marksEnabled
+                text = if (marksEnabled) "Marcações: ativadas" else "Marcações: desativadas"
+                marksLayer.invalidate()
+            }
         }
         page.addView(marksButton)
         val markHorizontalLabel = TextView(this).apply { text = "Posição da linha vertical: 50%"; textSize = 11f; setTextColor(ink) }
@@ -3735,6 +3741,8 @@ class SuperKeyboardService : InputMethodService() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+        refreshPreview = { renderPreview() }
+        refreshControls = { updateControls() }
         renderPreview(); updateControls()
         page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar os quatro componentes para 100%") {
             components.forEach { item ->
