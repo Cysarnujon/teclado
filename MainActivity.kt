@@ -189,6 +189,7 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var ribbonBody: LinearLayout
     private lateinit var ribbonCategoryRail: LinearLayout
     private lateinit var ribbonCategoryScroll: ScrollView
+    private lateinit var ribbonCommandsScroll: ScrollView
     private lateinit var ribbonCategorySelector: Button
     private lateinit var ctxScroll: HorizontalScrollView
     private lateinit var ctxBar: LinearLayout
@@ -547,70 +548,60 @@ class SuperKeyboardService : InputMethodService() {
         }
         val dpHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         dropdownTitle = TextView(this).apply {
-            setTextColor(Color.parseColor("#93C5FD"))
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        dpHead.addView(dropdownTitle)
-        dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
-        dropdownPanel.addView(dpHead)
-
-        // Faixa: seletor de categorias compacto à esquerda, que abre verticalmente.
-        // Os comandos permanecem sempre abaixo do seletor e ocupam toda a largura.
-        ribbonBody = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
-        }
-        val ribbonCategoryColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.START
-            layoutParams = LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.MATCH_PARENT)
         }
         ribbonCategorySelector = Button(this).apply {
             text = "☷"
             isAllCaps = false
-            textSize = 12f
+            textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
             contentDescription = "Selecionar categoria"
             minHeight = dp(36)
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
-                setMargins(dp(1), dp(2), dp(1), dp(4))
+                setMargins(dp(1), dp(1), dp(1), dp(2))
             }
             setOnClickListener {
                 ribbonCategoriesExpanded = !ribbonCategoriesExpanded
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
-                ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
-                    dp(124),
-                    if (ribbonCategoriesExpanded) dp(142) else 0
-                )
+                ribbonCommandsScroll.visibility = if (ribbonCategoriesExpanded) View.GONE else View.VISIBLE
                 text = if (ribbonCategoriesExpanded) "▴" else "☷"
             }
         }
-        ribbonCategoryColumn.addView(ribbonCategorySelector)
+        dpHead.addView(ribbonCategorySelector)
+        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, 1, 1f))
+        dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
+        dropdownPanel.addView(dpHead)
+
+        // A lista de categorias e os comandos usam a mesma área útil.
+        // Assim os comandos ocupam toda a largura e abrir categorias não aumenta a Faixa.
+        ribbonBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP
+        }
         ribbonCategoryScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            isFillViewport = true
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(dp(124), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         ribbonCategoryRail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(1), dp(1), dp(1), dp(1))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
         }
         ribbonCategoryScroll.addView(ribbonCategoryRail)
-        ribbonCategoryColumn.addView(ribbonCategoryScroll)
-        ribbonBody.addView(ribbonCategoryColumn)
+        ribbonBody.addView(ribbonCategoryScroll)
 
-        val dpScroll = ScrollView(this).apply {
+        ribbonCommandsScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             isVerticalFadingEdgeEnabled = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
-        dpScroll.addView(dropdownGrid)
-        ribbonBody.addView(dpScroll)
+        ribbonCommandsScroll.addView(dropdownGrid)
+        ribbonBody.addView(ribbonCommandsScroll)
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
 
@@ -4123,25 +4114,14 @@ class SuperKeyboardService : InputMethodService() {
         val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
         val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
         val surface = if (light) Color.WHITE else Color.parseColor("#202127")
-        dropdownTitle.text = when (categoryId) {
-            "texto" -> "Texto"
-            "paragrafo" -> "Parágrafo"
-            "blocos" -> "Blocos"
-            "inserir" -> "Inserir"
-            "conexoes" -> "Conexões"
-            "referencias" -> "Referências"
-            else -> "Revisão"
-        }
+        dropdownTitle.text = ""
         dropdownGrid.removeAllViews()
         dropdownPanel.setBackgroundColor(surface)
         dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "▴" else "☷"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
-        ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
-            dp(124),
-            if (ribbonCategoriesExpanded) dp(142) else 0
-        )
+        ribbonCommandsScroll.visibility = if (ribbonCategoriesExpanded) View.GONE else View.VISIBLE
         ribbonCategorySelector.setTextColor(ink)
         ribbonCategorySelector.background = GradientDrawable().apply {
             setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
