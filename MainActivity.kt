@@ -4430,9 +4430,11 @@ class SuperKeyboardService : InputMethodService() {
             ctxScroll.visibility = View.GONE
             candidateScroll.visibility = View.GONE
             tabsScroll.visibility = View.GONE
-            toolsScroll.visibility = View.GONE
-            keysContainer.visibility = View.GONE
-            extraToolbarRows.visibility = View.GONE
+            // INVISIBLE mantém a altura real das linhas no layout do IME.
+            // GONE fazia a coluna raiz encolher mesmo com minimumHeight no FrameLayout.
+            toolsScroll.visibility = View.INVISIBLE
+            keysContainer.visibility = View.INVISIBLE
+            extraToolbarRows.visibility = View.INVISIBLE
 
             openWordRibbonCategory("texto")
             renderTabs()
@@ -4843,9 +4845,11 @@ class SuperKeyboardService : InputMethodService() {
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         tabsScroll.visibility = View.GONE
-        toolsScroll.visibility = View.GONE
-        keysContainer.visibility = View.GONE
-        extraToolbarRows.visibility = View.GONE
+        // Enquanto a Faixa está aberta, não remover as linhas do fluxo:
+        // mantê-las invisíveis reserva a altura original da janela do teclado.
+        toolsScroll.visibility = if (ribbonExpanded) View.INVISIBLE else View.GONE
+        keysContainer.visibility = if (ribbonExpanded) View.INVISIBLE else View.GONE
+        extraToolbarRows.visibility = if (ribbonExpanded) View.INVISIBLE else View.GONE
     }
 
     private fun renderTabs() {
