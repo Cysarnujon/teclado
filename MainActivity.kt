@@ -739,7 +739,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategorySelector.elevation = dp(8).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         dropdownPanel.elevation = dp(30).toFloat()
-        root.addView(dropdownPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.TOP).apply { topMargin = dp(50) })
+        root.addView(dropdownPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.TOP).apply { topMargin = 0 })
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
         ctxScroll = HorizontalScrollView(this).apply {
