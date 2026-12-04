@@ -1140,13 +1140,7 @@ class SuperKeyboardService : InputMethodService() {
                 val widthPercent = (customKeyWidths[sizeKey] ?: 100).coerceIn(50, 200)
                 val adjustedWeight = weight * widthPercent / 100f * workshopSizeValue("keyboard", "h") / 100f
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","123","1234","!?#","SHIFT","ABC","áé","🌐","😀","↵","=\\<","÷","×","−","+","%")
-                val palette = when (keyboardTheme) {
-                    "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
-                    "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
-                    "Azul" -> Triple("#172554", "#1E40AF", "#38BDF8")
-                    "Roxo" -> Triple("#2E1065", "#4C1D95", "#A78BFA")
-                    else -> Triple("#0D0D10", "#2C2C34", "#2563EB")
-                }
+                val palette = KeyboardThemeCatalog.keyPalette(keyboardTheme)
                 val defaultBg = when {
                     key == "↵" -> palette.third
                     key == "⇪" -> palette.third
