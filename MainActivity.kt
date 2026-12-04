@@ -1839,13 +1839,6 @@ class SuperKeyboardService : InputMethodService() {
         return d[a.length][b.length]
     }
 
-    private val phraseCorrections = mapOf(
-        "derrepente" to "de repente", "concerteza" to "com certeza",
-        "porisso" to "por isso", "apartir" to "a partir",
-        "nada haver" to "nada a ver", "mais melhor" to "melhor",
-        "a gente vamos" to "a gente vai", "a gente fomos" to "a gente foi"
-    )
-
     private val correctionCache = LinkedHashMap<String, String?>()
     private val personalWords = linkedSetOf<String>()
     // Cache do dicionário e das formas normalizadas: não reconstruir e normalizar
@@ -2084,8 +2077,9 @@ class SuperKeyboardService : InputMethodService() {
                     true
                 }
             }
-            warning.textSize = 12f
-            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
+            warning.textSize = 10.5f
+            warning.minHeight = dp(34)
+            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
             candidateRow.addView(warning)
@@ -2113,8 +2107,9 @@ class SuperKeyboardService : InputMethodService() {
                 updateSuggestions()
             }
             // Usa o mesmo tamanho tipográfico das letras do teclado.
-            button.textSize = 12f
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
+            button.textSize = 10.5f
+            button.minHeight = dp(34)
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
                 setMargins(dp(3), 0, dp(3), 0)
             }
             candidateRow.addView(button)
@@ -2155,23 +2150,12 @@ class SuperKeyboardService : InputMethodService() {
     private fun commitSpaceWithCorrection() {
         val ic = currentInputConnection
         val word = currentWord()
-        val before = ic?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
-        val lower = before.lowercase(Locale("pt", "BR"))
-        val phrase = if (autoCorrectEnabled) phraseCorrections.entries.firstOrNull { (key, _) ->
-            lower.endsWith(key) &&
-                (lower.length == key.length || lower[lower.length - key.length - 1].isWhitespace())
-        } else null
         val previous = previousWord()
-        if (phrase != null) {
-            val originalPhrase = before.takeLast(phrase.key.length)
-            val replacement = matchWordCase(originalPhrase, phrase.value)
-            ic?.deleteSurroundingText(phrase.key.length, 0)
-            commitTypedText(replacement)
-            lastCorrection = originalPhrase to (replacement + " ")
-            learnWord(replacement)
-        } else if (autoCorrectEnabled && word.isNotBlank()) {
+
+        // Corrige somente a palavra atual; não reescreve frases automaticamente.
+        if (autoCorrectEnabled && word.isNotBlank()) {
             val corrected = bestCorrection(word)
-            if (corrected != null && corrected != word) {
+            if (corrected != null && !corrected.equals(word, true)) {
                 ic?.deleteSurroundingText(word.length, 0)
                 commitTypedText(corrected)
                 lastCorrection = word to (corrected + " ")
@@ -2182,8 +2166,9 @@ class SuperKeyboardService : InputMethodService() {
         } else if (word.isNotBlank()) {
             learnWord(word)
         }
+
         commitText(" ")
-        val completed = phrase?.value ?: (lastCorrection?.second?.removeSuffix(" ") ?: word)
+        val completed = lastCorrection?.second?.removeSuffix(" ") ?: word
         if (completed.isNotBlank()) learnBigram(previous, completed)
         updateSuggestions()
     }
@@ -2313,15 +2298,20 @@ class SuperKeyboardService : InputMethodService() {
         val deleteOne = {
             val ic = currentInputConnection
             if (ic != null) {
-                val selected = ic.getSelectedText(0)
+                val selected = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull()
                 if (!selected.isNullOrEmpty()) {
-                    ic.commitText("", 1)
+                    ic.beginBatchEdit()
+                    try { ic.commitText("", 1) } finally { ic.endBatchEdit() }
                     lastCorrection = null
-                    updateSuggestions()
                 } else if (!undoLastCorrection()) {
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-                    updateSuggestions()
+                    // Apaga um ponto de código Unicode inteiro (inclusive emojis).
+                    val deleted = runCatching { ic.deleteSurroundingTextInCodePoints(1, 0) }.getOrDefault(false)
+                    if (!deleted) {
+                        val fallback = runCatching { ic.deleteSurroundingText(1, 0) }.getOrDefault(false)
+                        if (!fallback) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                    }
                 }
+                updateSuggestions()
             }
         }
         val repeater = object : Runnable {
@@ -2483,10 +2473,10 @@ class SuperKeyboardService : InputMethodService() {
     private fun getTabs(): List<FuncTab> = listOf(
         FuncTab("texto", "Texto",
             listOf(
-                "N" to { toggleInlineStyle("Negrito") },
-                "I" to { toggleInlineStyle("Itálico") },
-                "S" to { toggleInlineStyle("Sublinhado") },
-                "abc" to { toggleInlineStyle("Riscado") }
+                "Negrito" to { toggleInlineStyle("Negrito") },
+                "Itálico" to { toggleInlineStyle("Itálico") },
+                "Sublinhado" to { toggleInlineStyle("Sublinhado") },
+                "Tachado" to { toggleInlineStyle("Riscado") }
             ),
             listOf(
                 ToolGroup("Transferência ▾", listOf(
@@ -2960,7 +2950,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         setting("Dicionário e sugestões de palavras") {
             android.app.AlertDialog.Builder(this).setTitle("Sugestões de texto")
-                .setMessage("A faixa mostra até 24 opções, completa palavras enquanto você digita e oferece próximas palavras depois de cada espaço. A seleção sempre insere um espaço para continuar a frase.")
+                .setMessage("A faixa mostra sugestões de palavras enquanto você digita e prevê a próxima palavra. Escolher uma sugestão insere a palavra e um espaço para continuar.")
                 .setPositiveButton("Entendi", null).show()
         }
 
@@ -4513,7 +4503,7 @@ class SuperKeyboardService : InputMethodService() {
 
         val defaults = linkedSetOf("ribbon", "convert", "mode", "settings", "hide")
         val visible = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-            .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet()?.minus("organize") ?: defaults
+            .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet()?.minus("organize")?.minus("organizer") ?: defaults
         if ("ribbon" in visible) addFullWidthAction("⌃ Faixa", accentBg) { toggleRibbonExpanded() }
         if ("convert" in visible) addFullWidthAction("🔄 Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -4653,81 +4643,6 @@ class SuperKeyboardService : InputMethodService() {
             scroll.addView(content)
             extraToolbarRows.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-    }
-
-    private fun showToolbarCustomizer() {
-        settingsPageActive = true
-        openDropdownTitle = "Organizar barra"
-        dropdownTitle.text = "🔧 Organizar barra horizontal"
-        dropdownGrid.removeAllViews()
-
-        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#5F6368") else Color.LTGRAY
-        val defaults = linkedSetOf("ribbon", "organize", "convert", "mode", "settings", "hide")
-        val stored = prefs.getStringSet("toolbar_main_visible_actions_v1", null)
-        val visible = (stored?.toMutableSet() ?: defaults.toMutableSet())
-
-        dropdownGrid.addView(TextView(this).apply {
-            text = "Escolha quais botões aparecem na única barra horizontal. Esta tela organiza somente os botões da barra; os comandos de edição continuam dentro da Faixa."
-            setTextColor(muted)
-            textSize = 12f
-            setPadding(dp(8), dp(6), dp(8), dp(10))
-        })
-
-        val options = listOf(
-            "ribbon" to "⌃ Faixa — escolher categoria de edição",
-            "organize" to "🔧 Organizar — adicionar ou remover botões da barra",
-            "convert" to "🔄 Converter",
-            "mode" to "▦ Seleção / Modo",
-            "settings" to "⚙ Ajustes",
-            "hide" to "⌨ Ocultar teclado"
-        )
-        options.forEach { (key, label) ->
-            val check = CheckBox(this).apply {
-                text = label
-                textSize = 12f
-                setTextColor(ink)
-                isChecked = key in visible
-                setPadding(dp(8), dp(5), dp(8), dp(5))
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) visible.add(key) else visible.remove(key)
-                    prefs.edit().putStringSet("toolbar_main_visible_actions_v1", visible.toSet()).apply()
-                    renderToolsRow()
-                }
-            }
-            dropdownGrid.addView(check)
-        }
-
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actions.addView(makeBarBtn("Restaurar padrão", if (light) "#E8EAED" else "#343A46", ink) {
-            prefs.edit().putStringSet("toolbar_main_visible_actions_v1", defaults).apply()
-            showToolbarCustomizer()
-            renderToolsRow()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        actions.addView(makeBarBtn("Concluir", if (light) "#DCE8FC" else "#29466F", ink) {
-            closeDropdown()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        dropdownGrid.addView(actions)
-
-        dropdownPanel.visibility = View.VISIBLE
-        ctxScroll.visibility = View.GONE
-        tabsScroll.visibility = View.GONE
-        toolsScroll.visibility = View.GONE
-        extraToolbarRows.visibility = View.GONE
-        candidateScroll.visibility = View.GONE
-        keysContainer.visibility = View.GONE
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(258))
-        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     }
 
     private fun openDropdown(grp: ToolGroup) {
