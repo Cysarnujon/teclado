@@ -695,8 +695,10 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategoryScroll = ScrollView(this).apply {
             // Categorias em lista vertical, rolável independentemente dos comandos.
             isVerticalScrollBarEnabled = true
+            isSmoothScrollingEnabled = true
             isFillViewport = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isNestedScrollingEnabled = true
+            overScrollMode = View.OVER_SCROLL_ALWAYS
             visibility = View.GONE
             // Menu flutuante: sobrepõe os comandos sem reservar largura para si.
             elevation = dp(14).toFloat()
@@ -861,7 +863,9 @@ class SuperKeyboardService : InputMethodService() {
             val toolbarLocation = IntArray(2)
             root.getLocationOnScreen(rootLocation)
             toolsScroll.getLocationOnScreen(toolbarLocation)
-            dropdownPanel.translationY = (toolbarLocation[1] - rootLocation[1] + toolsScroll.height + dp(2)).toFloat()
+            // A Faixa começa exatamente no topo da barra horizontal, substituindo-a
+            // visualmente em vez de surgir abaixo dela.
+            dropdownPanel.translationY = (toolbarLocation[1] - rootLocation[1]).toFloat()
             dropdownPanel.bringToFront()
         }
 
@@ -4488,75 +4492,74 @@ class SuperKeyboardService : InputMethodService() {
             .trim()
         return when {
             "negrito" in value -> "B"
-            "itálico" in value || "italico" in value -> "I"
-            "sublinhado" in value -> "U"
+            "itálico" in value || "italico" in value -> "𝑖"
+            "sublinhado" in value -> "U̲"
             "tachado" in value || "riscado" in value -> "S̶"
-            "copiar" in value -> "▢"
+            "copiar" in value -> "▣"
             "recortar" in value -> "✂"
-            "colar" in value -> "▣"
-            "selecionar tudo" in value -> "☑"
+            "colar" in value -> "📋"
+            "selecionar tudo" in value -> "▧"
             "desfazer" in value -> "↶"
             "refazer" in value -> "↷"
-            "marcador" in value || "lista" in value -> "☷"
-            "numerada" in value || "numer" in value -> "1."
-            "pendente" in value || "feita" in value || "andamento" in value -> "☑"
+            "marcador" in value && "lista" in value -> "☷"
+            "numerada" in value || "numeração" in value || "numeracao" in value -> "1≡"
+            "pendente" in value || "feita" in value || "andamento" in value || "checklist" in value -> "☑"
             "recuo" in value -> "⇥"
-            "linha" in value || "separador" in value || "divisor" in value -> "☰"
             "espaço" in value || "espaco" in value -> "↕"
             "citação" in value || "citacao" in value -> "❞"
             "centralizar" in value || "centraliz" in value -> "≡"
-            "fonte" in value || "texto" in value -> "A"
-            "limpar estilo" in value -> "Tx"
+            "alinha à esquerda" in value || "alinhar à esquerda" in value -> "⇤"
+            "alinha à direita" in value || "alinhar à direita" in value -> "⇥"
+            "justificar" in value -> "☰"
+            "fonte" in value -> "𝑨"
+            "limpar estilo" in value -> "T×"
             "sobrescrito" in value -> "x²"
             "subscrito" in value -> "x₂"
             "maiúscula" in value || "maiuscula" in value -> "AA"
             "minúscula" in value || "minuscula" in value -> "aa"
             "destaque" in value -> "▰"
             "código" in value || "codigo" in value -> "</>"
-            "título" in value || "titulo" in value || value.startsWith("h1") || value.startsWith("h2") || value.startsWith("h3") -> "H"
-            "saudação" in value || "saudacao" in value -> "✉"
-            "callout" in value || "nota" in value -> "▤"
-            "kanban" in value -> "▥"
-            "calendário" in value || "calendario" in value || "data" in value -> "▦"
-            "timeline" in value -> "⇢"
+            "imagem" in value || "foto" in value -> "▧"
+            "vídeo" in value || "video" in value -> "▶"
+            "áudio" in value || "audio" in value -> "♫"
+            "arquivo" in value || "anexo" in value -> "📎"
+            "link" in value || "hiperlink" in value -> "🔗"
             "tabela" in value -> "▦"
+            "calendário" in value || "calendario" in value -> "▣"
             "equação" in value || "equacao" in value || "integral" in value || "bhaskara" in value -> "∑"
             "símbolo" in value || "simbolo" in value -> "Ω"
             "diagrama" in value || "mermaid" in value -> "◇"
-            "dataview" in value || "consulta" in value -> "⌕"
-            "embed" in value || "incorporar" in value -> "▣"
-            "link" in value || "nota seção" in value -> "↗"
             "tag" in value -> "#"
-            "yaml" in value || "metadado" in value -> "{}"
-            "modelo" in value || "template" in value -> "▤"
-            "reunião" in value || "reuniao" in value -> "▣"
-            "zettel" in value || "id bloco" in value -> "№"
-            "abnt" in value || "apa" in value || "citação" in value || "citacao" in value -> "❞"
+            "yaml" in value || "metadado" in value -> "{ }"
             "rodapé" in value || "rodape" in value -> "¹"
-            "primeira maiúscula" in value || "primeira maiuscula" in value -> "Aa"
-            "inverter" in value -> "⇅"
-            "quebra de página" in value || "quebra de pagina" in value -> "▤"
-            "comentário" in value || "comentario" in value -> "▢"
+            "quebra de página" in value || "quebra de pagina" in value -> "¶"
+            "comentário" in value || "comentario" in value -> "💬"
             "revisar" in value || "correção" in value || "correcao" in value -> "✓"
-            "sugestões" in value || "sugestoes" in value -> "✦"
-            "dicionário" in value || "dicionario" in value -> "Aa"
             "ler texto" in value || "voz" in value -> "◖"
-            "parar" in value -> "■"
-            "contar" in value || "palavras" in value -> "≡"
             "traduzir" in value -> "文"
             "editar" in value -> "✎"
-            "ia" in value || "inteligência" in value || "inteligencia" in value -> "✦"
+            "inteligência" in value || "inteligencia" in value || value == "ia" -> "✧"
             "copiados" in value || "histórico" in value || "historico" in value -> "▤"
-            else -> "•"
-        }
     }
 
     // Mantém uma única geometria para a Faixa em todos os estados e categorias.
     // A área de comandos ocupa 100% do FrameLayout; o seletor é desenhado por cima.
     private fun enforceRibbonGeometry() {
+        val root = inputRootView
+        val rootLocation = IntArray(2)
+        val toolbarLocation = IntArray(2)
+        var toolbarTop = 0
+        if (root != null) {
+            root.getLocationOnScreen(rootLocation)
+            toolsScroll.getLocationOnScreen(toolbarLocation)
+            toolbarTop = (toolbarLocation[1] - rootLocation[1]).coerceAtLeast(0)
+        }
+        // A Faixa ocupa somente o espaço a partir do topo da barra horizontal
+        // até o limite inferior original do teclado; não desloca o conteúdo para baixo.
         val preservedWindowHeight = if (ribbonExpandedHeightPx > 0) {
-            (ribbonExpandedHeightPx - (inputRootView?.paddingBottom ?: 0)).coerceAtLeast(dp(258))
+            (ribbonExpandedHeightPx - toolbarTop - (root?.paddingBottom ?: 0)).coerceAtLeast(dp(180))
         } else dp(258)
+        if (ribbonExpanded) dropdownPanel.translationY = toolbarTop.toFloat()
         val ribbonHeaderHeight = dp(48)
         dropdownPanel.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -4565,7 +4568,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         ribbonBody.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            (preservedWindowHeight - ribbonHeaderHeight).coerceAtLeast(dp(210))
+            (preservedWindowHeight - ribbonHeaderHeight).coerceAtLeast(dp(132))
         )
         ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -4576,8 +4579,8 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         ribbonCategoryScroll.layoutParams = FrameLayout.LayoutParams(
-            dp(176), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
-        ).apply { topMargin = 0 }
+            dp(156), dp(220), Gravity.START or Gravity.TOP
+        ).apply { topMargin = dp(42) }
         ribbonOptionScroll.layoutParams = FrameLayout.LayoutParams(
             dp(190), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
         ).apply { leftMargin = dp(56) }
@@ -4807,7 +4810,7 @@ class SuperKeyboardService : InputMethodService() {
                                 text = ribbonCommandIcon(label)
                                 gravity = Gravity.CENTER
                                 textSize = 20f
-                                setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#8AB4F8"))
+                                setTextColor(Color.BLACK)
                                 setTypeface(null, Typeface.BOLD)
                             }, LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT, dp(23)
