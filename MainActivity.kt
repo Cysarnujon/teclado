@@ -4420,8 +4420,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategoryScroll.bringToFront()
         ribbonOptionScroll.bringToFront()
         ribbonCategorySelector.bringToFront()
-        ribbonPickerControls.visibility = if (activeRibbonCategory == "texto") View.VISIBLE else View.GONE
-        ribbonPickerControls.bringToFront()
+        ribbonPickerControls.visibility = View.GONE
     }
 
     // Faixa nativa com seletor de categorias recolhível.
@@ -4429,7 +4428,7 @@ class SuperKeyboardService : InputMethodService() {
         activeRibbonCategory = categoryId
         activeRibbonPicker = ""
         ribbonOptionScroll.visibility = View.GONE
-        ribbonPickerControls.visibility = if (categoryId == "texto") View.VISIBLE else View.GONE
+        ribbonPickerControls.visibility = View.GONE
         ribbonCategorySelector.visibility = View.VISIBLE
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
@@ -4577,6 +4576,40 @@ class SuperKeyboardService : InputMethodService() {
                     setPadding(dp(5), dp(10), dp(5), dp(5))
                 }
                 dropdownGrid.addView(heading)
+
+                // Os seletores pertencem visualmente ao grupo Estilos do texto.
+                if (group.title.startsWith("Estilos do texto")) {
+                    val selectorRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, 0, 0, dp(4))
+                    }
+                    val selectorBg = if (light) "#F1F3F4" else "#292C33"
+                    val fontesButton = makeBarBtn("Aa  Fontes ▾", selectorBg, ink) {
+                        toggleRibbonPicker("fontes")
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                            setMargins(dp(2), 0, dp(3), 0)
+                        }
+                    }
+                    val tamanhoButton = makeBarBtn("↕  Tamanho ▾", selectorBg, ink) {
+                        toggleRibbonPicker("tamanho")
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                            setMargins(dp(3), 0, dp(2), 0)
+                        }
+                    }
+                    selectorRow.addView(fontesButton)
+                    selectorRow.addView(tamanhoButton)
+                    dropdownGrid.addView(selectorRow)
+
+                    (ribbonOptionScroll.parent as? ViewGroup)?.removeView(ribbonOptionScroll)
+                    ribbonOptionScroll.visibility = View.GONE
+                    dropdownGrid.addView(ribbonOptionScroll, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(150)
+                    ))
+                }
+
                 group.items.chunked(4).forEach { entries ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
