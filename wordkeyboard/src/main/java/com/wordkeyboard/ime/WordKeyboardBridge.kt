@@ -60,7 +60,7 @@ object WordKeyboardBridge {
 
         // Comandos de parágrafo também devem funcionar com o cursor apenas
         // posicionado dentro da linha, sem exigir que a pessoa selecione o texto.
-        if (start == end && type in setOf("align", "indent", "outdent", "bullet", "quote")) {
+        if (start == end && type in setOf("align", "indent", "outdent", "bullet", "quote", "heading", "clear")) {
             val plain = text.toString()
             val cursor = start.coerceIn(0, plain.length)
             start = (plain.lastIndexOf('\n', cursor - 1) + 1).coerceAtLeast(0)
