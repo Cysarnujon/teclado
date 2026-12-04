@@ -1098,12 +1098,7 @@ class SuperKeyboardService : InputMethodService() {
             )
             else -> {
                 val upper = shiftState > 0
-                val letterRows = when (keyboardLayout) {
-                    "AZERTY" -> listOf("a z e r t y u i o p".split(" "), "q s d f g h j k l m".split(" "), "w x c v b n".split(" "))
-                    "QWERTZ" -> listOf("q w e r t z u i o p".split(" "), "a s d f g h j k l".split(" "), "y x c v b n m".split(" "))
-                    "DVORAK" -> listOf("p y f g c r l a o e".split(" "), "a o e u i d h t n s".split(" "), "q j k x b m w v z".split(" "))
-                    else -> listOf("q w e r t y u i o p".split(" "), "a s d f g h j k l".split(" "), "z x c v b n m".split(" "))
-                }
+                val letterRows = KeyboardLetterLayoutCatalog.rows(keyboardLayout)
                 // O ç não ocupa mais uma tecla: fica disponível no atalho da tecla C.
                 // O ñ continua como tecla extra quando o idioma espanhol está ativo.
                 val extra = if (keyboardLanguage == "Espanhol") "ñ" else ""
@@ -3478,12 +3473,7 @@ class SuperKeyboardService : InputMethodService() {
                 listOf("÷","ABC",",","!?#","0","=",".","SHIFT"))
             else -> {
                 val upper = shiftState > 0
-                val base = when (keyboardLayout) {
-                    "AZERTY" -> listOf("a z e r t y u i o p".split(" "), "q s d f g h j k l m".split(" "), "w x c v b n".split(" "))
-                    "QWERTZ" -> listOf("q w e r t z u i o p".split(" "), "a s d f g h j k l".split(" "), "y x c v b n m".split(" "))
-                    "DVORAK" -> listOf("p y f g c r l a o e".split(" "), "a o e u i d h t n s".split(" "), "q j k x b m w v z".split(" "))
-                    else -> listOf("q w e r t y u i o p".split(" "), "a s d f g h j k l".split(" "), "z x c v b n m".split(" "))
-                }
+                val base = KeyboardLetterLayoutCatalog.rows(keyboardLayout)
                 val row1 = base[0].map { if (upper) it.uppercase() else it }
                 val row2 = (base[1] + if (keyboardLanguage == "Espanhol") listOf("ñ") else emptyList()).map { if (upper) it.uppercase() else it }
                 val row3 = listOf(if (shiftState == 2) "⇪" else "⇧") + base[2].map { if (upper) it.uppercase() else it } + "⌫"
