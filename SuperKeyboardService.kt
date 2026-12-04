@@ -3165,12 +3165,12 @@ class SuperKeyboardService : InputMethodService() {
         setting("Abrir painel completo de personalização") { openWorkshop() }
 
         section("IDIOMA E LAYOUT")
-        listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK").forEach { option ->
+        KeyboardLayoutCatalog.layouts.forEach { option ->
             setting("Layout: $option" + if (keyboardLayout == option) " ✓" else "") {
                 keyboardLayout = option; saveKeyboardSetting("layout", option); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
-        listOf("Português", "Espanhol", "Inglês").forEach { option ->
+        KeyboardLayoutCatalog.languages.forEach { option ->
             setting("Idioma: $option" + if (keyboardLanguage == option) " ✓" else "") {
                 keyboardLanguage = option; saveKeyboardSetting("language", option); renderKeyboardKeys(); showKeyboardSettings()
             }
