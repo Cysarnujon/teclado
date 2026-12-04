@@ -567,9 +567,11 @@ class SuperKeyboardService : InputMethodService() {
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
                 ribbonCommandsScroll.visibility = View.VISIBLE
                 text = if (ribbonCategoriesExpanded) "▴" else "☷"
+                bringToFront()
             }
         }
-        dpHead.addView(ribbonCategorySelector)
+        // O cabeçalho mantém apenas o fechamento; o seletor fica sobre a área
+        // dos comandos, fixo à esquerda, sem reservar largura ou altura para si.
         dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, 1, 1f))
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
         dropdownPanel.addView(dpHead)
@@ -606,9 +608,19 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         ribbonCategoryScroll.addView(ribbonCategoryRail)
+        // O menu abre como sobreposição, abaixo do seletor, sem empurrar nem
+        // diminuir a área dos comandos que continuam ocupando toda a largura.
         ribbonBody.addView(ribbonCategoryScroll, FrameLayout.LayoutParams(
             dp(168), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
-        ))
+        ).apply {
+            topMargin = dp(40)
+        })
+        ribbonBody.addView(ribbonCategorySelector, FrameLayout.LayoutParams(
+            dp(42), dp(38), Gravity.START or Gravity.TOP
+        ).apply {
+            leftMargin = dp(1)
+            topMargin = dp(1)
+        })
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
 
@@ -4157,9 +4169,10 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "▴" else "☷"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+        ribbonCategorySelector.bringToFront()
         ribbonCommandsScroll.visibility = View.VISIBLE
-        ribbonCategoryScroll.bringToFront()
         ribbonCategoryScroll.setBackgroundColor(surface)
+        ribbonCategorySelector.bringToFront()
         ribbonCategorySelector.setTextColor(ink)
         ribbonCategorySelector.background = GradientDrawable().apply {
             setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
