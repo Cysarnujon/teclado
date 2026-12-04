@@ -1,4 +1,5 @@
 name: Gerar APK Teclado Barra Pro
+# Conversor Universal: incluir a Activity e o código-fonte no APK
 
 on:
   push:
@@ -44,6 +45,7 @@ jobs:
           mkdir -p app/src/main/java/com/meueditor/app
           mkdir -p app/src/main/res/xml
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
+          cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 
           cat << 'EOF' > gradle.properties
           android.useAndroidX=true
@@ -127,6 +129,10 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
+                  <activity
+                      android:name=".ConverterActivity"
+                      android:exported="false"
+                      android:windowSoftInputMode="adjustResize" />
                   <activity
                       android:name=".SpeechCaptureActivity"
                       android:exported="false"
