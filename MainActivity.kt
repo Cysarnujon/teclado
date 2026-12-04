@@ -548,10 +548,10 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(6), dp(5), dp(6), dp(5))
             visibility = View.GONE
         }
-        val dpHead = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        // Cabeçalho em FrameLayout: START e END são posições físicas claras,
+        // sem depender da ordem/medição de uma LinearLayout ou do idioma do aparelho.
+        val dpHead = FrameLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(3), dp(6), dp(3))
             background = GradientDrawable().apply {
                 setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#F7F8FA") else Color.parseColor("#202127"))
@@ -588,12 +588,14 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         // Barra horizontal superior da Faixa: categoria à esquerda e fechar à direita.
-        dpHead.addView(ribbonCategorySelector, LinearLayout.LayoutParams(
-            dp(116), dp(38)
+        dpHead.addView(ribbonCategorySelector, FrameLayout.LayoutParams(
+            dp(116), dp(38), Gravity.LEFT or Gravity.CENTER_VERTICAL
         ))
         dropdownTitle.visibility = View.INVISIBLE
-        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
-        dpHead.addView(makeBarBtn("✕", "#7F1D1D") {
+        dpHead.addView(dropdownTitle, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38), Gravity.CENTER
+        ))
+        val closeRibbonButton = makeBarBtn("✕", "#7F1D1D") {
             if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown()
         }.apply {
             textSize = 17f
@@ -601,7 +603,10 @@ class SuperKeyboardService : InputMethodService() {
             minimumWidth = dp(40)
             minHeight = dp(38)
             setPadding(dp(8), 0, dp(8), 0)
-        }, LinearLayout.LayoutParams(dp(40), dp(38)))
+        }
+        dpHead.addView(closeRibbonButton, FrameLayout.LayoutParams(
+            dp(40), dp(38), Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        ))
         dropdownPanel.addView(dpHead)
 
         // A lista de categorias e os comandos usam a mesma área útil.
