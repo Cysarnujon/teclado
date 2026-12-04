@@ -550,6 +550,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         val dpHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(3), dp(6), dp(3))
             background = GradientDrawable().apply {
@@ -567,8 +568,8 @@ class SuperKeyboardService : InputMethodService() {
             visibility = View.GONE
             isAllCaps = false
             textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(dp(10), 0, dp(10), 0)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(8), 0)
             contentDescription = "Selecionar categoria: Texto"
             minHeight = dp(36)
             layoutParams = LinearLayout.LayoutParams(dp(104), dp(38)).apply {
@@ -588,7 +589,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         // Barra horizontal superior da Faixa: categoria à esquerda e fechar à direita.
         dpHead.addView(ribbonCategorySelector, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
+            dp(116), dp(38)
         ))
         dropdownTitle.visibility = View.INVISIBLE
         dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
@@ -4387,28 +4388,28 @@ class SuperKeyboardService : InputMethodService() {
                             isFocusable = true
                             contentDescription = label
                             tooltipText = label
-                            setPadding(dp(3), dp(5), dp(3), dp(4))
+                            setPadding(dp(2), dp(2), dp(2), dp(2))
                             background = GradientDrawable().apply {
                                 setColor(if (light) Color.WHITE else Color.parseColor("#292D36"))
                                 cornerRadius = dp(10).toFloat()
                                 setStroke(dp(1), line)
                             }
-                            layoutParams = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
-                                setMargins(dp(3), dp(3), dp(3), dp(3))
+                            layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                                setMargins(dp(2), dp(2), dp(2), dp(2))
                             }
                             addView(TextView(this@SuperKeyboardService).apply {
                                 text = ribbonCommandIcon(label)
                                 gravity = Gravity.CENTER
-                                textSize = 19f
+                                textSize = 17f
                                 setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#8AB4F8"))
                                 setTypeface(null, Typeface.BOLD)
                             }, LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, dp(30)
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(23)
                             ))
                             addView(TextView(this@SuperKeyboardService).apply {
                                 text = label
                                 gravity = Gravity.CENTER
-                                textSize = 9.5f
+                                textSize = 12f
                                 maxLines = 2
                                 ellipsize = TextUtils.TruncateAt.END
                                 setTextColor(ink)
@@ -4423,7 +4424,7 @@ class SuperKeyboardService : InputMethodService() {
                         row.addView(tile)
                     }
                     repeat(4 - entries.size) {
-                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(66), 1f))
+                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(58), 1f))
                     }
                     dropdownGrid.addView(row)
                 }
