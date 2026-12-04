@@ -638,7 +638,7 @@ class SuperKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        toolsScroll.addView(toolsRow, HorizontalScrollView.LayoutParams(
+        toolsScroll.addView(toolsRow, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -4373,7 +4373,8 @@ class SuperKeyboardService : InputMethodService() {
         // Uma única barra horizontal, preenchendo toda a largura.
         // Ordem: Faixa, organizar, converter, visualização, ajustes e ocultar.
         fun addFullWidthAction(label: String, background: String, action: () -> Unit) {
-            val button = makeBarBtn(label, background, labelColor).apply {
+            val button = makeBarBtn(label, background) { action() }.apply {
+                setTextColor(labelColor)
                 textSize = 10f
                 maxLines = 1
                 minWidth = 0
