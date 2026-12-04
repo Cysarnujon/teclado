@@ -4490,8 +4490,10 @@ class SuperKeyboardService : InputMethodService() {
 
     // Ícones compactos para os comandos; o nome completo fica na descrição acessível.
     private fun ribbonIconKind(label: String): String {
+        val raw = label.trim()
         val v = label.lowercase(Locale("pt", "BR")).replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
         return when {
+            raw in setOf("Ω", "©", "®", "™", "€", "±", "≠", "≤", "≥", "≈", "∞", "→", "←", "★", "✓", "✖") -> "symbol"
             "negrito" in v -> "bold"
             "itálico" in v || "italico" in v -> "italic"
             "sublinhado" in v -> "underline"
