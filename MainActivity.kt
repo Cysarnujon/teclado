@@ -2938,8 +2938,24 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.visibility = View.VISIBLE
         val root = dropdownPanel.parent as? LinearLayout
         root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+        inputRootView?.layoutParams = inputRootView?.layoutParams?.apply {
+            height = ViewGroup.LayoutParams.MATCH_PARENT
+        }
+        // A página de ajustes usa todo o espaço abaixo do cabeçalho.
+        // Antes, o corpo herdava a altura fixa da Faixa (210dp), cortando os ajustes.
         dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        ribbonCommandsScroll.visibility = View.VISIBLE
+        dropdownTitle.visibility = View.VISIBLE
+        dropdownTitle.text = "⚙ Configurações do teclado"
+        (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        inputRootView?.requestLayout()
+        dropdownPanel.requestLayout()
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3093,6 +3109,11 @@ class SuperKeyboardService : InputMethodService() {
 
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         renderToolsRow()
+        // Garante que o painel recém-montado seja exibido imediatamente em tela cheia.
+        dropdownPanel.visibility = View.VISIBLE
+        ribbonBody.requestLayout()
+        dropdownGrid.requestLayout()
+        inputRootView?.requestLayout()
     }
 
     // ==================== EDITOR DE DISPOSIÇÃO DAS TECLAS ====================
@@ -4597,21 +4618,17 @@ class SuperKeyboardService : InputMethodService() {
             toolsRow.addView(button)
         }
 
-        val defaults = linkedSetOf("ribbon", "convert", "mode", "settings", "hide")
-        val visible = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-            .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet()?.minus("organize")?.minus("organizer") ?: defaults
+        // Barra horizontal enxuta: Faixa, Converter e Ajustes.
+        // Remove também opções antigas salvas nas preferências para que não reapareçam.
+        val defaults = linkedSetOf("ribbon", "convert", "settings")
+        val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
+            .minus("organize").minus("organizer").minus("mode").minus("hide")
         if ("ribbon" in visible) addFullWidthAction("⌃ Faixa", accentBg) { toggleRibbonExpanded() }
         if ("convert" in visible) addFullWidthAction("🔄 Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        if ("mode" in visible) addFullWidthAction(if (viewModeSelects) "▦ Seleção" else "☷ Modo", buttonBg) {
-            viewModeSelects = !viewModeSelects
-            closeDropdown()
-            renderTabs()
-            renderToolsRow()
-        }
         if ("settings" in visible) addFullWidthAction("⚙ Ajustes", buttonBg) { showKeyboardSettings() }
-        if ("hide" in visible) addFullWidthAction("⌨ Ocultar", buttonBg) { requestHideSelf(0) }
         extraToolbarRows.visibility = View.GONE
     }
 
