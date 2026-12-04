@@ -4265,7 +4265,7 @@ class SuperKeyboardService : InputMethodService() {
                         val button = Button(this).apply {
                             // Mostra o símbolo e o nome do comando: o ícone sozinho
                             // fazia os grupos parecerem vazios ou sem identificação.
-                            text = ribbonCommandIcon(label) + "\\n" + label
+                            text = ribbonCommandIcon(label) + "\n" + label
                             contentDescription = label
                             tooltipText = label
                             isAllCaps = false
