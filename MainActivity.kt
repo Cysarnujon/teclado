@@ -1273,6 +1273,17 @@ class SuperKeyboardService : InputMethodService() {
         currentInputConnection?.commitText(styled, 1)
     }
 
+    private fun showTrackChangesCompatibilityInfo() {
+        AlertDialog.Builder(this)
+            .setTitle("Controle de alterações")
+            .setMessage(
+                "O teclado consegue enviar comandos de edição, mas registrar, comparar, aceitar e rejeitar revisões exige que o aplicativo de texto hospede esse histórico.\n\n" +
+                "Essa função será integrada no editor de teste primeiro. Em outros aplicativos, depende do suporte deles."
+            )
+            .setPositiveButton("Entendi", null)
+            .show()
+    }
+
     private fun getFullFieldText(): String {
         val et = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0)
         return et?.text?.toString() ?: ""
@@ -2814,6 +2825,40 @@ class SuperKeyboardService : InputMethodService() {
                 "🗂 Kanban" to { commitText("🔴 A Fazer:\n- [ ] Tarefa 1\n\n🟡 Fazendo:\n- [/] Tarefa 2\n\n🟢 Feito:\n- [x] Tarefa 3\n") },
                 "📅 Calendário" to { commitText("📅 Dom | Seg | Ter | Qua | Qui | Sex | Sáb\n") },
                 "⏳ Timeline" to { commitText("⏳ [████ Fase 1 ████] → [████ Fase 2 ████]\n") }
+            ))
+        )),
+        FuncTab("revisao", "Revisão", emptyList(), listOf(
+            ToolGroup("Contagem & Localização ▾", listOf(
+                "Contar palavras" to {
+                    val value = getFullFieldText()
+                    val words = value.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+                    AlertDialog.Builder(this)
+                        .setTitle("Estatísticas do texto")
+                        .setMessage("$words palavras · ${value.length} caracteres · ${value.lines().size} linhas")
+                        .setPositiveButton("OK", null).show()
+                },
+                "Contar seleção" to { showSelectedTextCount() },
+                "Localizar / substituir" to { showFindReplaceDialog() }
+            )),
+            ToolGroup("Leitura & Comentários ▾", listOf(
+                "Ler em voz alta" to { speakActiveText() },
+                "Parar leitura" to { tts?.stop() },
+                "Inserir comentário" to { commitText("[💬 Comentário: ] ") }
+            )),
+            ToolGroup("Desfazer & Refazer ▾", listOf(
+                "Desfazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Z) },
+                "Refazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Y) }
+            )),
+            ToolGroup("Navegação do cursor ▾", listOf(
+                "Cursor à esquerda" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT) },
+                "Cursor à direita" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT) },
+                "Cursor acima" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP) },
+                "Cursor abaixo" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN) },
+                "Início da linha" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME) },
+                "Fim da linha" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END) }
+            )),
+            ToolGroup("Controle de alterações ▾", listOf(
+                "Como funciona" to { showTrackChangesCompatibilityInfo() }
             ))
         )),
         FuncTab("inserir", "Inserir", emptyList(), listOf(
