@@ -10,6 +10,8 @@ import android.graphics.RectF
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.content.Intent
+import android.content.ClipDescription
+import android.net.Uri
 import android.media.AudioManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -37,6 +39,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
 import android.view.textservice.TextServicesManager
@@ -186,6 +189,30 @@ class MainActivity : AppCompatActivity() {
 
 // ==================== TECLADO NATIVO + BARRA DE FERRAMENTAS INTEGRADA ====================
 class SuperKeyboardService : InputMethodService() {
+
+    private val mediaAttachReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val uri = intent?.getStringExtra("media_uri")?.let { Uri.parse(it) } ?: return
+            val mime = intent.getStringExtra("media_mime").orEmpty().ifBlank { "application/octet-stream" }
+            if (android.os.Build.VERSION.SDK_INT < 25) {
+                Toast.makeText(this@SuperKeyboardService, "Este aplicativo precisa aceitar anexos pelo teclado (Android 7.1+).", Toast.LENGTH_LONG).show()
+                return
+            }
+            val connection = currentInputConnection
+            if (connection == null) {
+                Toast.makeText(this@SuperKeyboardService, "Não há campo de texto ativo para receber o anexo.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            try {
+                val description = ClipDescription(intent.getStringExtra("media_name").orEmpty().ifBlank { "Anexo" }, arrayOf(mime))
+                val content = InputContentInfo(uri, description, null)
+                val accepted = connection.commitContent(content, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, Bundle())
+                if (!accepted) Toast.makeText(this@SuperKeyboardService, "O aplicativo aberto não aceita anexos enviados pelo teclado. Tente pelo botão de anexo dele.", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                Toast.makeText(this@SuperKeyboardService, "Não foi possível inserir este anexo neste aplicativo.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     private lateinit var dropdownPanel: LinearLayout
     private lateinit var dropdownGrid: LinearLayout
@@ -458,6 +485,10 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        val mediaFilter = IntentFilter("com.meueditor.app.ACTION_MEDIA_ATTACH_RESULT")
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(mediaAttachReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(mediaAttachReceiver, mediaFilter)
+        super.onCreate()
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         getSharedPreferences("teclado_uso", Context.MODE_PRIVATE)
             .getStringSet("contagem", emptySet())?.forEach { entry ->
@@ -530,6 +561,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(mediaAttachReceiver) }
         spellCheckerSession?.close()
         spellCheckerSession = null
         tts?.shutdown()
@@ -2730,6 +2762,14 @@ class SuperKeyboardService : InputMethodService() {
             ))
         )),
         FuncTab("inserir", "Inserir", emptyList(), listOf(
+            ToolGroup("Mídia ▾", listOf(
+                "🖼 Imagem" to { launchMediaPicker("image/*") },
+                "🎬 Vídeo" to { launchMediaPicker("video/*") },
+                "🎵 Áudio" to { launchMediaPicker("audio/*") },
+                "{ } Código" to { commitText("\`\`\`\\n\\n\`\`\`\\n") },
+                "📎 Arquivo" to { launchMediaPicker("*/*") },
+                "🔖 Marcador da web" to { showWebBookmarkPanel() }
+            )),
             ToolGroup("Tabelas Markdown ▾", listOf(
                 "Tabela Markdown 2×2" to { commitText("| Col 1 | Col 2 |\n| :--- | :--- |\n| Dado | Dado |\n") },
                 "Tabela Markdown 3×3" to { commitText("| Col 1 | Col 2 | Col 3 |\n| :--- | :---: | ---: |\n| A | B | C |\n| D | E | F |\n") }
@@ -3075,6 +3115,69 @@ class SuperKeyboardService : InputMethodService() {
         (0 until 20).forEach { edit.remove("clip_$it") }
         updated.forEachIndexed { index, text -> edit.putString("clip_$index", text) }
         edit.apply()
+    }
+
+    private fun launchMediaPicker(mimeType: String) {
+        try {
+            val intent = Intent(this, MediaAttachActivity::class.java).apply {
+                putExtra("media_type", mimeType)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível abrir o seletor de arquivos.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showWebBookmarkPanel() {
+        dropdownTitle.text = "🔖 Marcador da web"
+        dropdownGrid.removeAllViews()
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        fun field(hintText: String): EditText = EditText(this).apply {
+            hint = hintText
+            textSize = 13f
+            setSingleLine(true)
+            setTextColor(if (light) Color.BLACK else Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = GradientDrawable().apply {
+                setColor(if (light) Color.WHITE else Color.parseColor("#202127"))
+                cornerRadius = dp(7).toFloat()
+                setStroke(dp(1), if (light) Color.LTGRAY else Color.DKGRAY)
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                setMargins(dp(4), dp(3), dp(4), dp(3))
+            }
+        }
+        dropdownGrid.addView(TextView(this).apply {
+            text = "Adicione um link como cartão, no estilo Notion."
+            setTextColor(if (light) Color.DKGRAY else Color.LTGRAY)
+            textSize = 12f
+            setPadding(dp(6), dp(4), dp(6), dp(6))
+        })
+        val titleField = field("Título do marcador")
+        val urlField = field("https://")
+        dropdownGrid.addView(titleField)
+        dropdownGrid.addView(urlField)
+        dropdownGrid.addView(makeBarBtn("Inserir marcador", if (light) "#DCE8FC" else "#29466F", if (light) Color.BLACK else Color.WHITE) {
+            val rawUrl = urlField.text.toString().trim()
+            val title = titleField.text.toString().trim().ifBlank { rawUrl }
+            val normalized = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl else "https://$rawUrl"
+            val valid = runCatching { Uri.parse(normalized).takeIf { it.host?.contains(".") == true } }.getOrNull()
+            if (valid == null) {
+                Toast.makeText(this, "Digite um endereço válido, como https://exemplo.com", Toast.LENGTH_SHORT).show()
+            } else {
+                commitText("[🔖 $title]($normalized)\\n")
+                openWordRibbonCategory("inserir")
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            }
+        })
+        dropdownPanel.visibility = View.VISIBLE
+        ribbonExpanded = false
+        renderToolsRow()
     }
 
     private fun openMediaUrl(url: String) {
@@ -6359,6 +6462,48 @@ class SpeechCaptureActivity : Activity() {
         if (requestCode == 92 && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) sendBroadcast(Intent("com.meueditor.app.VOICE_TEXT").setPackage(packageName).putExtra("spoken_text", spoken))
+        }
+        finish()
+    }
+}
+ 
+class MediaAttachActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val mime = intent.getStringExtra("media_type").orEmpty().ifBlank { "*/*" }
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(picker, 731)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível abrir o seletor de arquivos.", Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for compatibility with the minimum SDK")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 731 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+                val name = runCatching {
+                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }.getOrNull().orEmpty().ifBlank { "Anexo" }
+                sendBroadcast(Intent("com.meueditor.app.ACTION_MEDIA_ATTACH_RESULT").setPackage(packageName).apply {
+                    putExtra("media_uri", uri.toString())
+                    putExtra("media_mime", mime)
+                    putExtra("media_name", name)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = android.content.ClipData.newUri(contentResolver, name, uri)
+                })
+            }
         }
         finish()
     }
