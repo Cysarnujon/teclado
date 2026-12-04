@@ -3968,6 +3968,8 @@ class SuperKeyboardService : InputMethodService() {
         ribbonExpanded = true
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
+        tabsScroll.visibility = View.VISIBLE
+        toolsScroll.visibility = View.GONE
         keysContainer.visibility = View.GONE
         extraToolbarRows.visibility = View.GONE
         val firstGroup = getTabs().find { it.id == activeTabId }?.groups?.firstOrNull()
@@ -4630,6 +4632,8 @@ class SuperKeyboardService : InputMethodService() {
         if (ribbonExpanded) {
             ctxScroll.visibility = View.GONE
             candidateScroll.visibility = View.GONE
+            tabsScroll.visibility = View.VISIBLE
+            toolsScroll.visibility = View.GONE
             keysContainer.visibility = View.GONE
             extraToolbarRows.visibility = View.GONE
             val root = dropdownPanel.parent as? LinearLayout
@@ -4658,11 +4662,11 @@ class SuperKeyboardService : InputMethodService() {
             lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
             dropdownPanel.parent?.let { (it as? View)?.layoutParams = lp }
         }
-        ctxScroll.visibility = if (lastHasSelection) View.VISIBLE else View.GONE
+        ctxScroll.visibility = if (lastHasSelection && !ribbonExpanded) View.VISIBLE else View.GONE
         tabsScroll.visibility = View.VISIBLE
-        toolsScroll.visibility = View.VISIBLE
-        extraToolbarRows.visibility = if (loadExtraToolbarRows().isEmpty()) View.GONE else View.VISIBLE
-        keysContainer.visibility = View.VISIBLE
+        toolsScroll.visibility = if (ribbonExpanded) View.GONE else View.VISIBLE
+        extraToolbarRows.visibility = if (!ribbonExpanded && loadExtraToolbarRows().isNotEmpty()) View.VISIBLE else View.GONE
+        keysContainer.visibility = if (ribbonExpanded) View.GONE else View.VISIBLE
         renderToolsRow()
         updateSuggestions()
     }
