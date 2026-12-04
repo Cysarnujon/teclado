@@ -227,6 +227,8 @@ class SuperKeyboardService : InputMethodService() {
     private var viewModeSelects = true
     // Ribbon expandida: ocupa a janela do IME e oculta completamente o teclado de digitação.
     private var ribbonExpanded = false
+    // Altura medida antes de abrir a Faixa, preservada para a janela do teclado não encolher.
+    private var ribbonExpandedHeightPx = 0
     private var ribbonCategoriesExpanded = false
     private var lastHasSelection = false
     private var inputRootView: View? = null
@@ -4076,6 +4078,11 @@ class SuperKeyboardService : InputMethodService() {
         // A abertura da Faixa é isolada para que uma falha ao montar algum
         // comando não derrube o serviço de teclado nem feche o aplicativo.
         try {
+            // Guarda a altura real da janela antes de ocultar as teclas. Como a raiz usa WRAP_CONTENT,
+            // sem esta reserva o Android mede apenas a Faixa e reduz a janela do IME.
+            ribbonExpandedHeightPx = inputRootView.height.takeIf { it > 0 }
+                ?: (toolsScroll.height + keysContainer.height + inputRootView.paddingTop + inputRootView.paddingBottom)
+            if (ribbonExpandedHeightPx > 0) inputRootView.minimumHeight = ribbonExpandedHeightPx
             ribbonExpanded = true
             ribbonCategoriesExpanded = false
             activeRibbonCategory = "texto"
@@ -4098,6 +4105,8 @@ class SuperKeyboardService : InputMethodService() {
             android.util.Log.e("TecladoFaixa", "Falha ao abrir a Faixa na categoria Texto", error)
             ribbonExpanded = false
             ribbonCategoriesExpanded = false
+            ribbonExpandedHeightPx = 0
+            inputRootView.minimumHeight = 0
             ribbonCategoryScroll.visibility = View.GONE
             dropdownPanel.visibility = View.GONE
             tabsScroll.visibility = View.GONE
@@ -4177,13 +4186,17 @@ class SuperKeyboardService : InputMethodService() {
     // Mantém uma única geometria para a Faixa em todos os estados e categorias.
     // A área de comandos ocupa 100% do FrameLayout; o seletor é desenhado por cima.
     private fun enforceRibbonGeometry() {
+        val preservedWindowHeight = if (ribbonExpandedHeightPx > 0) {
+            (ribbonExpandedHeightPx - inputRootView.paddingBottom).coerceAtLeast(dp(258))
+        } else dp(258)
+        val ribbonHeaderHeight = dp(48)
         dropdownPanel.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(258)
+            preservedWindowHeight
         )
         ribbonBody.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(210)
+            (preservedWindowHeight - ribbonHeaderHeight).coerceAtLeast(dp(210))
         )
         ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -4347,7 +4360,7 @@ class SuperKeyboardService : InputMethodService() {
                     setPadding(dp(4), dp(10), dp(4), dp(5))
                 }
                 dropdownGrid.addView(heading)
-                group.items.chunked(3).forEach { entries ->
+                group.items.chunked(4).forEach { entries ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
@@ -4369,19 +4382,19 @@ class SuperKeyboardService : InputMethodService() {
                             maxLines = 2
                             ellipsize = TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
-                            textSize = 9.5f
+                            textSize = 9f
                             setTextColor(ink)
                             minimumWidth = 0
                             minWidth = 0
                             minimumHeight = 0
-                            minHeight = dp(48)
-                            setPadding(dp(3), dp(3), dp(3), dp(3))
+                            minHeight = dp(54)
+                            setPadding(dp(2), dp(3), dp(2), dp(3))
                             background = GradientDrawable().apply {
-                                setColor(if (light) Color.WHITE else Color.parseColor("#2B2E36"))
-                                cornerRadius = dp(5).toFloat()
+                                setColor(if (light) Color.parseColor("#F8FAFD") else Color.parseColor("#292D36"))
+                                cornerRadius = dp(9).toFloat()
                                 setStroke(dp(1), line)
                             }
-                            layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
                                 setMargins(dp(2), dp(2), dp(2), dp(2))
                             }
                             setOnClickListener {
@@ -4391,7 +4404,7 @@ class SuperKeyboardService : InputMethodService() {
                         }
                         row.addView(button)
                     }
-                    repeat(3 - entries.size) {
+                    repeat(4 - entries.size) {
                         row.addView(View(this), LinearLayout.LayoutParams(0, dp(40), 1f))
                     }
                     dropdownGrid.addView(row)
@@ -4801,6 +4814,8 @@ class SuperKeyboardService : InputMethodService() {
         settingsPageActive = false
         dropdownPanel.visibility = View.GONE
         if (!ribbonExpanded) {
+            ribbonExpandedHeightPx = 0
+            inputRootView.minimumHeight = 0
             dropdownPanel.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
