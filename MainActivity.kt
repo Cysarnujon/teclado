@@ -186,7 +186,7 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var dropdownPanel: LinearLayout
     private lateinit var dropdownGrid: LinearLayout
     private lateinit var dropdownTitle: TextView
-    private lateinit var ribbonBody: LinearLayout
+    private lateinit var ribbonBody: FrameLayout
     private lateinit var ribbonCategoryRail: LinearLayout
     private lateinit var ribbonCategoryScroll: ScrollView
     private lateinit var ribbonCommandsScroll: ScrollView
@@ -565,7 +565,7 @@ class SuperKeyboardService : InputMethodService() {
             setOnClickListener {
                 ribbonCategoriesExpanded = !ribbonCategoriesExpanded
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
-                ribbonCommandsScroll.visibility = if (ribbonCategoriesExpanded) View.GONE else View.VISIBLE
+                ribbonCommandsScroll.visibility = View.VISIBLE
                 text = if (ribbonCategoriesExpanded) "▴" else "☷"
             }
         }
@@ -576,32 +576,39 @@ class SuperKeyboardService : InputMethodService() {
 
         // A lista de categorias e os comandos usam a mesma área útil.
         // Assim os comandos ocupam toda a largura e abrir categorias não aumenta a Faixa.
-        ribbonBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP
-        }
-        ribbonCategoryScroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            isFillViewport = true
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        }
-        ribbonCategoryRail = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-        }
-        ribbonCategoryScroll.addView(ribbonCategoryRail)
-        ribbonBody.addView(ribbonCategoryScroll)
-
+        // FrameLayout mantém os comandos com 100% da área. A lista de categorias
+        // é uma camada flutuante à esquerda, por cima dos comandos, sem reduzir seu espaço.
+        ribbonBody = FrameLayout(this)
         ribbonCommandsScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             isVerticalFadingEdgeEnabled = true
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            visibility = View.VISIBLE
         }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
         ribbonCommandsScroll.addView(dropdownGrid)
-        ribbonBody.addView(ribbonCommandsScroll)
+        ribbonBody.addView(ribbonCommandsScroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
+        ribbonCategoryScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            visibility = View.GONE
+            elevation = dp(12).toFloat()
+            background = GradientDrawable().apply {
+                setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.parseColor("#202127"))
+                cornerRadius = dp(6).toFloat()
+            }
+        }
+        ribbonCategoryRail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        ribbonCategoryScroll.addView(ribbonCategoryRail)
+        ribbonBody.addView(ribbonCategoryScroll, FrameLayout.LayoutParams(
+            dp(168), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
+        ))
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
 
@@ -4027,14 +4034,17 @@ class SuperKeyboardService : InputMethodService() {
         if (ribbonExpanded) {
             ribbonExpanded = false
             ribbonCategoriesExpanded = false
+            ribbonCategoryScroll.visibility = View.GONE
             closeDropdown()
             renderTabs()
             return
         }
         ribbonExpanded = true
         ribbonCategoriesExpanded = false
+        activeRibbonCategory = "texto"
         ribbonCategorySelector.visibility = View.VISIBLE
         ribbonCategoryScroll.visibility = View.GONE
+        ribbonCommandsScroll.visibility = View.VISIBLE
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         tabsScroll.visibility = View.VISIBLE
@@ -4121,7 +4131,9 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "▴" else "☷"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
-        ribbonCommandsScroll.visibility = if (ribbonCategoriesExpanded) View.GONE else View.VISIBLE
+        ribbonCommandsScroll.visibility = View.VISIBLE
+        ribbonCategoryScroll.bringToFront()
+        ribbonCategoryScroll.setBackgroundColor(surface)
         ribbonCategorySelector.setTextColor(ink)
         ribbonCategorySelector.background = GradientDrawable().apply {
             setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
