@@ -559,13 +559,13 @@ class SuperKeyboardService : InputMethodService() {
         // Faixa: seletor de categorias compacto à esquerda, que abre verticalmente.
         // Os comandos permanecem sempre abaixo do seletor e ocupam toda a largura.
         ribbonBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
         }
         val ribbonCategoryColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
-            layoutParams = LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.MATCH_PARENT)
         }
         ribbonCategorySelector = Button(this).apply {
             text = ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
@@ -604,8 +604,8 @@ class SuperKeyboardService : InputMethodService() {
         val dpScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
-            minimumHeight = dp(120)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
+            isVerticalFadingEdgeEnabled = true
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
         dpScroll.addView(dropdownGrid)
