@@ -548,13 +548,23 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(6), dp(5), dp(6), dp(5))
             visibility = View.GONE
         }
-        val dpHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val dpHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+            background = GradientDrawable().apply {
+                setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#F7F8FA") else Color.parseColor("#202127"))
+                setStroke(dp(1), if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#DADCE0") else Color.parseColor("#383B43"))
+                cornerRadius = dp(10).toFloat()
+            }
+        }
         dropdownTitle = TextView(this).apply {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         ribbonCategorySelector = Button(this).apply {
             text = "Texto ▾"
+            visibility = View.GONE
             isAllCaps = false
             textSize = 13f
             gravity = Gravity.CENTER
@@ -576,12 +586,22 @@ class SuperKeyboardService : InputMethodService() {
                 ribbonBody.requestLayout()
             }
         }
-        // O espaço invisível ocupa o lado esquerdo e mantém o X no canto direito.
-        dropdownTitle.visibility = View.INVISIBLE
-        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f))
+        // Barra horizontal superior da Faixa: categoria à esquerda e fechar à direita.
+        dpHead.addView(ribbonCategorySelector, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
+        ))
+        dpHead.addView(dropdownTitle, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+            visibility = View.INVISIBLE
+        })
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") {
             if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown()
-        })
+        }.apply {
+            textSize = 17f
+            minWidth = dp(40)
+            minimumWidth = dp(40)
+            minHeight = dp(38)
+            setPadding(dp(8), 0, dp(8), 0)
+        }, LinearLayout.LayoutParams(dp(40), dp(38)))
         dropdownPanel.addView(dpHead)
 
         // A lista de categorias e os comandos usam a mesma área útil.
@@ -636,17 +656,11 @@ class SuperKeyboardService : InputMethodService() {
         // O menu abre como sobreposição, abaixo do seletor, sem empurrar nem
         // diminuir a área dos comandos que continuam ocupando toda a largura.
         ribbonBody.addView(ribbonCategoryScroll, FrameLayout.LayoutParams(
-            dp(168), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
+            dp(176), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
         ).apply {
-            topMargin = dp(40)
+            topMargin = 0
         })
-        ribbonBody.addView(ribbonCategorySelector, FrameLayout.LayoutParams(
-            dp(42), dp(38), Gravity.START or Gravity.TOP
-        ).apply {
-            leftMargin = dp(1)
-            topMargin = dp(1)
-        })
-        ribbonCategorySelector.elevation = dp(18).toFloat()
+        ribbonCategorySelector.elevation = dp(8).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
 
@@ -4210,18 +4224,10 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         ribbonCategoryScroll.layoutParams = FrameLayout.LayoutParams(
-            dp(168),
+            dp(176),
             ViewGroup.LayoutParams.MATCH_PARENT,
             Gravity.START or Gravity.TOP
-        ).apply { topMargin = dp(40) }
-        ribbonCategorySelector.layoutParams = FrameLayout.LayoutParams(
-            dp(104),
-            dp(38),
-            Gravity.START or Gravity.TOP
-        ).apply {
-            leftMargin = dp(1)
-            topMargin = dp(1)
-        }
+        ).apply { topMargin = 0 }
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
         ribbonCommandsScroll.visibility = View.VISIBLE
         ribbonCategoryScroll.bringToFront()
@@ -4358,58 +4364,67 @@ class SuperKeyboardService : InputMethodService() {
             organizedGroups.forEach { group ->
                 val heading = TextView(this).apply {
                     text = group.title.replace(" ▾", "")
-                    setTextColor(if (light) Color.parseColor("#5F6368") else Color.parseColor("#C4C7CE"))
+                    setTextColor(if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8C0CC"))
                     textSize = 11f
                     setTypeface(null, Typeface.BOLD)
-                    setPadding(dp(4), dp(10), dp(4), dp(5))
+                    letterSpacing = 0.04f
+                    setPadding(dp(5), dp(10), dp(5), dp(5))
                 }
                 dropdownGrid.addView(heading)
                 group.items.chunked(4).forEach { entries ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        // Cada linha distribui os comandos por toda a largura,
-                        // inclusive quando o seletor lateral está recolhido.
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT
                         )
                     }
                     entries.forEach { (label, action) ->
-                        val button = Button(this).apply {
-                            // Mostra o símbolo e o nome do comando: o ícone sozinho
-                            // fazia os grupos parecerem vazios ou sem identificação.
-                            text = ribbonCommandIcon(label) + "\n" + label
+                        val tile = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER
+                            isClickable = true
+                            isFocusable = true
                             contentDescription = label
                             tooltipText = label
-                            isAllCaps = false
-                            maxLines = 2
-                            ellipsize = TextUtils.TruncateAt.END
-                            gravity = Gravity.CENTER
-                            textSize = 9f
-                            setTextColor(ink)
-                            minimumWidth = 0
-                            minWidth = 0
-                            minimumHeight = 0
-                            minHeight = dp(54)
-                            setPadding(dp(2), dp(3), dp(2), dp(3))
+                            setPadding(dp(3), dp(5), dp(3), dp(4))
                             background = GradientDrawable().apply {
-                                setColor(if (light) Color.parseColor("#F8FAFD") else Color.parseColor("#292D36"))
-                                cornerRadius = dp(9).toFloat()
+                                setColor(if (light) Color.WHITE else Color.parseColor("#292D36"))
+                                cornerRadius = dp(10).toFloat()
                                 setStroke(dp(1), line)
                             }
-                            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
-                                setMargins(dp(2), dp(2), dp(2), dp(2))
+                            layoutParams = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                                setMargins(dp(3), dp(3), dp(3), dp(3))
                             }
+                            addView(TextView(this@SuperKeyboardService).apply {
+                                text = ribbonCommandIcon(label)
+                                gravity = Gravity.CENTER
+                                textSize = 19f
+                                setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#8AB4F8"))
+                                setTypeface(null, Typeface.BOLD)
+                            }, LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(30)
+                            ))
+                            addView(TextView(this@SuperKeyboardService).apply {
+                                text = label
+                                gravity = Gravity.CENTER
+                                textSize = 9.5f
+                                maxLines = 2
+                                ellipsize = TextUtils.TruncateAt.END
+                                setTextColor(ink)
+                            }, LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                            ))
                             setOnClickListener {
                                 action()
                                 openWordRibbonCategory(categoryId)
                             }
                         }
-                        row.addView(button)
+                        row.addView(tile)
                     }
                     repeat(4 - entries.size) {
-                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(40), 1f))
+                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(66), 1f))
                     }
                     dropdownGrid.addView(row)
                 }
