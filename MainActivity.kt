@@ -626,14 +626,22 @@ class SuperKeyboardService : InputMethodService() {
         // 4. Linha de Ferramentas
         toolsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            isFillViewport = true
             setBackgroundColor(Color.parseColor("#1C1C1F"))
         }
         toolsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(5), dp(6), dp(5))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
-        toolsScroll.addView(toolsRow)
+        toolsScroll.addView(toolsRow, HorizontalScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         root.addView(toolsScroll)
 
         // Linhas adicionais personalizáveis; a barra original permanece intacta.
@@ -4350,44 +4358,56 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun renderToolsRow() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val surface = runCatching { Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23") }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
-        val idle = if (light) "#FFFFFF" else "#292C34"
-        val selectedBg = if (light) "#D7E5FC" else "#254A7D"
-        val utilityBg = if (light) "#E1E7F0" else "#343A46"
+        val surface = runCatching {
+            Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23")
+        }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
         val labelColor = if (light) Color.parseColor("#202124") else Color.WHITE
-        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        val hidden = prefs.getStringSet("toolbar_hidden_v1", emptySet()) ?: emptySet()
-        val items = toolbarActionItems().associateBy { it.key }
-        val order = savedToolbarOrder(items.values.toList())
+        val buttonBg = if (light) "#FFFFFF" else "#292C34"
+        val accentBg = if (light) "#DCE8FC" else "#29466F"
+
         toolsRow.setBackgroundColor(surface)
-        toolsRow.setPadding(dp(8), dp(6), dp(8), dp(6))
+        toolsScroll.setBackgroundColor(surface)
+        toolsRow.setPadding(dp(4), dp(4), dp(4), dp(4))
         toolsRow.removeAllViews()
-        // A barra horizontal principal fica enxuta: os comandos de edição foram
-        // movidos para suas categorias dentro da Faixa.
-        toolsRow.addView(makeBarBtn("⌃ Faixa", if (light) "#DCE8FC" else "#29466F", labelColor) {
+
+        // Uma única barra horizontal, preenchendo toda a largura.
+        // Ordem: Faixa, organizar, converter, visualização, ajustes e ocultar.
+        fun addFullWidthAction(label: String, background: String, action: () -> Unit) {
+            val button = makeBarBtn(label, background, labelColor).apply {
+                textSize = 10f
+                maxLines = 1
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                    setMargins(dp(2), 0, dp(2), 0)
+                }
+            }
+            button.setOnClickListener { action() }
+            toolsRow.addView(button)
+        }
+
+        addFullWidthAction("⌃ Faixa", accentBg) {
             toggleRibbonExpanded()
-        })
-        // Controles que antes ocupavam a segunda barra agora ficam nesta única linha.
-        toolsRow.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", if (light) "#E8EEF9" else "#303541", labelColor) {
+        }
+        addFullWidthAction("🔧 Organizar", buttonBg) {
+            showToolbarCustomizer()
+        }
+        addFullWidthAction("🔄 Converter", buttonBg) {
+            startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        addFullWidthAction(if (viewModeSelects) "▦ Seleção" else "☷ Modo", buttonBg) {
             viewModeSelects = !viewModeSelects
             closeDropdown()
             renderTabs()
             renderToolsRow()
-        })
-        toolsRow.addView(makeBarBtn("⚙", if (light) "#E8EEF9" else "#303541", labelColor) {
+        }
+        addFullWidthAction("⚙ Ajustes", buttonBg) {
             showKeyboardSettings()
-        })
-        toolsRow.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31", labelColor) {
+        }
+        addFullWidthAction("⌨ Ocultar", buttonBg) {
             requestHideSelf(0)
-        })
-        // Ferramentas auxiliares permanecem acessíveis na barra principal.
-        toolsRow.addView(makeBarBtn("🔧", if (light) "#DCE6F3" else "#343A46", labelColor) {
-            showToolbarCustomizer()
-        })
-        // Conversor Universal: fica imediatamente à direita do organizador.
-        toolsRow.addView(makeBarBtn("🔄", if (light) "#DCE6F3" else "#343A46", labelColor) {
-            startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        })
+        }
         extraToolbarRows.visibility = View.GONE
     }
 
