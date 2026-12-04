@@ -53,6 +53,8 @@ import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.TextInfo
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import com.wordkeyboard.ime.WordKeyboardBridge
+import com.wordkeyboard.ime.WordRichEditText
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -135,7 +137,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
         })
 
-        body.addView(EditText(this).apply {
+        body.addView(WordRichEditText(this).apply {
             hint = "Toque aqui para digitar e testar..."
             setHintTextColor(Color.parseColor("#52525B"))
             setTextColor(Color.WHITE)
@@ -248,6 +250,7 @@ class SuperKeyboardService : InputMethodService() {
     private val swipePath = mutableListOf<PointF>()
     private var swipeDeleteTriggered = false
     private var activeFormatButton = ""
+    private var richTextHost = false
     private val suggestionHandler = Handler(Looper.getMainLooper())
     private var autoCorrectEnabled = true
     private var suggestionsEnabled = true
@@ -880,6 +883,7 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        richTextHost = info?.privateImeOptions?.contains(WordKeyboardBridge.RICH_FLAG) == true
         lastHasSelection = false
         ribbonExpanded = false
         ribbonCategoriesExpanded = false
@@ -1217,8 +1221,21 @@ class SuperKeyboardService : InputMethodService() {
     private fun toggleInlineStyle(style: String) {
         val selected = currentInputConnection?.getSelectedText(0)?.toString()
         val wasActive = activeInlineStyles.contains(style)
-        if (!selected.isNullOrEmpty() && !wasActive) {
-            transformSel { inlineTransform(style, it) }
+        if (!selected.isNullOrEmpty()) {
+            val command = when (style) {
+                "Negrito" -> "bold"
+                "Itálico" -> "italic"
+                "Sublinhado" -> "underline"
+                "Riscado" -> "strike"
+                else -> ""
+            }
+            if (command.isNotBlank()) {
+                sendRichTextCommand(command) {
+                    if (!wasActive) transformSel { inlineTransform(style, it) }
+                }
+            } else if (!wasActive) {
+                transformSel { inlineTransform(style, it) }
+            }
         }
         if (wasActive) activeInlineStyles.remove(style) else activeInlineStyles.add(style)
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
@@ -2705,15 +2722,26 @@ class SuperKeyboardService : InputMethodService() {
                 ToolGroup("Estilos do texto ▾", listOf(
                     "Aa Fontes" to { showRibbonPickerPanel("fontes") },
                     "↕ Tamanho da fonte" to { showRibbonPickerPanel("tamanho") },
-                    "Limpar estilo" to { transformSel { stripUnicodeStyles(it) } }
+                    "Limpar estilo" to { sendRichTextCommand("clear") { transformSel { stripUnicodeStyles(it) } } }
+                )),
+                ToolGroup("Família tipográfica ▾", listOf(
+                    "Sans-serif" to { applyNativeFontFamily("sans-serif") },
+                    "Serifada" to { applyNativeFontFamily("serif") },
+                    "Monoespaçada" to { applyNativeFontFamily("monospace") },
+                    "Condensada" to { applyNativeFontFamily("condensed") },
+                    "Leve" to { applyNativeFontFamily("light") },
+                    "Média" to { applyNativeFontFamily("medium") },
+                    "Preta" to { applyNativeFontFamily("black") },
+                    "Cursiva" to { applyNativeFontFamily("cursive") },
+                    "Casual" to { applyNativeFontFamily("casual") }
                 )),
                 ToolGroup("Cor ▾", listOf(
                     "🅰 Cor da letra" to { showTextColorPicker("text_color") },
                     "🅰 Cor de fundo" to { showTextColorPicker("background_color") }
                 )),
                 ToolGroup("Texto+ ▾", listOf(
-                    "ˣ² Sobrescrito" to { transformSel { toSuperscript(it) } },
-                    "ₓ₂ Subscrito" to { transformSel { toSubscript(it) } },
+                    "ˣ² Sobrescrito" to { sendRichTextCommand("sup") { transformSel { toSuperscript(it) } } },
+                    "ₓ₂ Subscrito" to { sendRichTextCommand("sub") { transformSel { toSubscript(it) } } },
                     "MAIÚSCULAS" to { transformSel { it.uppercase() } },
                     "minúsculas" to { transformSel { it.lowercase() } },
                     "Primeira Maiúscula" to { transformSel { it.lowercase().split(" ").joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } } } },
@@ -2745,15 +2773,32 @@ class SuperKeyboardService : InputMethodService() {
                                 "[!] Importante" to { commitText("- [!] ") },
                                 "[?] Dúvida" to { commitText("- [?] ") }
                             )),
+            ToolGroup("Alinhamento ▾", listOf(
+                "Alinhar à esquerda" to { applyParagraphCommand("align", "left") { applyHtmlAlignment("left") } },
+                "Centralizar" to { applyParagraphCommand("align", "center") { applyHtmlAlignment("center") } },
+                "Alinhar à direita" to { applyParagraphCommand("align", "right") { applyHtmlAlignment("right") } }
+            )),
             ToolGroup("Recuo & Organização ▾", listOf(
-                "↦ Aumentar recuo" to { commitText("    ") },
-                "↤ Diminuir recuo" to { transformSel { it.lines().joinToString("\n") { line -> line.removePrefix("    ") } } },
+                "↦ Aumentar recuo" to { applyParagraphCommand("indent") { commitText("    ") } },
+                "↤ Diminuir recuo" to { applyParagraphCommand("outdent") { transformSel { it.lines().joinToString("\n") { line -> line.removePrefix("    ") } } } },
+                "• Lista com marcadores" to { applyParagraphCommand("bullet") { applyListFallback("• ") } },
+                "❝ Citação" to { applyParagraphCommand("quote") { applyListFallback("> ") } },
                 "↵ Nova linha" to { commitText("\n") },
                 "Espaço entre blocos" to { commitText("\n\n") }
             )),
+            ToolGroup("Espaçamento entre linhas ▾", listOf(
+                "Espaçamento 1,0" to { applyParagraphCommand("line_spacing", "1.0") { showNativeParagraphOnlyMessage() } },
+                "Espaçamento 1,5" to { applyParagraphCommand("line_spacing", "1.5") { showNativeParagraphOnlyMessage() } },
+                "Espaçamento 2,0" to { applyParagraphCommand("line_spacing", "2.0") { showNativeParagraphOnlyMessage() } }
+            )),
+            ToolGroup("Títulos de parágrafo ▾", listOf(
+                "Título 1" to { applyParagraphCommand("heading", "26") { applyMarkdownHeading(1) } },
+                "Título 2" to { applyParagraphCommand("heading", "21") { applyMarkdownHeading(2) } },
+                "Título 3" to { applyParagraphCommand("heading", "18") { applyMarkdownHeading(3) } },
+                "Texto normal" to { applyParagraphCommand("clear") { applyMarkdownHeading(0) } }
+            )),
             ToolGroup("Estrutura e separação ▾", listOf(
-                "Citação" to { commitText("> ") },
-                "Centralizar (HTML)" to { transformSel { "<div align=\"center\">\\n$it\\n</div>" } }
+                "Centralizar (HTML)" to { applyHtmlAlignment("center") }
             ))
         )),
         FuncTab("blocos", "Blocos", emptyList(), listOf(
@@ -6635,13 +6680,72 @@ class SuperKeyboardService : InputMethodService() {
         updateSuggestions()
     }
 
-    private fun applyRichTextSize(sizePt: Int) {
-        val payload = Bundle().apply {
-            putString("type", "size_pt")
-            putString("value", sizePt.toString())
+    private fun sendRichTextCommand(
+        type: String,
+        value: String = "",
+        fallback: (() -> Unit)? = null
+    ): Boolean {
+        if (!richTextHost) {
+            fallback?.invoke()
+            return false
         }
-        val handled = currentInputConnection?.performPrivateCommand("com.wordkeyboard.ACTION_CMD", payload) == true
-        if (!handled) {
+        val payload = Bundle().apply {
+            putString(WordKeyboardBridge.KEY_TYPE, type)
+            putString(WordKeyboardBridge.KEY_VALUE, value)
+        }
+        val handled = currentInputConnection?.performPrivateCommand(
+            WordKeyboardBridge.ACTION_CMD, payload
+        ) == true
+        if (!handled) fallback?.invoke()
+        return handled
+    }
+
+    private fun applyNativeFontFamily(family: String) {
+        if (!sendRichTextCommand("font_family", family)) {
+            Toast.makeText(
+                this,
+                "A família tipográfica nativa exige um campo de texto compatível com formatação rica.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun applyParagraphCommand(
+        type: String,
+        value: String = "",
+        fallback: (() -> Unit)? = null
+    ) {
+        sendRichTextCommand(type, value, fallback)
+    }
+
+    private fun applyHtmlAlignment(alignment: String) {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isNotEmpty()) {
+            transformSel { "<div align=\"$alignment\">\n$it\n</div>" }
+        } else {
+            commitText("<div align=\"$alignment\"></div>")
+        }
+    }
+
+    private fun applyListFallback(prefix: String) {
+        val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isNotEmpty()) {
+            transformSel { it.lines().joinToString("\n") { line -> prefix + line } }
+        } else {
+            commitText(prefix)
+        }
+    }
+
+    private fun showNativeParagraphOnlyMessage() {
+        Toast.makeText(
+            this,
+            "O espaçamento nativo depende de um editor compatível com formatação rica.",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun applyRichTextSize(sizePt: Int) {
+        if (!sendRichTextCommand("size_pt", sizePt.toString())) {
             Toast.makeText(
                 this,
                 "O aplicativo atual não aceita alteração nativa do tamanho da fonte pelo teclado.",
@@ -6658,6 +6762,8 @@ class SuperKeyboardService : InputMethodService() {
         val ic = currentInputConnection
         val selected = ic?.getSelectedText(0)?.toString()
         if (!selected.isNullOrEmpty()) {
+            val nativeType = if (type == "text_color") "fg_color" else "bg_color"
+            if (sendRichTextCommand(nativeType, value)) return
             val styled = SpannableString(selected)
             if (value != "transparent" || type != "background_color") {
                 val color = runCatching { Color.parseColor(value) }.getOrNull()
