@@ -3417,7 +3417,7 @@ class SuperKeyboardService : InputMethodService() {
 
     // ==================== MODO OFICINA ====================
 
-    private fun workshopButton(label: String, detail: String = "", action: () -> Unit): View {
+    private fun workshopButton(label: String, detail: String = "", action: () -> Unit = {}): View {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3496,7 +3496,7 @@ class SuperKeyboardService : InputMethodService() {
                     val command = workshopButton(item.label, "Toque para executar · mantenha pressionado para organizar") { item.action() }
                     command.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     command.setOnLongClickListener {
-                        val choices = arrayOf("Adicionar à barra horizontal", "Mover para categoria", "Renomear na barra")
+                        val choices = arrayOf("Adicionar à barra horizontal", "Mover para categoria", "Renomear na barra", "Remover da barra horizontal")
                         android.app.AlertDialog.Builder(this@SuperKeyboardService).setTitle(item.label).setItems(choices) { _, which ->
                             when (which) {
                                 0 -> {
@@ -3518,6 +3518,12 @@ class SuperKeyboardService : InputMethodService() {
                                         }.show()
                                 }
                                 2 -> openWorkshopRename(item)
+                                3 -> {
+                                    rememberToolbarChange()
+                                    val rows = loadExtraToolbarRows()
+                                    rows.forEach { it.remove(item.key) }
+                                    saveExtraToolbarRows(rows.filter { it.isNotEmpty() })
+                                }
                             }
                         }.show()
                         true
@@ -3539,6 +3545,49 @@ class SuperKeyboardService : InputMethodService() {
         })
         render(query)
         page.addView(workshopButton("＋ Criar categoria personalizada") { openWorkshopCreateCategory() })
+        page.addView(workshopButton("Gerenciar categorias") { openWorkshopCategories() })
+    }
+
+    private fun openWorkshopCategories() {
+        val page = workshopPage("Gerenciar categorias")
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val custom = prefs.getStringSet("workshop_custom_categories_v1", emptySet())?.toMutableSet() ?: mutableSetOf()
+        toolbarCatalogCategories().forEach { pair ->
+            page.addView(workshopButton(pair.first + " · " + pair.second.size,
+                if (custom.contains(pair.first)) "Personalizada · toque para renomear ou excluir" else "Categoria original · comandos preservados") {
+                if (custom.contains(pair.first)) {
+                    val options = arrayOf("Renomear", "Excluir")
+                    android.app.AlertDialog.Builder(this).setTitle(pair.first).setItems(options) { _, choice ->
+                        if (choice == 0) {
+                            val field = EditText(this).apply { setSingleLine(true); setText(pair.first); setSelection(text.length) }
+                            android.app.AlertDialog.Builder(this).setTitle("Renomear categoria").setView(field)
+                                .setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
+                                    val name = field.text.toString().trim()
+                                    if (name.isNotBlank() && name != pair.first) {
+                                        val overrides = extraToolbarObject("workshop_command_categories_v1")
+                                        pair.second.forEach { overrides.put(it.key, name) }
+                                        custom.remove(pair.first); custom.add(name)
+                                        prefs.edit().putString("workshop_command_categories_v1", overrides.toString())
+                                            .putStringSet("workshop_custom_categories_v1", custom).apply()
+                                        openWorkshopCategories()
+                                    }
+                                }.show()
+                        } else {
+                            android.app.AlertDialog.Builder(this).setTitle("Excluir categoria?")
+                                .setMessage("Os comandos serão devolvidos às categorias originais.")
+                                .setNegativeButton("Cancelar", null).setPositiveButton("Excluir") { _, _ ->
+                                    val overrides = extraToolbarObject("workshop_command_categories_v1")
+                                    pair.second.forEach { overrides.remove(it.key) }
+                                    custom.remove(pair.first)
+                                    prefs.edit().putString("workshop_command_categories_v1", overrides.toString())
+                                        .putStringSet("workshop_custom_categories_v1", custom).apply()
+                                    openWorkshopCategories()
+                                }.show()
+                        }
+                    }.show()
+                }
+            })
+        }
     }
 
     private fun openWorkshopCreateCategory() {
