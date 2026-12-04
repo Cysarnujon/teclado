@@ -2612,6 +2612,8 @@ class SuperKeyboardService : InputMethodService() {
                     "☑ Selecionar Tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) }
                 )),
                 ToolGroup("Estilos do texto ▾", listOf(
+                    "Aa Fontes" to { showRibbonPickerPanel("fontes") },
+                    "↕ Tamanho da fonte" to { showRibbonPickerPanel("tamanho") },
                     "Limpar estilo" to { transformSel { stripUnicodeStyles(it) } }
                 )),
                 ToolGroup("Texto+ ▾", listOf(
@@ -4823,6 +4825,8 @@ class SuperKeyboardService : InputMethodService() {
         }
         addAction("/", "Todos os comandos", buttonBg) { showAllToolbarCommands() }
         addAction("+", "Adicionar ferramentas", accentBg) { showToolbarAddPanel() }
+        addAction("Aa", "Fontes", buttonBg, 54) { showRibbonPickerPanel("fontes") }
+        addAction("↕", "Tamanho da fonte", buttonBg, 48) { showRibbonPickerPanel("tamanho") }
 
         // Mostra os comandos da categoria ativa; a faixa continua rolável horizontalmente.
         categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty().forEach { item ->
@@ -5417,6 +5421,78 @@ class SuperKeyboardService : InputMethodService() {
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    // Menus verticais acessíveis tanto pela barra horizontal quanto pela Faixa.
+    private fun showRibbonPickerPanel(type: String) {
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val card = if (light) "#F1F3F4" else "#292C33"
+        dropdownTitle.text = if (type == "fontes") "Fontes" else "Tamanho da fonte"
+        dropdownGrid.removeAllViews()
+        dropdownGrid.addView(TextView(this).apply {
+            text = if (type == "fontes") "Escolha uma fonte" else "Escolha o tamanho"
+            setTextColor(muted)
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        })
+        if (type == "fontes") {
+            fontStyles.forEach { style ->
+                val selected = activeFontStyleName == style.name
+                val button = makeBarBtn(
+                    (if (selected) "✓ " else "") + style.name + " · " + style.transform("Aa"),
+                    if (selected) (if (light) "#DCE8FC" else "#29466F") else card,
+                    ink
+                ) {
+                    activeFontStyleName = style.name
+                    getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                        .putString("active_font_style", activeFontStyleName).apply()
+                    fontStyleUsage[style.name] = (fontStyleUsage[style.name] ?: 0) + 1
+                    getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).edit()
+                        .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
+                    val selectedText = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                    if (selectedText.isNotEmpty()) transformSel(style.transform)
+                    dropdownPanel.visibility = View.GONE
+                    renderToolsRow()
+                }.apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    textSize = 12f
+                    maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                }
+                button.setOnLongClickListener {
+                    if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name)
+                    else favoriteFontStyles.add(style.name)
+                    getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                        .putStringSet("font_favorites", favoriteFontStyles.toSet()).apply()
+                    showRibbonPickerPanel("fontes")
+                    true
+                }
+                dropdownGrid.addView(button)
+            }
+        } else {
+            listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36).forEach { size ->
+                dropdownGrid.addView(makeBarBtn("$size pt", card, ink) {
+                    applyRichTextSize(size)
+                    dropdownPanel.visibility = View.GONE
+                }.apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                })
+            }
+        }
+        dropdownGrid.addView(makeBarBtn("Fechar", card, ink) {
+            dropdownPanel.visibility = View.GONE
+        })
+        dropdownPanel.visibility = View.VISIBLE
+        dropdownPanel.bringToFront()
+        renderToolsRow()
     }
 
     private fun showFontSizePanel(returnToLibrary: Boolean = false) {
