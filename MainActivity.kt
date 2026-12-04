@@ -4489,11 +4489,33 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     // Ícones compactos para os comandos; o nome completo fica na descrição acessível.
+    // Chave semântica conservadora para evitar duplicações visuais causadas por emojis
+    // ou símbolos decorativos no início do rótulo. Símbolos isolados continuam únicos.
+    private fun commandDedupKey(label: String): String {
+        val raw = label.trim()
+        val withoutDecoration = raw.replace(Regex("^[^\\\\p{L}\\\\p{N}]+"), "").trim()
+        val candidate = if (withoutDecoration.isBlank()) raw else withoutDecoration
+        return Normalizer.normalize(candidate.lowercase(Locale("pt", "BR")), Normalizer.Form.NFD)
+            .replace(Regex("\\\\p{M}+"), "")
+            .replace(Regex("[^\\\\p{L}\\\\p{N}]+"), " ")
+            .replace(Regex("\\\\s+"), " ").trim()
+            .ifBlank { raw }
+    }
+
     private fun ribbonIconKind(label: String): String {
         val raw = label.trim()
         val v = label.lowercase(Locale("pt", "BR")).replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
         return when {
             raw in setOf("Ω", "©", "®", "™", "€", "±", "≠", "≤", "≥", "≈", "∞", "→", "←", "★", "✓", "✖") -> "symbol"
+            "todos os comandos" in v -> "all"
+            "selecionar palavra" in v || "selecionar linha" in v || "selecionar início" in v || "selecionar inicio" in v || "selecionar fim" in v -> "select_text"
+            "copiados" in v || "histórico" in v || "historico" in v -> "history"
+            "título" in v || "titulo" in v || Regex("\\\\bh[1-6]\\\\b").containsMatchIn(v) -> "heading"
+            "kanban" in v -> "kanban"
+            "timeline" in v -> "timeline"
+            "callout" in v || "nota" in v || "modelo" in v -> "note"
+            "data e hora" in v || "data hoje" in v -> "datetime"
+            "quebra de página" in v || "quebra de pagina" in v -> "page"
             "negrito" in v -> "bold"
             "itálico" in v || "italico" in v -> "italic"
             "sublinhado" in v -> "underline"
@@ -4554,7 +4576,6 @@ class SuperKeyboardService : InputMethodService() {
             "buscar" in v -> "search"
             "próxima" in v || "proxima" in v -> "next"
             "cor" in v -> "palette"
-            "todos os comandos" in v -> "all"
             else -> "tool"
         }
     }
@@ -4610,6 +4631,13 @@ class SuperKeyboardService : InputMethodService() {
                     "calendar" -> { r(3f,5f,21f,21f);l(3f,9f,21f,9f);l(8f,3f,8f,7f);l(16f,3f,16f,7f);c(8f,14f,1f);c(13f,14f,1f);c(18f,14f,1f) }
                     "equation" -> { t("∑",2f,19f,19f) }
                     "symbol" -> { t("Ω",2f,19f,19f) }
+                    "all" -> { r(2f,2f,10f,10f);r(14f,2f,22f,10f);r(2f,14f,10f,22f);r(14f,14f,22f,22f);l(6f,6f,6f,6f) }
+                    "select_text" -> { l(5f,3f,5f,21f);l(5f,3f,19f,3f);l(5f,21f,19f,21f);l(16f,7f,21f,12f);l(21f,12f,16f,17f) }
+                    "heading" -> { t("H",2f,18f,17f);l(17f,6f,17f,20f);l(17f,6f,21f,6f);l(17f,20f,21f,20f) }
+                    "kanban" -> { r(2f,3f,8f,21f);r(10f,3f,16f,21f);r(18f,3f,22f,21f);l(3f,8f,7f,8f);l(11f,12f,15f,12f);l(19f,7f,21f,7f) }
+                    "timeline" -> { l(4f,12f,20f,12f);c(4f,12f,2f);c(12f,12f,2f);c(20f,12f,2f);l(12f,5f,12f,19f) }
+                    "note" -> { path.reset();path.moveTo(4f,2f);path.lineTo(16f,2f);path.lineTo(21f,7f);path.lineTo(21f,22f);path.lineTo(4f,22f);path.close();canvas.drawPath(path,p);l(16f,2f,16f,7f);l(16f,7f,21f,7f);l(7f,12f,18f,12f);l(7f,16f,18f,16f) }
+                    "datetime" -> { r(3f,5f,21f,21f);l(3f,9f,21f,9f);l(8f,3f,8f,7f);l(16f,3f,16f,7f);c(12f,15f,4f);l(12f,15f,12f,12f);l(12f,15f,15f,17f) }
                     "diagram" -> { r(2f,3f,10f,9f);r(14f,15f,22f,21f);r(2f,15f,10f,21f);l(6f,9f,6f,12f);l(6f,12f,18f,12f);l(18f,12f,18f,15f) }
                     "tag" -> { path.reset();path.moveTo(3f,5f);path.lineTo(14f,5f);path.lineTo(22f,12f);path.lineTo(14f,20f);path.lineTo(3f,20f);path.close();canvas.drawPath(path,p);c(7f,9f,1f) }
                     "metadata" -> { t("{",1f,18f,18f);t("}",14f,18f,18f) }
@@ -4813,7 +4841,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         val seenRibbonCommands = mutableSetOf<String>()
         val organizedGroups = sourceGroups.mapNotNull { group ->
-            val uniqueItems = group.items.filter { seenRibbonCommands.add(it.first.trim().lowercase(Locale("pt", "BR"))) }
+            val uniqueItems = group.items.filter { seenRibbonCommands.add(commandDedupKey(it.first)) }
             if (uniqueItems.isEmpty()) null else ToolGroup(group.title, uniqueItems)
         }
 
@@ -5001,7 +5029,7 @@ class SuperKeyboardService : InputMethodService() {
             tab.quickBtns.map { (label, action) ->
                 ToolbarActionItem("quick:$label", label, action)
             }
-        }.distinctBy { it.label.trim().lowercase(Locale("pt", "BR")) }
+        }.distinctBy { commandDedupKey(it.label) }
         val controls = toolbarActionItems()
             .filter { it.kind == "fixed" || it.kind == "ai" }
             .distinctBy { it.label.trim().lowercase(Locale("pt", "BR")) }
@@ -5012,7 +5040,7 @@ class SuperKeyboardService : InputMethodService() {
         }.toMutableSet()
         val uniqueCategories = categories.mapNotNull { (title, items) ->
             val unique = items.filter { item ->
-                seenLabels.add(item.label.trim().lowercase(Locale("pt", "BR")))
+                seenLabels.add(commandDedupKey(item.label))
             }
             if (unique.isEmpty()) null else title to unique.toList()
         }
