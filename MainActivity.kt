@@ -693,8 +693,10 @@ class SuperKeyboardService : InputMethodService() {
         )
 
         ribbonCategoryScroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            isFillViewport = true
+            // Categorias em lista vertical, rolável independentemente dos comandos.
+            isVerticalScrollBarEnabled = true
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             visibility = View.GONE
             // Menu flutuante: sobrepõe os comandos sem reservar largura para si.
             elevation = dp(14).toFloat()
@@ -4435,8 +4437,13 @@ class SuperKeyboardService : InputMethodService() {
             openWordRibbonCategory("texto")
             renderTabs()
             dropdownPanel.visibility = View.VISIBLE
+            // A Faixa substitui temporariamente as teclas, mas preserva a altura
+            // total da janela do IME. Sem reaplicar esta geometria, o painel fica
+            // somente com a altura padrão do submenu e parece encolher.
+            enforceRibbonGeometry()
             dropdownPanel.requestLayout()
             ribbonBody.requestLayout()
+            inputRootView?.requestLayout()
         } catch (error: Throwable) {
             android.util.Log.e("TecladoFaixa", "Falha ao abrir a Faixa na categoria Texto", error)
             ribbonExpanded = false
@@ -4866,9 +4873,8 @@ class SuperKeyboardService : InputMethodService() {
                 "markdown" -> "Markdown"
                 else -> "Outras ferramentas"
             }
-            tab.quickBtns.forEach { (label, action) ->
-                add(category, ToolbarActionItem("quick:$label", label, action))
-            }
+            // Atalhos rápidos ficam exclusivamente em "Comandos".
+            // As categorias funcionais recebem somente os itens dos seus grupos.
             tab.groups.forEach { group ->
                 group.items.forEach { (label, action) ->
                     add(category, ToolbarActionItem("tool:${group.title}:$label", label, action))
@@ -4885,16 +4891,29 @@ class SuperKeyboardService : InputMethodService() {
             }
             add(category, item)
         }
-        val allCommands = categories.values.flatten()
-            .filter { it.kind != "fixed" && it.kind != "ai" }
-            .distinctBy { it.key }
+        val allCommands = getTabs().flatMap { tab ->
+            tab.quickBtns.map { (label, action) ->
+                ToolbarActionItem("quick:$label", label, action)
+            }
+        }.distinctBy { it.label.trim().lowercase(Locale("pt", "BR")) }
         val controls = toolbarActionItems()
             .filter { it.kind == "fixed" || it.kind == "ai" }
-            .distinctBy { it.key }
+            .distinctBy { it.label.trim().lowercase(Locale("pt", "BR")) }
+        // Evita que um mesmo comando apareça em duas categorias/grupos.
+        // A primeira categoria funcional em que aparece é a sua categoria oficial.
+        val seenLabels = (allCommands + controls).map {
+            it.label.trim().lowercase(Locale("pt", "BR"))
+        }.toMutableSet()
+        val uniqueCategories = categories.mapNotNull { (title, items) ->
+            val unique = items.filter { item ->
+                seenLabels.add(item.label.trim().lowercase(Locale("pt", "BR")))
+            }
+            if (unique.isEmpty()) null else title to unique.toList()
+        }
         return listOf(
             "Comandos" to allCommands,
             "Controle" to controls
-        ) + categories.map { it.key to it.value.toList() }
+        ) + uniqueCategories
     }
 
     private fun toolbarActionItems(): List<ToolbarActionItem> {
