@@ -3682,8 +3682,8 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar os quatro componentes para 100%") {
             components.forEach { item ->
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                    .remove("workshop_size_${item.key}_h_v1").remove("workshop_size_${item.first}_v_v1").apply()
-                applyWorkshopSize(item.first, "h", 100); applyWorkshopSize(item.first, "v", 100)
+                    .remove("workshop_size_${item.key}_h_v1").remove("workshop_size_${item.key}_v_v1").apply()
+                applyWorkshopSize(item.key, "h", 100); applyWorkshopSize(item.key, "v", 100)
             }
             selected = "toolbar"; renderPreview(); updateControls()
         })
