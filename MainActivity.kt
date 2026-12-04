@@ -2858,6 +2858,9 @@ class SuperKeyboardService : InputMethodService() {
     private fun showKeyboardSettings() {
         settingsPageActive = true
         ribbonExpanded = false
+        ribbonCategoriesExpanded = false
+        ribbonCategorySelector.visibility = View.GONE
+        ribbonCategoryScroll.visibility = View.GONE
         openDropdownTitle = "Configurações"
         dropdownTitle.text = "⚙ Configurações do teclado"
         dropdownGrid.removeAllViews()
@@ -4038,6 +4041,8 @@ class SuperKeyboardService : InputMethodService() {
         }
         ribbonExpanded = true
         ribbonCategoriesExpanded = false
+        ribbonCategorySelector.visibility = View.VISIBLE
+        ribbonCategoryScroll.visibility = View.GONE
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         tabsScroll.visibility = View.VISIBLE
@@ -4111,6 +4116,7 @@ class SuperKeyboardService : InputMethodService() {
     // Faixa nativa com seletor de categorias recolhível.
     private fun openWordRibbonCategory(categoryId: String) {
         activeRibbonCategory = categoryId
+        ribbonCategorySelector.visibility = View.VISIBLE
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
