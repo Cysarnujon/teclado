@@ -568,7 +568,7 @@ class SuperKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         ribbonCategorySelector = Button(this).apply {
-            text = "Categorias  ▾"
+            text = ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
             isAllCaps = false
             textSize = 12f
             gravity = Gravity.CENTER
@@ -584,7 +584,7 @@ class SuperKeyboardService : InputMethodService() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     if (ribbonCategoriesExpanded) dp(142) else 0
                 )
-                text = "Categorias  " + if (ribbonCategoriesExpanded) "▴" else "▾"
+                text = if (ribbonCategoriesExpanded) "Categorias  ▴" else ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
             }
         }
         ribbonCategoryColumn.addView(ribbonCategorySelector)
@@ -4123,7 +4123,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.setBackgroundColor(surface)
         dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
-        ribbonCategorySelector.text = "Categorias  " + if (ribbonCategoriesExpanded) "▴" else "▾"
+        ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "Categorias  ▴" else ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
         ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -4273,7 +4273,7 @@ class SuperKeyboardService : InputMethodService() {
         // pelo menos as primeiras linhas de comandos visíveis abaixo dele.
         dropdownPanel.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            if (ribbonExpanded) dp(320) else dp(258)
+            dp(258)
         )
         ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         ctxScroll.visibility = View.GONE
@@ -4690,7 +4690,7 @@ class SuperKeyboardService : InputMethodService() {
         extraToolbarRows.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         keysContainer.visibility = View.GONE
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(258))
         ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         (dropdownGrid.parent as? View)?.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     }
