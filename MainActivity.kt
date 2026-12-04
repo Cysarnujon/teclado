@@ -487,8 +487,7 @@ class SuperKeyboardService : InputMethodService() {
         super.onCreate()
         val mediaFilter = IntentFilter("com.meueditor.app.ACTION_MEDIA_ATTACH_RESULT")
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(mediaAttachReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(mediaAttachReceiver, mediaFilter)
-        super.onCreate()
+        else registerReceiver(mediaAttachReceiver, mediaFilter)
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         getSharedPreferences("teclado_uso", Context.MODE_PRIVATE)
             .getStringSet("contagem", emptySet())?.forEach { entry ->
@@ -2766,7 +2765,7 @@ class SuperKeyboardService : InputMethodService() {
                 "🖼 Imagem" to { launchMediaPicker("image/*") },
                 "🎬 Vídeo" to { launchMediaPicker("video/*") },
                 "🎵 Áudio" to { launchMediaPicker("audio/*") },
-                "{ } Código" to { commitText("\`\`\`\\n\\n\`\`\`\\n") },
+                "{ } Código" to { commitText("```\\n\\n```\\n") },
                 "📎 Arquivo" to { launchMediaPicker("*/*") },
                 "🔖 Marcador da web" to { showWebBookmarkPanel() }
             )),
