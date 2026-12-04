@@ -556,45 +556,50 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(makeBarBtn("✕", "#7F1D1D") { if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown() })
         dropdownPanel.addView(dpHead)
 
-        // Faixa em coluna única: seletor recolhível no topo e comandos abaixo.
+        // Faixa em duas áreas: seletor vertical fixo à esquerda e comandos à direita.
         ribbonBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
         }
+        val ribbonCategoryColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(dp(116), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                rightMargin = dp(5)
+            }
+        }
         ribbonCategorySelector = Button(this).apply {
-            text = "Categoria: Texto  ▾"
+            text = "Categorias  ▾"
             isAllCaps = false
-            textSize = 13f
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(10), 0)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
             minHeight = dp(36)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(4))
+                setMargins(dp(1), dp(2), dp(1), dp(4))
             }
             setOnClickListener {
                 ribbonCategoriesExpanded = !ribbonCategoriesExpanded
                 ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
-                text = "Categoria: ${ribbonCategoryLabel(activeRibbonCategory)}  " + if (ribbonCategoriesExpanded) "▴" else "▾"
+                text = "Categorias  " + if (ribbonCategoriesExpanded) "▴" else "▾"
             }
         }
-        ribbonBody.addView(ribbonCategorySelector)
+        ribbonCategoryColumn.addView(ribbonCategorySelector)
         ribbonCategoryScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(4)
-            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         ribbonCategoryRail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(1), dp(2), dp(1))
+            setPadding(dp(1), dp(1), dp(1), dp(1))
         }
         ribbonCategoryScroll.addView(ribbonCategoryRail)
-        ribbonBody.addView(ribbonCategoryScroll)
+        ribbonCategoryColumn.addView(ribbonCategoryScroll)
+        ribbonBody.addView(ribbonCategoryColumn)
 
         val dpScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
         dpScroll.addView(dropdownGrid)
@@ -4063,7 +4068,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.setBackgroundColor(surface)
         dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
-        ribbonCategorySelector.text = "Categoria: ${ribbonCategoryLabel(categoryId)}  " + if (ribbonCategoriesExpanded) "▴" else "▾"
+        ribbonCategorySelector.text = "Categorias  " + if (ribbonCategoriesExpanded) "▴" else "▾"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
         ribbonCategorySelector.setTextColor(ink)
         ribbonCategorySelector.background = GradientDrawable().apply {
