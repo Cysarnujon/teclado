@@ -58,6 +58,16 @@ object WordKeyboardBridge {
         var end = editText.selectionEnd.coerceAtLeast(0).coerceAtMost(text.length)
         if (start > end) { val swap = start; start = end; end = swap }
 
+        // Comandos de parágrafo também devem funcionar com o cursor apenas
+        // posicionado dentro da linha, sem exigir que a pessoa selecione o texto.
+        if (start == end && type in setOf("align", "indent", "outdent", "bullet", "quote")) {
+            val plain = text.toString()
+            val cursor = start.coerceIn(0, plain.length)
+            start = (plain.lastIndexOf('\n', cursor - 1) + 1).coerceAtLeast(0)
+            val nextBreak = plain.indexOf('\n', cursor)
+            end = if (nextBreak >= 0) nextBreak else plain.length
+        }
+
         when (type) {
             "bold" -> toggleStyle(text, start, end, Typeface.BOLD)
             "italic" -> toggleStyle(text, start, end, Typeface.ITALIC)
