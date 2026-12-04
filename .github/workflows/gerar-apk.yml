@@ -48,6 +48,7 @@ jobs:
           cp WorkshopModels.kt app/src/main/java/com/meueditor/app/WorkshopModels.kt
           cp WorkshopPaletteCatalog.kt app/src/main/java/com/meueditor/app/WorkshopPaletteCatalog.kt
           cp KeyboardPreferenceCatalog.kt app/src/main/java/com/meueditor/app/KeyboardPreferenceCatalog.kt
+          cp KeyboardCharacterCatalog.kt app/src/main/java/com/meueditor/app/KeyboardCharacterCatalog.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
