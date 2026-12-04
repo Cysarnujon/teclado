@@ -1109,7 +1109,7 @@ class SuperKeyboardService : InputMethodService() {
                     setTextColor(textColor)
                     val baseFontSize = when {
                         keyLayer == 4 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 27f
-                        keyLayer == 3 && key == "SHIFT" -> 22f
+                        keyLayer == 4 && key == "SHIFT" -> 22f
                         key == "ESPAÇO" || key == "?123" || key == "ABC" || key == "1234" || key == "!?#" || key == "SHIFT" -> 12f
                         else -> 16f
                     }
