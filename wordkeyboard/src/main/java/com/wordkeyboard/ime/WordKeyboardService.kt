@@ -422,8 +422,8 @@ class WordKeyboardService : InputMethodService(), SpellCheckerSession.SpellCheck
     }
     private fun setupBackspace(button:Button){
         val delete={when(mode){"search"->{if(search.isNotEmpty())search.deleteCharAt(search.length-1);refreshInline();showSearch(search.toString())};"find_a"->{if(find.isNotEmpty())find.deleteCharAt(find.length-1);refreshInline()};"find_b"->{if(replace.isNotEmpty())replace.deleteCharAt(replace.length-1);refreshInline()};else->{if(!undoCorrection() && selected().isNotEmpty())insert("") else if(lastCorrection==null)sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);updateSuggestions()}}}
-        val repeat=object:Runnable{override fun run(){delete();repeatHandler.postDelayed(this,40)}}
-        button.setOnTouchListener{v,event->when(event.action){MotionEvent.ACTION_DOWN->{v.isPressed=true;delete();repeatHandler.postDelayed(repeat,220);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{v.isPressed=false;repeatHandler.removeCallbacks(repeat);true};else->false}}
+        val repeat=object:Runnable{override fun run(){delete();repeatHandler.postDelayed(this,25)}}
+        button.setOnTouchListener{v,event->when(event.action){MotionEvent.ACTION_DOWN->{v.isPressed=true;delete();repeatHandler.postDelayed(repeat,120);true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{v.isPressed=false;repeatHandler.removeCallbacks(repeat);true};else->false}}
     }
 
     // Motor local de sugestões, autocorreção e previsão PT-BR
