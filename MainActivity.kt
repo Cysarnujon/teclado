@@ -4039,20 +4039,46 @@ class SuperKeyboardService : InputMethodService() {
             renderTabs()
             return
         }
-        ribbonExpanded = true
-        ribbonCategoriesExpanded = false
-        activeRibbonCategory = "texto"
-        ribbonCategorySelector.visibility = View.VISIBLE
-        ribbonCategoryScroll.visibility = View.GONE
-        ribbonCommandsScroll.visibility = View.VISIBLE
-        ctxScroll.visibility = View.GONE
-        candidateScroll.visibility = View.GONE
-        tabsScroll.visibility = View.VISIBLE
-        toolsScroll.visibility = View.GONE
-        keysContainer.visibility = View.GONE
-        extraToolbarRows.visibility = View.GONE
-        openWordRibbonCategory(activeRibbonCategory)
-        renderTabs()
+
+        // A abertura da Faixa é isolada para que uma falha ao montar algum
+        // comando não derrube o serviço de teclado nem feche o aplicativo.
+        try {
+            ribbonExpanded = true
+            ribbonCategoriesExpanded = false
+            activeRibbonCategory = "texto"
+            ribbonCategorySelector.visibility = View.VISIBLE
+            ribbonCategoryScroll.visibility = View.GONE
+            ribbonCommandsScroll.visibility = View.VISIBLE
+            ctxScroll.visibility = View.GONE
+            candidateScroll.visibility = View.GONE
+            tabsScroll.visibility = View.GONE
+            toolsScroll.visibility = View.GONE
+            keysContainer.visibility = View.GONE
+            extraToolbarRows.visibility = View.GONE
+
+            openWordRibbonCategory("texto")
+            renderTabs()
+            dropdownPanel.visibility = View.VISIBLE
+            dropdownPanel.requestLayout()
+            ribbonBody.requestLayout()
+        } catch (error: Throwable) {
+            android.util.Log.e("TecladoFaixa", "Falha ao abrir a Faixa na categoria Texto", error)
+            ribbonExpanded = false
+            ribbonCategoriesExpanded = false
+            ribbonCategoryScroll.visibility = View.GONE
+            dropdownPanel.visibility = View.GONE
+            tabsScroll.visibility = View.GONE
+            toolsScroll.visibility = View.VISIBLE
+            keysContainer.visibility = View.VISIBLE
+            extraToolbarRows.visibility = if (loadExtraToolbarRows().isNotEmpty()) View.VISIBLE else View.GONE
+            renderToolsRow()
+            updateSuggestions()
+            Toast.makeText(
+                this,
+                "Não foi possível abrir a Faixa: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun ribbonCategoryLabel(categoryId: String): String = when (categoryId) {
