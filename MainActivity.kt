@@ -3627,22 +3627,32 @@ class SuperKeyboardService : InputMethodService() {
             textSize = 12f; setPadding(dp(8), dp(8), dp(8), dp(8))
         })
         page.addView(workshopButton("＋ Criar nova macro") {
-            val available = toolbarCatalogCategories().flatMap { it.second }.filter { it.kind != "macro" }
-            val labels = available.map { it.label }.toTypedArray()
-            val selected = BooleanArray(labels.size)
-            val field = EditText(this).apply { hint = "Nome da macro"; setSingleLine(true) }
-            val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), 0) }
-            container.addView(field)
-            android.app.AlertDialog.Builder(this).setTitle("Nova macro")
-                .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
-                .setView(container)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar") { _, _ ->
-                    val name = field.text.toString().trim()
-                    val steps = available.filterIndexed { index, _ -> selected[index] }
-                    if (name.isNotBlank() && steps.isNotEmpty()) {
-                        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-                        val data = runCatching { org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty()) }
+            val nameField = EditText(this).apply { hint = "Nome da macro"; setSingleLine(true) }
+            android.app.AlertDialog.Builder(this).setTitle("Nome da nova macro").setView(nameField)
+                .setNegativeButton("Cancelar", null).setPositiveButton("Continuar") { _, _ ->
+                    val name = nameField.text.toString().trim()
+                    if (name.isNotBlank()) {
+                        val available = toolbarCatalogCategories().flatMap { it.second }.filter { it.kind != "macro" }
+                        val labels = available.map { it.label }.toTypedArray()
+                        val selected = BooleanArray(labels.size)
+                        android.app.AlertDialog.Builder(this).setTitle("Escolha as etapas de " + name)
+                            .setMultiChoiceItems(labels, selected) { _, index, checked -> selected[index] = checked }
+                            .setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
+                                val steps = org.json.JSONArray()
+                                available.forEachIndexed { index, item -> if (selected[index]) steps.put(item.key) }
+                                if (steps.length() > 0) {
+                                    val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                                    val data = runCatching { org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty()) }
+                                        .getOrDefault(org.json.JSONObject())
+                                    data.put(name, steps)
+                                    prefs.edit().putString("workshop_macros_v1", data.toString()).apply()
+                                    openWorkshopMacros()
+                                } else Toast.makeText(this, "Selecione ao menos um comando.", Toast.LENGTH_SHORT).show()
+                            }.show()
+                    }
+                }.show()
+        })
+        val data = runCatching { org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty()) }
                             .getOrDefault(org.json.JSONObject())
                         val values = org.json.JSONArray()
                         steps.forEach { values.put(it.key) }
