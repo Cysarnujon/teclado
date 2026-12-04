@@ -3426,12 +3426,7 @@ class SuperKeyboardService : InputMethodService() {
         ))
         page.addView(previewFrame)
 
-        val components = listOf(
-            Triple("toolbar", "Barra horizontal", "Barra real de comandos da categoria selecionada"),
-            Triple("access", "Teclas de acesso", "Linha real de sugestões e atalhos"),
-            Triple("keyboard", "Teclado", "Layout atual de letras, números ou símbolos"),
-            Triple("tabs", "Abas", "Área de abas, quando estiver visível")
-        )
+        val components = WorkshopCatalog.sizeComponents
         var selected = "toolbar"
         val selectedLabel = TextView(this).apply {
             textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(ink)
@@ -3627,8 +3622,8 @@ class SuperKeyboardService : InputMethodService() {
             marksLayer.invalidate()
         }
         fun updateControls() {
-            val item = components.first { it.first == selected }
-            selectedLabel.text = item.second
+            val item = components.first { it.key == selected }
+            selectedLabel.text = item.label
             widthLabel.text = "Largura: ${workshopSizeValue(selected,"h")}%"
             heightLabel.text = "Altura: ${workshopSizeValue(selected,"v")}%"
             widthSeek.progress = workshopSizeValue(selected,"h") - 50
@@ -3687,7 +3682,7 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar os quatro componentes para 100%") {
             components.forEach { item ->
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                    .remove("workshop_size_${item.first}_h_v1").remove("workshop_size_${item.first}_v_v1").apply()
+                    .remove("workshop_size_${item.key}_h_v1").remove("workshop_size_${item.first}_v_v1").apply()
                 applyWorkshopSize(item.first, "h", 100); applyWorkshopSize(item.first, "v", 100)
             }
             selected = "toolbar"; renderPreview(); updateControls()
