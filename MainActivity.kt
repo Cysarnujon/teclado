@@ -275,6 +275,7 @@ class SuperKeyboardService : InputMethodService() {
     private var activeFontStyleName = ""
     private val activeInlineStyles = linkedSetOf<String>()
     private val fontCategories = listOf("Mais usados", "Favoritos", "Fontes reais", "Negrito", "Itálico", "Manuscritas", "Decorativas", "Monoespaçadas", "Pequenas", "Circundadas", "Símbolos", "Invertidas", "Espaçadas", "Efeitos", "Clássicas", "Modernas", "Fontes do Word")
+    private var activeFontCategory = "Mais usados"
     data class FontStyle(val name: String, val category: String, val transform: (String) -> String)
     data class OpenFontFamily(val name: String, val asset: String, val category: String)
     // Catálogo completo das 100 famílias TTF exclusivas do Teclado Barra Pro.
