@@ -4493,12 +4493,12 @@ class SuperKeyboardService : InputMethodService() {
     // ou símbolos decorativos no início do rótulo. Símbolos isolados continuam únicos.
     private fun commandDedupKey(label: String): String {
         val raw = label.trim()
-        val withoutDecoration = raw.replace(Regex("^[^\\\\p{L}\\\\p{N}]+"), "").trim()
+        val withoutDecoration = raw.replace(Regex("^[^\\p{L}\\p{N}]+"), "").trim()
         val candidate = if (withoutDecoration.isBlank()) raw else withoutDecoration
         return Normalizer.normalize(candidate.lowercase(Locale("pt", "BR")), Normalizer.Form.NFD)
-            .replace(Regex("\\\\p{M}+"), "")
-            .replace(Regex("[^\\\\p{L}\\\\p{N}]+"), " ")
-            .replace(Regex("\\\\s+"), " ").trim()
+            .replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .replace(Regex("\\s+"), " ").trim()
             .ifBlank { raw }
     }
 
