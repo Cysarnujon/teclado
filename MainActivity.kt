@@ -1324,9 +1324,9 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        val displayRows = if (keyLayer == 4) rows else loadCustomKeyRows(rows)
+        val displayRows = loadCustomKeyRows(rows)
         displayRows.forEach { rowKeys ->
-            val rowHeight = ((if (keyLayer == 4) keyHeight + 12 else rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: keyHeight } ?: keyHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)
+            val rowHeight = ((rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: (if (keyLayer == 4) keyHeight + 12 else keyHeight) } ?: keyHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -1348,7 +1348,7 @@ class SuperKeyboardService : InputMethodService() {
                     else -> 1f
                 }
                 val sizeKey = normalizeLayoutKey(key)
-                val widthPercent = if (keyLayer == 4) 100 else (customKeyWidths[sizeKey] ?: 100).coerceIn(50, 200)
+                val widthPercent = (customKeyWidths[sizeKey] ?: 100).coerceIn(50, 200)
                 val adjustedWeight = weight * widthPercent / 100f * workshopSizeValue("keyboard", "h") / 100f
                 val isSpecial = key in listOf("⇧","⇪","⌫","?123","123","1234","!?#","SHIFT","ABC","áé","🌐","😀","↵","=\\<","÷","×","−","+","%")
                 val palette = when (keyboardTheme) {
@@ -1426,7 +1426,7 @@ class SuperKeyboardService : InputMethodService() {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(((if (keyLayer == 4) rowHeight else customKeyHeights[sizeKey] ?: rowHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)), adjustedWeight).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, dp(((customKeyHeights[sizeKey] ?: rowHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)), adjustedWeight).apply {
                         gravity = Gravity.CENTER_VERTICAL
                         setMargins(0, 0, 0, 0)
                     }
@@ -4345,7 +4345,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun openKeyLayoutEditor() {
         layoutEditorActive = true
         layoutEditorOriginalLayer = keyLayer
-        layoutEditorLayer = keyLayer.coerceIn(0, 2)
+        layoutEditorLayer = keyLayer.coerceIn(0, 4)
         pendingKeyLayouts.clear()
         selectedLayoutPosition = null
         layoutEditorRows = captureRenderedKeyRows()
@@ -4372,7 +4372,7 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(intro)
 
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(0 to "Letras", 1 to "Símbolos", 2 to "Acentos").forEach { (layer, label) ->
+        listOf(0 to "Letras", 1 to "Números e símbolos", 2 to "Acentos", 3 to "Símbolos extras", 4 to "Numérico dedicado").forEach { (layer, label) ->
             val b = makeBarBtn(label, if (layoutEditorLayer == layer) "#2563EB" else "#334155") { }
             b.layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2), 0, dp(2), dp(6)) }
             b.setOnClickListener {
@@ -4390,7 +4390,7 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(modes)
 
         val previewTitle = TextView(this).apply {
-            text = "PRÉVIA DO TECLADO — ${listOf("Letras", "Símbolos", "Acentos")[layoutEditorLayer]}"
+            text = "PRÉVIA DO TECLADO — ${listOf("Letras", "Números e símbolos", "Acentos", "Símbolos extras", "Numérico dedicado")[layoutEditorLayer]}"
             setTextColor(Color.parseColor("#1D4ED8"))
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
@@ -4596,7 +4596,7 @@ class SuperKeyboardService : InputMethodService() {
             .setItems(names.toTypedArray()) { _, which ->
                 runCatching {
                     val snapshot = org.json.JSONObject(prefs.getString("custom_named_layout_${names[which]}", "{}") ?: "{}")
-                    for (layer in 0..2) {
+                    for (layer in 0..4) {
                         if (snapshot.has(layer.toString())) {
                             pendingKeyLayouts[layer] = jsonToRows(snapshot.getJSONArray(layer.toString()))
                         }
