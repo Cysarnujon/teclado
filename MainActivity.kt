@@ -3544,8 +3544,8 @@ class SuperKeyboardService : InputMethodService() {
         var verticalMark = 50
         val marksLayer = object : View(this) {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.RED; strokeWidth = dp(1.5f).toFloat()
-                style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(6f).toFloat(), dp(4f).toFloat()), 0f)
+                color = Color.RED; strokeWidth = dp(2).toFloat()
+                style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(6).toFloat(), dp(4).toFloat()), 0f)
             }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
