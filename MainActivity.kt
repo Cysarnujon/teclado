@@ -605,12 +605,12 @@ class SuperKeyboardService : InputMethodService() {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             minimumHeight = dp(120)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
         }
         dropdownGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(2), dp(2), dp(2)) }
         dpScroll.addView(dropdownGrid)
         ribbonBody.addView(dpScroll)
-        dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
         root.addView(dropdownPanel)
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
@@ -4310,7 +4310,9 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(258)
         )
-        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210))
+        ribbonBody.requestLayout()
+        dropdownGrid.requestLayout()
         ctxScroll.visibility = View.GONE
         candidateScroll.visibility = View.GONE
         tabsScroll.visibility = View.GONE
