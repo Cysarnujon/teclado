@@ -24,6 +24,10 @@ import android.os.VibrationEffect
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.text.TextUtils
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.BackgroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -1163,7 +1167,29 @@ class SuperKeyboardService : InputMethodService() {
         var output = txt
         fontStyles.firstOrNull { it.name == activeFontStyleName }?.let { output = it.transform(output) }
         activeInlineStyles.forEach { style -> output = inlineTransform(style, output) }
-        commitText(output)
+
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val textColor = prefs.getString("last_text_color", null)
+        val backgroundColor = prefs.getString("last_text_background_color", null)
+        if (textColor.isNullOrBlank() && (backgroundColor.isNullOrBlank() || backgroundColor == "transparent")) {
+            commitText(output)
+            return
+        }
+
+        val styled = SpannableString(output)
+        if (output.isNotEmpty()) {
+            textColor?.let { hex ->
+                runCatching { Color.parseColor(hex) }.getOrNull()?.let { color ->
+                    styled.setSpan(ForegroundColorSpan(color), 0, styled.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            backgroundColor?.takeIf { it != "transparent" }?.let { hex ->
+                runCatching { Color.parseColor(hex) }.getOrNull()?.let { color ->
+                    styled.setSpan(BackgroundColorSpan(color), 0, styled.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+        }
+        currentInputConnection?.commitText(styled, 1)
     }
 
     private fun getFullFieldText(): String {
@@ -5453,18 +5479,34 @@ class SuperKeyboardService : InputMethodService() {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val key = if (type == "text_color") "last_text_color" else "last_text_background_color"
         prefs.edit().putString(key, value).apply()
-        val payload = Bundle().apply {
-            putString("type", type)
-            putString("value", value)
+
+        val ic = currentInputConnection
+        val selected = ic?.getSelectedText(0)?.toString()
+        if (!selected.isNullOrEmpty()) {
+            val styled = SpannableString(selected)
+            if (value != "transparent" || type != "background_color") {
+                val color = runCatching { Color.parseColor(value) }.getOrNull()
+                if (color != null) {
+                    val span = if (type == "text_color") ForegroundColorSpan(color) else BackgroundColorSpan(color)
+                    styled.setSpan(span, 0, styled.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            ic.commitText(styled, 1)
+            val payload = Bundle().apply {
+                putString("type", type)
+                putString("value", value)
+            }
+            ic.performPrivateCommand("com.wordkeyboard.ACTION_CMD", payload)
+            return
         }
-        val handled = currentInputConnection?.performPrivateCommand("com.wordkeyboard.ACTION_CMD", payload) == true
-        if (!handled) {
-            Toast.makeText(
-                this,
-                "Cor selecionada. O aplicativo atual precisa aceitar o comando de texto rico do Teclado para aplicar a cor.",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+
+        Toast.makeText(
+            this,
+            if (value == "transparent" && type == "background_color")
+                "Fundo removido para as próximas letras."
+            else "Cor definida para as próximas letras.",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     // Paleta nativa: cores básicas, pastéis, escuras, recentes, favoritas e HEX personalizado.
