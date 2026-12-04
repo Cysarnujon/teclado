@@ -14,7 +14,11 @@ import android.content.ClipDescription
 import android.net.Uri
 import android.media.AudioManager
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
@@ -4485,70 +4489,153 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     // Ícones compactos para os comandos; o nome completo fica na descrição acessível.
-    private fun ribbonCommandIcon(label: String): String {
-        val value = label.lowercase(Locale("pt", "BR"))
-            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    private fun ribbonIconKind(label: String): String {
+        val v = label.lowercase(Locale("pt", "BR")).replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
         return when {
-            "negrito" in value -> "B"
-            "itálico" in value || "italico" in value -> "𝑖"
-            "sublinhado" in value -> "U̲"
-            "tachado" in value || "riscado" in value -> "S̶"
-            "copiar" in value -> "▣"
-            "recortar" in value -> "✂"
-            "colar" in value -> "📋"
-            "selecionar tudo" in value -> "▧"
-            "desfazer" in value -> "↶"
-            "refazer" in value -> "↷"
-            "marcador" in value && "lista" in value -> "☷"
-            "numerada" in value || "numeração" in value || "numeracao" in value -> "1≡"
-            "pendente" in value || "feita" in value || "andamento" in value || "checklist" in value -> "☑"
-            "recuo" in value -> "↦"
-            "espaço" in value || "espaco" in value -> "↕"
-            "citação" in value || "citacao" in value -> "❞"
-            "centralizar" in value || "centraliz" in value -> "≡"
-            "alinha à esquerda" in value || "alinhar à esquerda" in value -> "⇤"
-            "alinha à direita" in value || "alinhar à direita" in value -> "⇥"
-            "justificar" in value -> "☰"
-            "fonte" in value -> "𝑨"
-            "limpar estilo" in value -> "T×"
-            "sobrescrito" in value -> "x²"
-            "subscrito" in value -> "x₂"
-            "maiúscula" in value || "maiuscula" in value -> "AA"
-            "minúscula" in value || "minuscula" in value -> "aa"
-            "destaque" in value -> "▰"
-            "código" in value || "codigo" in value -> "</>"
-            "imagem" in value || "foto" in value -> "▣"
-            "vídeo" in value || "video" in value -> "▶"
-            "áudio" in value || "audio" in value -> "♫"
-            "arquivo" in value || "anexo" in value -> "📎"
-            "link" in value || "hiperlink" in value -> "🔗"
-            "tabela" in value -> "▦"
-            "calendário" in value || "calendario" in value -> "▣"
-            "equação" in value || "equacao" in value || "integral" in value || "bhaskara" in value -> "∑"
-            "símbolo" in value || "simbolo" in value -> "Ω"
-            "diagrama" in value || "mermaid" in value -> "◇"
-            "tag" in value -> "#"
-            "yaml" in value || "metadado" in value -> "{ }"
-            "rodapé" in value || "rodape" in value -> "¹"
-            "quebra de página" in value || "quebra de pagina" in value -> "¶"
-            "comentário" in value || "comentario" in value -> "💬"
-            "revisar" in value || "correção" in value || "correcao" in value -> "✓"
-            "ler texto" in value || "voz" in value -> "◖"
-            "traduzir" in value -> "文"
-            "editar" in value -> "✎"
-            "inteligência" in value || "inteligencia" in value || value == "ia" -> "✧"
-            "copiados" in value || "histórico" in value || "historico" in value -> "▤"
-            "lista" in value || "marcador" in value -> "☷"
-            "linha" in value || "separador" in value || "divisor" in value -> "⫶"
-            "inverter" in value -> "⇅"
-            "contar" in value || "palavras" in value -> "≣"
-            "parar" in value -> "■"
-            else -> value.split(" ").firstOrNull()?.take(2)?.uppercase(Locale("pt", "BR")) ?: "•"
+            "negrito" in v -> "bold"
+            "itálico" in v || "italico" in v -> "italic"
+            "sublinhado" in v -> "underline"
+            "tachado" in v || "riscado" in v -> "strike"
+            "copiar" in v || "selecionar tudo" in v -> "copy"
+            "recortar" in v -> "cut"
+            "colar" in v -> "paste"
+            "desfazer" in v -> "undo"
+            "refazer" in v -> "redo"
+            "numerada" in v || "numeração" in v || "numeracao" in v -> "numbered"
+            "lista" in v || "marcador" in v -> "list"
+            "checklist" in v || "pendente" in v || "feita" in v || "andamento" in v -> "check"
+            "recuo" in v -> "indent"
+            "espaço" in v || "espaco" in v || "tamanho" in v -> "spacing"
+            "citação" in v || "citacao" in v -> "quote"
+            "centralizar" in v || "centraliz" in v -> "center"
+            "esquerda" in v -> "left"
+            "direita" in v -> "right"
+            "justificar" in v -> "justify"
+            "fonte" in v || v == "fontes" -> "font"
+            "limpar estilo" in v -> "clear"
+            "sobrescrito" in v -> "sup"
+            "subscrito" in v -> "sub"
+            "maiúscula" in v || "maiuscula" in v -> "upper"
+            "minúscula" in v || "minuscula" in v -> "lower"
+            "destaque" in v -> "highlight"
+            "código" in v || "codigo" in v -> "code"
+            "imagem" in v || "foto" in v -> "image"
+            "vídeo" in v || "video" in v -> "video"
+            "áudio" in v || "audio" in v -> "audio"
+            "arquivo" in v || "anexo" in v -> "attach"
+            "link" in v || "hiperlink" in v -> "link"
+            "tabela" in v -> "table"
+            "calendário" in v || "calendario" in v -> "calendar"
+            "equação" in v || "equacao" in v || "integral" in v || "bhaskara" in v -> "equation"
+            "símbolo" in v || "simbolo" in v -> "symbol"
+            "diagrama" in v || "mermaid" in v -> "diagram"
+            "tag" in v -> "tag"
+            "yaml" in v || "metadado" in v -> "metadata"
+            "rodapé" in v || "rodape" in v -> "footnote"
+            "quebra de página" in v || "quebra de pagina" in v -> "page"
+            "comentário" in v || "comentario" in v -> "comment"
+            "revisar" in v || "correção" in v || "correcao" in v -> "review"
+            "ler texto" in v || "voz" in v -> "voice"
+            "traduzir" in v -> "translate"
+            "editar" in v -> "edit"
+            "inteligência" in v || "inteligencia" in v || v == "ia" -> "ai"
+            "copiados" in v || "histórico" in v || "historico" in v -> "history"
+            "linha" in v || "separador" in v || "divisor" in v -> "divider"
+            "inverter" in v || "alternar" in v || "trocar" in v || "converter" in v -> "swap"
+            "contar" in v || "palavras" in v -> "count"
+            "parar" in v -> "stop"
+            "faixa" in v -> "ribbon"
+            "ajustes" in v || "configura" in v -> "settings"
+            "adicionar" in v -> "add"
+            "buscar" in v -> "search"
+            "próxima" in v || "proxima" in v -> "next"
+            "cor" in v -> "palette"
+            "todos os comandos" in v -> "all"
+            else -> "tool"
         }
     }
 
+    private fun ribbonIconDrawable(label: String, color: Int, size: Int = dp(22)): Drawable {
+        val kind = ribbonIconKind(label)
+        return object : Drawable() {
+            private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                style = Paint.Style.STROKE
+                strokeWidth = 1.9f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; style = Paint.Style.FILL }
+            private val path = Path()
+            override fun draw(canvas: Canvas) {
+                val bounds = bounds
+                val save = canvas.save()
+                canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+                canvas.scale(bounds.width()/24f, bounds.height()/24f)
+                fun l(x:Float,y:Float,x2:Float,y2:Float)=canvas.drawLine(x,y,x2,y2,p)
+                fun r(x:Float,y:Float,x2:Float,y2:Float)=canvas.drawRoundRect(x,y,x2,y2,1.5f,1.5f,p)
+                fun c(x:Float,y:Float,rad:Float)=canvas.drawCircle(x,y,rad,p)
+                fun t(value:String,x:Float,y:Float,sz:Float=16f){fill.textSize=sz;fill.typeface=Typeface.DEFAULT_BOLD;canvas.drawText(value,x,y,fill)}
+                when(kind) {
+                    "bold" -> t("B",5f,19f,19f)
+                    "italic" -> { p.textSize=18f;p.typeface=Typeface.create(Typeface.DEFAULT,Typeface.ITALIC);canvas.drawText("I",9f,19f,p);p.textSize=0f }
+                    "underline" -> { t("U",5f,17f);l(5f,20f,19f,20f) }
+                    "strike" -> { t("S",5f,18f);l(4f,12f,20f,12f) }
+                    "copy" -> { r(7f,4f,19f,17f);r(4f,8f,16f,21f) }
+                    "cut" -> { c(6f,17f,2.5f);c(17f,17f,2.5f);l(8f,15f,19f,5f);l(8f,5f,17f,15f) }
+                    "paste" -> { r(5f,6f,19f,21f);r(9f,3f,15f,8f);l(8f,12f,16f,12f);l(8f,16f,16f,16f) }
+                    "undo","redo" -> { path.reset();if(kind=="undo"){path.moveTo(8f,6f);path.lineTo(3f,6f);path.lineTo(7f,2f);path.moveTo(3f,6f);path.cubicTo(19f,3f,22f,12f,17f,20f)}else{path.moveTo(16f,6f);path.lineTo(21f,6f);path.lineTo(17f,2f);path.moveTo(21f,6f);path.cubicTo(5f,3f,2f,12f,7f,20f)};canvas.drawPath(path,p) }
+                    "list","numbered","check" -> { for(i in 0..2){val y=5f+i*7f;if(kind=="numbered")t((i+1).toString(),2f,y+5f,8f)else if(kind=="check"){r(2f,y,7f,y+5f);l(3f,y+2f,4f,y+4f);l(4f,y+4f,6f,y+1f)}else c(4f,y+2.5f,1f);l(10f,y+2.5f,21f,y+2.5f)} }
+                    "indent" -> { l(10f,5f,21f,5f);l(10f,12f,21f,12f);l(10f,19f,21f,19f);l(3f,9f,7f,12f);l(7f,12f,3f,15f) }
+                    "spacing" -> { l(12f,3f,12f,21f);l(8f,7f,12f,3f);l(12f,3f,16f,7f);l(8f,17f,12f,21f);l(12f,21f,16f,17f) }
+                    "quote" -> t("“ ”",1f,18f,15f)
+                    "center","left","right","justify" -> { for(i in 0..3){val w=if(kind=="justify")18f else listOf(18f,13f,16f,10f)[i];val x=when(kind){"center"->(24f-w)/2f;"right"->24f-w;else->3f};l(x,5f+i*5f,x+w,5f+i*5f)} }
+                    "font","upper","lower" -> { t(if(kind=="upper")"AA" else if(kind=="lower")"aa" else "A",2f,18f,if(kind=="font")19f else 13f);if(kind=="font")l(4f,21f,19f,21f) }
+                    "clear" -> { t("T",3f,18f,18f);l(15f,5f,21f,11f);l(21f,5f,15f,11f) }
+                    "sup","sub" -> { t("x",3f,19f,17f);t("2",14f,if(kind=="sup")9f else 22f,9f) }
+                    "highlight" -> { r(3f,5f,21f,18f);l(4f,20f,20f,20f) }
+                    "code" -> { t("<",1f,17f,16f);t("/",9f,19f,13f);t(">",16f,17f,16f) }
+                    "image" -> { r(2f,4f,22f,20f);path.reset();path.moveTo(4f,17f);path.lineTo(9f,11f);path.lineTo(13f,15f);path.lineTo(17f,9f);path.lineTo(21f,15f);canvas.drawPath(path,p);c(17f,8f,1.3f) }
+                    "video" -> { r(2f,5f,22f,19f);path.reset();path.moveTo(9f,8f);path.lineTo(17f,12f);path.lineTo(9f,16f);path.close();canvas.drawPath(path,fill) }
+                    "audio" -> { val hs=floatArrayOf(5f,11f,17f,9f,14f,6f);hs.forEachIndexed{i,h->l(3f+i*3.5f,12f-h/2,3f+i*3.5f,12f+h/2)} }
+                    "attach" -> { path.reset();path.moveTo(15f,6f);path.lineTo(8f,14f);path.cubicTo(4f,18f,10f,22f,14f,18f);path.lineTo(20f,11f);path.cubicTo(24f,7f,19f,2f,15f,6f);canvas.drawPath(path,p) }
+                    "link" -> { canvas.drawOval(android.graphics.RectF(2f,7f,14f,17f),p);canvas.drawOval(android.graphics.RectF(10f,7f,22f,17f),p);l(8f,12f,16f,12f) }
+                    "table" -> { r(2f,4f,22f,20f);l(2f,10f,22f,10f);l(2f,15f,22f,15f);l(9f,4f,9f,20f);l(16f,4f,16f,20f) }
+                    "calendar" -> { r(3f,5f,21f,21f);l(3f,9f,21f,9f);l(8f,3f,8f,7f);l(16f,3f,16f,7f);c(8f,14f,1f);c(13f,14f,1f);c(18f,14f,1f) }
+                    "equation","symbol" -> t(if(kind=="symbol")"Ω" else "∑",2f,19f,19f)
+                    "diagram" -> { r(2f,3f,10f,9f);r(14f,15f,22f,21f);r(2f,15f,10f,21f);l(6f,9f,6f,12f);l(6f,12f,18f,12f);l(18f,12f,18f,15f) }
+                    "tag" -> { path.reset();path.moveTo(3f,5f);path.lineTo(14f,5f);path.lineTo(22f,12f);path.lineTo(14f,20f);path.lineTo(3f,20f);path.close();canvas.drawPath(path,p);c(7f,9f,1f) }
+                    "metadata" -> { t("{",1f,18f,18f);t("}",14f,18f,18f) }
+                    "footnote" -> { t("T",2f,18f,17f);t("1",15f,9f,9f) }
+                    "page" -> { l(3f,5f,21f,5f);l(3f,19f,21f,19f);l(12f,8f,12f,16f);l(9f,13f,12f,16f);l(15f,13f,12f,16f) }
+                    "comment" -> { r(2f,3f,22f,17f);l(7f,17f,5f,21f);l(5f,21f,12f,17f);c(8f,10f,0.7f);c(12f,10f,0.7f);c(16f,10f,0.7f) }
+                    "review" -> { path.reset();path.moveTo(3f,12f);path.lineTo(9f,18f);path.lineTo(21f,5f);canvas.drawPath(path,p) }
+                    "voice" -> { r(8f,3f,16f,15f);path.reset();path.moveTo(5f,11f);path.cubicTo(5f,22f,19f,22f,19f,11f);canvas.drawPath(path,p);l(12f,19f,12f,22f) }
+                    "translate" -> { c(12f,12f,9f);l(3f,12f,21f,12f);path.reset();path.moveTo(12f,3f);path.cubicTo(6f,8f,6f,16f,12f,21f);path.moveTo(12f,3f);path.cubicTo(18f,8f,18f,16f,12f,21f);canvas.drawPath(path,p) }
+                    "edit" -> { path.reset();path.moveTo(4f,17f);path.lineTo(16f,5f);path.lineTo(20f,9f);path.lineTo(8f,21f);path.lineTo(3f,22f);path.close();canvas.drawPath(path,p) }
+                    "ai" -> { l(12f,2f,12f,22f);l(2f,12f,22f,12f);l(5f,5f,19f,19f);l(19f,5f,5f,19f);c(12f,12f,3f) }
+                    "history" -> { c(12f,12f,9f);l(12f,6f,12f,12f);l(12f,12f,17f,15f) }
+                    "divider" -> { l(4f,5f,4f,19f);l(12f,5f,12f,19f);l(20f,5f,20f,19f) }
+                    "swap" -> { l(3f,8f,20f,8f);l(16f,4f,20f,8f);l(16f,12f,20f,8f);l(21f,16f,4f,16f);l(8f,12f,4f,16f);l(8f,20f,4f,16f) }
+                    "count" -> { for(i in 0..3)l(4f,5f+i*5f,20f-(i%2)*5f,5f+i*5f) }
+                    "stop" -> canvas.drawRect(5f,5f,19f,19f,fill)
+                    "ribbon" -> { l(4f,8f,12f,16f);l(12f,16f,20f,8f) }
+                    "settings" -> { c(12f,12f,7f);c(12f,12f,2.5f);for(i in 0..7){val a=i*Math.PI/4;l((12+9*kotlin.math.cos(a)).toFloat(),(12+9*kotlin.math.sin(a)).toFloat(),(12+11*kotlin.math.cos(a)).toFloat(),(12+11*kotlin.math.sin(a)).toFloat())} }
+                    "add" -> { l(12f,4f,12f,20f);l(4f,12f,20f,12f) }
+                    "search" -> { c(10f,10f,6f);l(14f,14f,21f,21f) }
+                    "palette" -> { c(12f,12f,9f);c(8f,8f,1f);c(15f,7f,1f);c(17f,13f,1f) }
+                    "next" -> { path.reset();path.moveTo(8f,4f);path.lineTo(17f,12f);path.lineTo(8f,20f);canvas.drawPath(path,p) }
+                    else -> { r(3f,3f,10f,10f);r(14f,3f,21f,10f);r(3f,14f,10f,21f);r(14f,14f,21f,21f) }
+                }
+                canvas.restoreToCount(save)
+            }
+            override fun setAlpha(alpha:Int){p.alpha=alpha;fill.alpha=alpha;invalidateSelf()}
+            override fun setColorFilter(filter:android.graphics.ColorFilter?){p.colorFilter=filter;fill.colorFilter=filter;invalidateSelf()}
+            @Deprecated("Deprecated in Java") override fun getOpacity():Int=android.graphics.PixelFormat.TRANSLUCENT
+            override fun getIntrinsicWidth():Int=size
+            override fun getIntrinsicHeight():Int=size
+        }
+    }
     // Mantém uma única geometria para a Faixa em todos os estados e categorias.
     // A área de comandos ocupa 100% do FrameLayout; o seletor é desenhado por cima.
     private fun enforceRibbonGeometry() {
@@ -4813,14 +4900,12 @@ class SuperKeyboardService : InputMethodService() {
                             layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f).apply {
                                 setMargins(dp(3), dp(3), dp(3), dp(3))
                             }
-                            addView(TextView(this@SuperKeyboardService).apply {
-                                text = ribbonCommandIcon(label)
-                                gravity = Gravity.CENTER
-                                textSize = 20f
-                                setTextColor(Color.BLACK)
-                                setTypeface(null, Typeface.BOLD)
+                            addView(ImageView(this@SuperKeyboardService).apply {
+                                setImageDrawable(ribbonIconDrawable(label, Color.BLACK, dp(22)))
+                                scaleType = ImageView.ScaleType.CENTER
+                                contentDescription = label
                             }, LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, dp(23)
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(25)
                             ))
                             addView(TextView(this@SuperKeyboardService).apply {
                                 text = label
@@ -5000,11 +5085,12 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.removeAllViews()
 
         fun addAction(icon: String, description: String, background: String, width: Int = 46, action: () -> Unit) {
-            val button = makeBarBtn(icon, background) { action() }.apply {
+            val button = makeBarBtn("", background) { action() }.apply {
                 setTextColor(labelColor)
-                textSize = 23f
-                typeface = Typeface.DEFAULT_BOLD
+                textSize = 12f
                 gravity = Gravity.CENTER
+                setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(description, labelColor, dp(23)), null, null)
+                compoundDrawablePadding = 0
                 maxLines = 1
                 includeFontPadding = false
                 minWidth = 0
@@ -5066,7 +5152,7 @@ class SuperKeyboardService : InputMethodService() {
 
         // Mostra os comandos da categoria ativa; a faixa continua rolável horizontalmente.
         categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty().forEach { item ->
-            addAction(ribbonCommandIcon(item.label), item.label, buttonBg, 48) {
+            addAction(item.label, item.label, buttonBg, 48) {
                 item.action()
             }
         }
@@ -5109,9 +5195,11 @@ class SuperKeyboardService : InputMethodService() {
                 setPadding(dp(7), dp(12), dp(7), dp(5))
             })
             items.forEach { item ->
-                val button = makeBarBtn("${ribbonCommandIcon(item.label)}  ${item.label}", if (light) "#F1F3F4" else "#292C33", ink) {
+                val button = makeBarBtn("  ${item.label}", if (light) "#F1F3F4" else "#292C33", ink) {
                     item.action()
                 }.apply {
+                    setCompoundDrawablesWithIntrinsicBounds(ribbonIconDrawable(item.label, ink, dp(20)), null, null, null)
+                    compoundDrawablePadding = dp(8)
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     textSize = 13f
                     layoutParams = LinearLayout.LayoutParams(
