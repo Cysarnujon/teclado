@@ -568,13 +568,14 @@ class SuperKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.MATCH_PARENT)
         }
         ribbonCategorySelector = Button(this).apply {
-            text = ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
+            text = "☷"
             isAllCaps = false
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(dp(4), 0, dp(4), 0)
+            setPadding(0, 0, 0, 0)
+            contentDescription = "Selecionar categoria"
             minHeight = dp(36)
-            layoutParams = LinearLayout.LayoutParams(dp(124), dp(38)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
                 setMargins(dp(1), dp(2), dp(1), dp(4))
             }
             setOnClickListener {
@@ -584,7 +585,7 @@ class SuperKeyboardService : InputMethodService() {
                     dp(124),
                     if (ribbonCategoriesExpanded) dp(142) else 0
                 )
-                text = if (ribbonCategoriesExpanded) "Categorias  ▴" else ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
+                text = if (ribbonCategoriesExpanded) "▴" else "☷"
             }
         }
         ribbonCategoryColumn.addView(ribbonCategorySelector)
@@ -4135,7 +4136,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel.setBackgroundColor(surface)
         dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
         dropdownTitle.setTextColor(ink)
-        ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "Categorias  ▴" else ribbonCategoryLabel(activeRibbonCategory) + "  ▾"
+        ribbonCategorySelector.text = if (ribbonCategoriesExpanded) "▴" else "☷"
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
         ribbonCategoryScroll.layoutParams = LinearLayout.LayoutParams(
             dp(124),
