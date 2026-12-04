@@ -1065,7 +1065,11 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun transformSel(fn: (String) -> String) {
         val ic = currentInputConnection ?: return
-        val selected = ic.getSelectedText(0)?.toString() ?: return
+        val selected = ic.getSelectedText(0)?.toString()
+        if (selected.isNullOrEmpty()) {
+            Toast.makeText(this, "Selecione um texto primeiro para usar este comando", Toast.LENGTH_SHORT).show()
+            return
+        }
         ic.commitText(fn(selected), 1)
     }
 
