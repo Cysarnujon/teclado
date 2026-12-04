@@ -4080,9 +4080,9 @@ class SuperKeyboardService : InputMethodService() {
         try {
             // Guarda a altura real da janela antes de ocultar as teclas. Como a raiz usa WRAP_CONTENT,
             // sem esta reserva o Android mede apenas a Faixa e reduz a janela do IME.
-            ribbonExpandedHeightPx = inputRootView.height.takeIf { it > 0 }
-                ?: (toolsScroll.height + keysContainer.height + inputRootView.paddingTop + inputRootView.paddingBottom)
-            if (ribbonExpandedHeightPx > 0) inputRootView.minimumHeight = ribbonExpandedHeightPx
+            ribbonExpandedHeightPx = inputRootView?.height?.takeIf { it > 0 }
+                ?: (toolsScroll.height + keysContainer.height + (inputRootView?.paddingTop ?: 0) + (inputRootView?.paddingBottom ?: 0))
+            if (ribbonExpandedHeightPx > 0) inputRootView?.minimumHeight = ribbonExpandedHeightPx
             ribbonExpanded = true
             ribbonCategoriesExpanded = false
             activeRibbonCategory = "texto"
@@ -4106,7 +4106,7 @@ class SuperKeyboardService : InputMethodService() {
             ribbonExpanded = false
             ribbonCategoriesExpanded = false
             ribbonExpandedHeightPx = 0
-            inputRootView.minimumHeight = 0
+            inputRootView?.minimumHeight = 0
             ribbonCategoryScroll.visibility = View.GONE
             dropdownPanel.visibility = View.GONE
             tabsScroll.visibility = View.GONE
@@ -4187,7 +4187,7 @@ class SuperKeyboardService : InputMethodService() {
     // A área de comandos ocupa 100% do FrameLayout; o seletor é desenhado por cima.
     private fun enforceRibbonGeometry() {
         val preservedWindowHeight = if (ribbonExpandedHeightPx > 0) {
-            (ribbonExpandedHeightPx - inputRootView.paddingBottom).coerceAtLeast(dp(258))
+            (ribbonExpandedHeightPx - (inputRootView?.paddingBottom ?: 0)).coerceAtLeast(dp(258))
         } else dp(258)
         val ribbonHeaderHeight = dp(48)
         dropdownPanel.layoutParams = LinearLayout.LayoutParams(
