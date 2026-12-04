@@ -218,7 +218,7 @@ class SuperKeyboardService : InputMethodService() {
     private val clipboardListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     private var activeTabId = "texto"
-    private var activeRibbonCategory = "home"
+    private var activeRibbonCategory = "texto"
     private var openDropdownTitle = ""
     private var settingsPageActive = false
     private var viewModeSelects = true
