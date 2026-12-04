@@ -2648,7 +2648,7 @@ class SuperKeyboardService : InputMethodService() {
             ))
         )),
         FuncTab("referencias", "Referências", emptyList(), listOf(
-            ToolGroup("Citações & Mala ▾", listOf(
+            ToolGroup("Citações e modelos ▾", listOf(
                 "📚 ABNT" to { commitText("(AUTOR, 2026, p. 12) ") },
                 "📚 APA" to { commitText("(Author, 2026) ") },
                 "[^1] Rodapé" to { commitText("[^1]") },
@@ -4396,16 +4396,16 @@ class SuperKeyboardService : InputMethodService() {
                             setPadding(dp(2), dp(2), dp(2), dp(2))
                             background = GradientDrawable().apply {
                                 setColor(if (light) Color.WHITE else Color.parseColor("#292D36"))
-                                cornerRadius = dp(10).toFloat()
+                                cornerRadius = dp(12).toFloat()
                                 setStroke(dp(1), line)
                             }
-                            layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply {
-                                setMargins(dp(2), dp(2), dp(2), dp(2))
+                            layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f).apply {
+                                setMargins(dp(3), dp(3), dp(3), dp(3))
                             }
                             addView(TextView(this@SuperKeyboardService).apply {
                                 text = ribbonCommandIcon(label)
                                 gravity = Gravity.CENTER
-                                textSize = 17f
+                                textSize = 20f
                                 setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#8AB4F8"))
                                 setTypeface(null, Typeface.BOLD)
                             }, LinearLayout.LayoutParams(
@@ -4429,7 +4429,7 @@ class SuperKeyboardService : InputMethodService() {
                         row.addView(tile)
                     }
                     repeat(4 - entries.size) {
-                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(58), 1f))
+                        row.addView(View(this), LinearLayout.LayoutParams(0, dp(60), 1f))
                     }
                     dropdownGrid.addView(row)
                 }
@@ -4491,77 +4491,6 @@ class SuperKeyboardService : InputMethodService() {
                 else -> "Inteligência artificial"
             }
             add(category, item)
-        }
-        fun pending(category: String, id: String, label: String) {
-            add(category, ToolbarActionItem("catalog:$id", label, {
-                Toast.makeText(
-                    this,
-                    "Este recurso depende do aplicativo de edição ou de uma integração ainda não disponível no teclado.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }, "external"))
-        }
-        listOf(
-            "Edição e formatação" to listOf(
-                "Duplicar texto", "Mover texto", "Colar sem formatação", "Colar mantendo formatação",
-                "Inserir quebra de seção", "Cor do texto", "Cor de destaque", "Tamanho da fonte",
-                "Espaçamento entre caracteres", "Copiar formatação", "Aplicar formatação",
-                "Sombra de texto", "Contorno de texto", "Texto em colunas", "Texto vertical"
-            ),
-            "Parágrafos e listas" to listOf(
-                "Alinhar à esquerda", "Centralizar parágrafo", "Alinhar à direita", "Justificar",
-                "Espaçamento entre linhas", "Espaçamento antes do parágrafo", "Espaçamento depois do parágrafo",
-                "Lista multinível", "Aumentar nível da lista", "Diminuir nível da lista",
-                "Classificar texto", "Mostrar caracteres ocultos", "Remover espaços duplicados",
-                "Remover linhas vazias", "Selecionar parágrafo"
-            ),
-            "Revisão e acessibilidade" to listOf(
-                "Verificar gramática", "Corrigir pontuação", "Corrigir concordância", "Corrigir acentuação",
-                "Sinônimos", "Antônimos", "Dicionário", "Detectar idioma", "Comparar textos",
-                "Identificar repetições", "Identificar erros de digitação", "Controlar alterações",
-                "Aceitar alterações", "Rejeitar alterações", "Inserir comentário"
-            ),
-            "Inserção e símbolos" to listOf(
-                "Inserir imagem", "Inserir hiperlink", "Inserir caixa de texto", "Inserir formas",
-                "Inserir assinatura", "Inserir caractere especial", "Inserir equação", "Inserir nota",
-                "Inserir quebra de página real", "Inserir quebra de linha"
-            ),
-            "Documentos e referências" to listOf(
-                "Cabeçalho", "Rodapé", "Número de página", "Sumário automático", "Atualizar sumário",
-                "Criar índice", "Nota de rodapé real", "Nota de fim", "Criar citação",
-                "Bibliografia automática", "Inserir legenda", "Referência cruzada", "Criar marcador",
-                "Modelo de documento", "Formulário preenchível"
-            ),
-            "Inteligência artificial" to listOf(
-                "Corrigir texto com IA", "Reescrever texto", "Melhorar escrita", "Simplificar texto",
-                "Expandir texto", "Resumir texto", "Alterar tom da escrita", "Tornar texto profissional",
-                "Tornar texto formal", "Tornar texto informal", "Transformar em tópicos",
-                "Transformar tópicos em texto", "Criar introdução", "Criar conclusão",
-                "Criar títulos", "Gerar ideias", "Continuar escrita", "Explicar texto",
-                "Traduzir mantendo o sentido", "Adaptar para e-mail", "Adaptar para relatório"
-            ),
-            "Produtividade e textos rápidos" to listOf(
-                "Textos favoritos", "Frases prontas", "Respostas rápidas", "Assinaturas",
-                "Modelos de mensagens", "Modelos de e-mail", "Modelos de documentos",
-                "Expansor de abreviações", "Atalhos personalizados", "Blocos reutilizáveis",
-                "Histórico de textos copiados", "Fixar textos importantes", "Notas rápidas"
-            ),
-            "Símbolos e caracteres" to listOf(
-                "Símbolos matemáticos", "Símbolos monetários", "Símbolos técnicos", "Símbolos científicos",
-                "Letras gregas", "Setas", "Frações", "Números especiais", "Caracteres Unicode",
-                "Espaços especiais", "Travessões", "Aspas especiais", "Copyright e marca registrada"
-            ),
-            "Edição e navegação" to listOf(
-                "Ir para o início do texto", "Ir para o final do texto", "Palavra anterior",
-                "Palavra seguinte", "Parágrafo anterior", "Próximo parágrafo", "Navegar entre títulos",
-                "Navegar entre comentários", "Navegar entre alterações", "Histórico de edição",
-                "Painel de navegação", "Atalhos de edição", "Favoritar ferramenta"
-            )
-        ).forEach { (category, labels) ->
-            labels.forEachIndexed { index, label ->
-                val id = category.hashCode().toString() + "_" + index
-                pending(category, id, label)
-            }
         }
         return categories.map { it.key to it.value.toList() }
     }
