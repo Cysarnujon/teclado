@@ -2616,6 +2616,8 @@ class SuperKeyboardService : InputMethodService() {
                     "☑ Selecionar Tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) }
                 )),
                 ToolGroup("Estilos do texto ▾", listOf(
+                    "Aa Fontes" to { toggleRibbonPicker("fontes") },
+                    "↕ Tamanho da fonte" to { toggleRibbonPicker("tamanho") },
                     "Limpar estilo" to { transformSel { stripUnicodeStyles(it) } }
                 )),
                 ToolGroup("Texto+ ▾", listOf(
