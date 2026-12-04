@@ -2616,6 +2616,10 @@ class SuperKeyboardService : InputMethodService() {
                     "↕ Tamanho da fonte" to { showRibbonPickerPanel("tamanho") },
                     "Limpar estilo" to { transformSel { stripUnicodeStyles(it) } }
                 )),
+                ToolGroup("Cor ▾", listOf(
+                    "🅰 Cor da letra" to { showTextColorPicker("text_color") },
+                    "🅰 Cor de fundo" to { showTextColorPicker("background_color") }
+                )),
                 ToolGroup("Texto+ ▾", listOf(
                     "ˣ² Sobrescrito" to { transformSel { toSuperscript(it) } },
                     "ₓ₂ Subscrito" to { transformSel { toSubscript(it) } },
@@ -4828,6 +4832,28 @@ class SuperKeyboardService : InputMethodService() {
         addAction("Aa", "Fontes", buttonBg, 54) { showRibbonPickerPanel("fontes") }
         addAction("↕", "Tamanho da fonte", buttonBg, 48) { showRibbonPickerPanel("tamanho") }
 
+        fun addColorAction(background: String, foreground: Int, description: String, type: String) {
+            val button = makeBarBtn("A", background, foreground) {
+                showTextColorPicker(type)
+            }.apply {
+                textSize = 22f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = dp(42)
+                contentDescription = description
+                tooltipText = description
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+                    setMargins(dp(2), 0, dp(2), 0)
+                }
+            }
+            toolsRow.addView(button)
+        }
+        addColorAction("#FFFFFF", Color.RED, "Cor da letra", "text_color")
+        addColorAction("#E53935", Color.BLACK, "Cor de fundo do texto", "background_color")
+
         // Mostra os comandos da categoria ativa; a faixa continua rolável horizontalmente.
         categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty().forEach { item ->
             addAction(ribbonCommandIcon(item.label), item.label, buttonBg, 48) {
@@ -5421,6 +5447,193 @@ class SuperKeyboardService : InputMethodService() {
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    private fun applyTextColor(type: String, value: String) {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val key = if (type == "text_color") "last_text_color" else "last_text_background_color"
+        prefs.edit().putString(key, value).apply()
+        val payload = Bundle().apply {
+            putString("type", type)
+            putString("value", value)
+        }
+        val handled = currentInputConnection?.performPrivateCommand("com.wordkeyboard.ACTION_CMD", payload) == true
+        if (!handled) {
+            Toast.makeText(
+                this,
+                "Cor selecionada. O aplicativo atual precisa aceitar o comando de texto rico do Teclado para aplicar a cor.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    // Paleta nativa: cores básicas, pastéis, escuras, recentes, favoritas e HEX personalizado.
+    private fun showTextColorPicker(type: String) {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val isBackground = type == "background_color"
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val card = if (light) "#F1F3F4" else "#292C33"
+        val title = if (isBackground) "Cor de fundo do texto" else "Cor da letra"
+        dropdownTitle.text = title
+        dropdownGrid.removeAllViews()
+
+        val paletteGroups = linkedMapOf(
+            "Cores básicas" to listOf(
+                "#000000", "#FFFFFF", "#FF0000", "#E91E63", "#9C27B0", "#673AB7",
+                "#3F51B5", "#2196F3", "#03A9F4", "#009688", "#4CAF50", "#8BC34A",
+                "#FFEB3B", "#FFC107", "#FF9800", "#795548", "#808080", "#BDBDBD"
+            ),
+            "Tons pastéis" to listOf(
+                "#FFCDD2", "#F8BBD0", "#E1BEE7", "#D1C4E9", "#C5CAE9", "#BBDEFB",
+                "#B3E5FC", "#B2DFDB", "#C8E6C9", "#DCEDC8", "#FFF9C4", "#FFE0B2",
+                "#FFCCBC", "#D7CCC8", "#CFD8DC", "#F5F5F5"
+            ),
+            "Tons escuros" to listOf(
+                "#B71C1C", "#880E4F", "#4A148C", "#311B92", "#1A237E", "#0D47A1",
+                "#01579B", "#006064", "#004D40", "#1B5E20", "#33691E", "#827717",
+                "#F57F17", "#E65100", "#BF360C", "#3E2723", "#263238", "#424242"
+            )
+        )
+
+        fun addSection(label: String) {
+            dropdownGrid.addView(TextView(this).apply {
+                text = label
+                setTextColor(muted)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), dp(10), dp(8), dp(4))
+            })
+        }
+
+        fun addColorList(label: String, colors: List<String>) {
+            if (colors.isEmpty()) return
+            addSection(label)
+            colors.distinct().forEach { hex ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor(card))
+                        cornerRadius = dp(8).toFloat()
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
+                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                }
+                val swatch = View(this).apply {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor(hex))
+                        cornerRadius = dp(6).toFloat()
+                        setStroke(dp(1), Color.parseColor("#777777"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                        rightMargin = dp(10)
+                    }
+                }
+                val labelView = TextView(this).apply {
+                    text = hex
+                    setTextColor(ink)
+                    textSize = 13f
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val favorite = prefs.getStringSet("text_color_favorites_v1", emptySet()).orEmpty().contains(hex)
+                val star = TextView(this).apply {
+                    text = if (favorite) "★" else "☆"
+                    setTextColor(if (favorite) Color.parseColor("#F59E0B") else muted)
+                    textSize = 19f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), 0, dp(4), 0)
+                    setOnClickListener {
+                        val updated = prefs.getStringSet("text_color_favorites_v1", emptySet()).orEmpty().toMutableSet()
+                        if (updated.contains(hex)) updated.remove(hex) else updated.add(hex)
+                        prefs.edit().putStringSet("text_color_favorites_v1", updated).apply()
+                        showTextColorPicker(type)
+                    }
+                }
+                row.addView(swatch)
+                row.addView(labelView)
+                row.addView(star)
+                row.setOnClickListener {
+                    val recentKey = "text_color_recent_v1"
+                    val recent = prefs.getString(recentKey, "").orEmpty().split("|").filter { it.isNotBlank() }
+                        .filterNot { it == hex }
+                    prefs.edit().putString(recentKey, (listOf(hex) + recent).take(12).joinToString("|")).apply()
+                    applyTextColor(type, hex)
+                    dropdownPanel.visibility = View.GONE
+                    renderToolsRow()
+                }
+                row.setOnLongClickListener {
+                    val updated = prefs.getStringSet("text_color_favorites_v1", emptySet()).orEmpty().toMutableSet()
+                    if (updated.contains(hex)) updated.remove(hex) else updated.add(hex)
+                    prefs.edit().putStringSet("text_color_favorites_v1", updated).apply()
+                    showTextColorPicker(type)
+                    true
+                }
+                dropdownGrid.addView(row)
+            }
+        }
+
+        val recent = prefs.getString("text_color_recent_v1", "").orEmpty()
+            .split("|").filter { it.matches(Regex("#[0-9A-Fa-f]{6}")) }
+        val favorites = prefs.getStringSet("text_color_favorites_v1", emptySet()).orEmpty().toList().sorted()
+        addColorList("Usadas recentemente", recent)
+        addColorList("Favoritas · toque na estrela ou segure uma cor", favorites)
+        paletteGroups.forEach { (name, colors) -> addColorList(name, colors) }
+
+        if (isBackground) {
+            addSection("Fundo transparente")
+            dropdownGrid.addView(makeBarBtn("Sem cor de fundo", card, ink) {
+                applyTextColor(type, "transparent")
+                dropdownPanel.visibility = View.GONE
+                renderToolsRow()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
+            })
+        }
+
+        addSection("Cor personalizada")
+        val hexInput = EditText(this).apply {
+            hint = "#RRGGBB"
+            setHintTextColor(muted)
+            setTextColor(ink)
+            textSize = 14f
+            setSingleLine(true)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(card))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#52525B"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+            ).apply { setMargins(dp(2), dp(3), dp(2), dp(4)) }
+        }
+        dropdownGrid.addView(hexInput)
+        dropdownGrid.addView(makeBarBtn("Aplicar cor personalizada", if (light) "#DCE8FC" else "#29466F", ink) {
+            val raw = hexInput.text?.toString()?.trim().orEmpty().uppercase()
+            val hex = if (raw.startsWith("#")) raw else "#$raw"
+            if (!hex.matches(Regex("#[0-9A-F]{6}"))) {
+                Toast.makeText(this, "Digite uma cor HEX válida, por exemplo #FF0000.", Toast.LENGTH_SHORT).show()
+            } else {
+                val recentColors = prefs.getString("text_color_recent_v1", "").orEmpty().split("|")
+                    .filter { it.isNotBlank() && it != hex }
+                prefs.edit().putString("text_color_recent_v1", (listOf(hex) + recentColors).take(12).joinToString("|")).apply()
+                applyTextColor(type, hex)
+                dropdownPanel.visibility = View.GONE
+                renderToolsRow()
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
+        })
+        dropdownGrid.addView(makeBarBtn("Fechar", card, ink) {
+            dropdownPanel.visibility = View.GONE
+        })
+        dropdownPanel.visibility = View.VISIBLE
+        dropdownPanel.bringToFront()
+        renderToolsRow()
     }
 
     // Menus verticais acessíveis tanto pela barra horizontal quanto pela Faixa.
