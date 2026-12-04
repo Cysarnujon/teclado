@@ -3510,126 +3510,243 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshopSizes() {
         val page = workshopPage("Tamanhos")
-        page.addView(TextView(this).apply {
-            text = "Toque em um elemento da prévia para selecioná-lo. Ajuste largura e altura separadamente."
-            textSize = 12f
-            setTextColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.DKGRAY else Color.LTGRAY)
-            setPadding(dp(8), dp(5), dp(8), dp(10))
-        })
-
-        val components = listOf(
-            Triple("toolbar", "Barra horizontal", "Ícones e botões da faixa de ferramentas"),
-            Triple("keyboard", "Teclado", "Teclas de letras, números e símbolos"),
-            Triple("access", "Teclas de acesso", "Linha de sugestões e atalhos"),
-            Triple("tabs", "Abas", "Área das abas e seletores")
-        )
-        var selected = "toolbar"
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val preview = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = GradientDrawable().apply {
-                setColor(if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#20242D"))
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), if (light) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
-            }
-        }
-        val previewTitle = TextView(this).apply {
-            text = "PRÉVIA · TOQUE PARA ESCOLHER"
-            textSize = 10f; setTypeface(null, Typeface.BOLD); setTextColor(ink)
-        }
-        preview.addView(previewTitle)
-        val previewTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val previewAccess = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val previewToolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val previewKeys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        var refreshPreview: (() -> Unit)? = null
-        var refreshControls: (() -> Unit)? = null
-        fun previewChip(parent: LinearLayout, label: String, component: String, weight: Float = 1f) {
-            val b = TextView(this).apply {
-                text = label; gravity = Gravity.CENTER
-                textSize = 10f; setTextColor(ink)
-                setPadding(dp(4), dp(5), dp(4), dp(5))
-                background = GradientDrawable().apply {
-                    setColor(if (selected == component) Color.parseColor("#BFDBFE") else if (light) Color.WHITE else Color.parseColor("#343A46"))
-                    cornerRadius = dp(5).toFloat()
-                    setStroke(dp(1), if (selected == component) Color.parseColor("#2563EB") else Color.GRAY)
-                }
-                isClickable = true
-                setOnClickListener { selected = component; refreshPreview?.invoke(); refreshControls?.invoke() }
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
-            }
-            parent.addView(b)
-        }
-        preview.addView(previewTabs)
-        preview.addView(previewAccess)
-        preview.addView(previewToolbar)
-        preview.addView(previewKeys)
-        page.addView(preview)
+        val surface = if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#20242D")
+        val tile = if (light) Color.WHITE else Color.parseColor("#343A46")
+        page.addView(TextView(this).apply {
+            text = "Prévia nativa baseada na barra, nas teclas e nos atalhos atuais. Toque em uma área para ajustar."
+            textSize = 12f; setTextColor(ink); setPadding(dp(8), dp(5), dp(8), dp(10))
+        })
 
+        val previewContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = GradientDrawable().apply {
+                setColor(surface); cornerRadius = dp(9).toFloat()
+                setStroke(dp(1), if (light) Color.LTGRAY else Color.DKGRAY)
+            }
+        }
+        val previewFrame = FrameLayout(this)
+        previewFrame.addView(previewContent, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        var marksEnabled = false
+        var horizontalMark = 50
+        var verticalMark = 50
+        val marksLayer = object : View(this) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.RED; strokeWidth = dp(1.5f).toFloat()
+                style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(6f).toFloat(), dp(4f).toFloat()), 0f)
+            }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (!marksEnabled) return
+                val x = width * horizontalMark / 100f
+                val y = height * verticalMark / 100f
+                canvas.drawLine(x, 0f, x, height.toFloat(), paint)
+                canvas.drawLine(0f, y, width.toFloat(), y, paint)
+            }
+        }
+        previewFrame.addView(marksLayer, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        page.addView(previewFrame)
+
+        val components = listOf(
+            Triple("toolbar", "Barra horizontal", "Barra real de comandos da categoria selecionada"),
+            Triple("access", "Teclas de acesso", "Linha real de sugestões e atalhos"),
+            Triple("keyboard", "Teclado", "Layout atual de letras, números ou símbolos"),
+            Triple("tabs", "Abas", "Área de abas, quando estiver visível")
+        )
+        var selected = "toolbar"
         val selectedLabel = TextView(this).apply {
             textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(ink)
             setPadding(dp(8), dp(12), dp(8), dp(6))
         }
         page.addView(selectedLabel)
-        val horizontalLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
-        val horizontal = SeekBar(this).apply { max = 130; progress = workshopSizeValue(selected, "h") - 50 }
-        val verticalLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
-        val vertical = SeekBar(this).apply { max = 130; progress = workshopSizeValue(selected, "v") - 50 }
-        page.addView(horizontalLabel); page.addView(horizontal)
-        page.addView(verticalLabel); page.addView(vertical)
+        val widthLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
+        val widthSeek = SeekBar(this).apply { max = 130 }
+        val heightLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
+        val heightSeek = SeekBar(this).apply { max = 130 }
+        page.addView(widthLabel); page.addView(widthSeek)
+        page.addView(heightLabel); page.addView(heightSeek)
 
-        fun renderPreview() {
-            previewTabs.removeAllViews(); previewAccess.removeAllViews()
-            previewToolbar.removeAllViews(); previewKeys.removeAllViews()
-            previewChip(previewTabs, "Texto", "tabs"); previewChip(previewTabs, "Inserir", "tabs"); previewChip(previewTabs, "Revisão", "tabs")
-            previewChip(previewAccess, "⌨ ABC", "access"); previewChip(previewAccess, "🌐", "access"); previewChip(previewAccess, "😀", "access")
-            previewChip(previewToolbar, "↶", "toolbar"); previewChip(previewToolbar, "B", "toolbar"); previewChip(previewToolbar, "＋", "toolbar"); previewChip(previewToolbar, "⚙", "toolbar")
-            listOf("Q W E R T Y", "A S D F G", "⇧ Z X C ⌫").forEach { row ->
-                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                row.split(" ").forEach { previewChip(r, it, "keyboard") }
-                previewKeys.addView(r)
+        fun chip(parent: LinearLayout, label: String, component: String, weight: Float = 1f) {
+            val selectedColor = if (selected == component) Color.parseColor("#BFDBFE") else tile
+            val button = TextView(this).apply {
+                text = label; gravity = Gravity.CENTER; textSize = 10f; setTextColor(ink)
+                setPadding(dp(3), dp(5), dp(3), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(selectedColor); cornerRadius = dp(4).toFloat()
+                    setStroke(dp(1), if (selected == component) Color.parseColor("#2563EB") else Color.GRAY)
+                }
+                isClickable = true
+                setOnClickListener { selected = component; updateControls(); renderPreview() }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply {
+                    setMargins(dp(1), dp(2), dp(1), dp(2))
+                }
+            }
+            parent.addView(button)
+        }
+        fun currentKeyboardRows(): List<List<String>> = when (keyLayer) {
+            1 -> listOf(listOf("1","2","3","4","5","6","7","8","9","0"),
+                listOf("@","#","$","_","&","-","+","(",")","/"),
+                listOf("=","*","\"","'",":",";","!","?","⌫"),
+                listOf("ABC","😀",",","1234","ESPAÇO",".","↵"))
+            2 -> listOf(listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
+                listOf("ú","ü","Á","À","Â","Ã","É","Ê","Í","Ó"),
+                listOf("Ô","Õ","Ú","Ü","°","º","⌫"),
+                listOf("ABC","😀",",","ESPAÇO",".","↵"))
+            3 -> listOf(listOf("~","`","|","•","√","π","÷","×","¶","∆"),
+                listOf("£","¢","€","¥","^","°","=","{","}","\\"),
+                listOf("%","©","®","™","✓","[","]","⌫"),
+                listOf("123","ABC","😀",",","ESPAÇO",".","↵"))
+            4 -> listOf(listOf("+","1","2","3","%"),
+                listOf("−","4","5","6","ESPAÇO"),
+                listOf("×","7","8","9","⌫"),
+                listOf("÷","ABC",",","!?#","0","=",".","SHIFT"))
+            else -> {
+                val upper = shiftState > 0
+                val base = when (keyboardLayout) {
+                    "AZERTY" -> listOf("a z e r t y u i o p".split(" "), "q s d f g h j k l m".split(" "), "w x c v b n".split(" "))
+                    "QWERTZ" -> listOf("q w e r t z u i o p".split(" "), "a s d f g h j k l".split(" "), "y x c v b n m".split(" "))
+                    "DVORAK" -> listOf("p y f g c r l a o e".split(" "), "a o e u i d h t n s".split(" "), "q j k x b m w v z".split(" "))
+                    else -> listOf("q w e r t y u i o p".split(" "), "a s d f g h j k l".split(" "), "z x c v b n m".split(" "))
+                }
+                val row1 = base[0].map { if (upper) it.uppercase() else it }
+                val row2 = (base[1] + if (keyboardLanguage == "Espanhol") listOf("ñ") else emptyList()).map { if (upper) it.uppercase() else it }
+                val row3 = listOf(if (shiftState == 2) "⇪" else "⇧") + base[2].map { if (upper) it.uppercase() else it } + "⌫"
+                val row4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
+                (if (numberRowEnabled) listOf((1..9).map { it.toString() } + "0") else emptyList()) + listOf(row1,row2,row3,row4)
             }
         }
-        fun renderControls() {
+        fun renderPreview() {
+            previewContent.removeAllViews()
+            val header = TextView(this).apply {
+                text = "PRÉVIA REAL · camada ${keyLayer}"; textSize = 9f
+                setTextColor(ink); setTypeface(null, Typeface.BOLD)
+            }
+            previewContent.addView(header)
+            // Usa os comandos reais da categoria atualmente selecionada, sem inventar botões.
+            val toolbarScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+            val toolbarLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val categories = toolbarCatalogCategories()
+            val activeItems = categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty()
+            val visibleActions = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: setOf("ribbon","convert","settings"))
+            val actualToolbarLabels = mutableListOf("‹", "Todos", "+")
+            if (categories.getOrNull(activeToolbarCategoryIndex)?.first == "Edição e formatação") actualToolbarLabels.addAll(listOf("Aa","↕","A","▰"))
+            actualToolbarLabels.addAll(activeItems.map { it.label })
+            if ("ribbon" in visibleActions) actualToolbarLabels.add("Faixa")
+            if ("convert" in visibleActions) actualToolbarLabels.add("Converter")
+            if ("settings" in visibleActions) actualToolbarLabels.add("Ajustes")
+            actualToolbarLabels.forEach { chip(toolbarLine, it, "toolbar") }
+            toolbarScroll.addView(toolbarLine)
+            previewContent.addView(toolbarScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp((50 * workshopSizeValue("toolbar","v") / 100f).toInt().coerceAtLeast(30))))
+
+            // Replica os atalhos/sugestões que realmente estão ativos na linha de acesso.
+            val accessScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+            val accessLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val accessLabels = if (::candidateRow.isInitialized && candidateRow.childCount > 0) {
+                (0 until candidateRow.childCount).mapNotNull { idx ->
+                    val child = candidateRow.getChildAt(idx)
+                    (child as? TextView)?.text?.toString()?.takeIf { it.isNotBlank() }
+                }
+            } else listOf("Sugestões", "Área de transferência", "Emojis", "Idioma")
+            accessLabels.forEach { chip(accessLine, it, "access") }
+            accessScroll.addView(accessLine)
+            previewContent.addView(accessScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp((42 * workshopSizeValue("access","v") / 100f).toInt().coerceAtLeast(24))))
+
+            // Teclas completas da camada atual, com a mesma distribuição de linhas do teclado.
+            val keyboardPanel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(4), dp(2), dp(4))
+                setBackgroundColor(if (light) Color.parseColor("#DDE2E8") else Color.parseColor("#0D0D10"))
+            }
+            currentKeyboardRows().forEach { keys ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                keys.forEach { key ->
+                    val special = key in listOf("⇧","⇪","⌫","?123","123","1234","!?#","SHIFT","ABC","áé","🌐","😀","↵","÷","×","−","+","%")
+                    val bg = if (special) (if (light) Color.parseColor("#D3D9E3") else Color.parseColor("#414653"))
+                        else (if (light) Color.WHITE else Color.parseColor("#292C34"))
+                    val tv = TextView(this).apply {
+                        text = key; gravity = Gravity.CENTER; textSize = if (key == "ESPAÇO") 8f else 10f
+                        setTextColor(if (light) Color.BLACK else Color.WHITE)
+                        background = GradientDrawable().apply { setColor(bg); cornerRadius = dp(4).toFloat(); setStroke(dp(1), if (light) Color.LTGRAY else Color.DKGRAY) }
+                        setPadding(dp(1), dp(3), dp(1), dp(3))
+                        layoutParams = LinearLayout.LayoutParams(0, dp((keyHeight * workshopSizeValue("keyboard","v") / 100f).toInt().coerceAtLeast(24)), 1f).apply { setMargins(dp(1), dp(1), dp(1), dp(1)) }
+                        setOnClickListener { selected = "keyboard"; updateControls(); renderPreview() }
+                    }
+                    row.addView(tv)
+                }
+                keyboardPanel.addView(row)
+            }
+            previewContent.addView(keyboardPanel)
+            marksLayer.invalidate()
+        }
+        fun updateControls() {
             val item = components.first { it.first == selected }
             selectedLabel.text = item.second
-            horizontalLabel.text = "Largura: ${workshopSizeValue(selected, "h")}%"
-            verticalLabel.text = "Altura: ${workshopSizeValue(selected, "v")}%"
-            horizontal.progress = workshopSizeValue(selected, "h") - 50
-            vertical.progress = workshopSizeValue(selected, "v") - 50
-            horizontal.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seek: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                    val v = progress + 50; horizontalLabel.text = "Largura: ${v}%"
-                    if (fromUser) { applyWorkshopSize(selected, "h", v); renderPreview() }
+            widthLabel.text = "Largura: ${workshopSizeValue(selected,"h")}%"
+            heightLabel.text = "Altura: ${workshopSizeValue(selected,"v")}%"
+            widthSeek.progress = workshopSizeValue(selected,"h") - 50
+            heightSeek.progress = workshopSizeValue(selected,"v") - 50
+            widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = progress + 50; widthLabel.text = "Largura: ${value}%"
+                    if (fromUser) applyWorkshopSize(selected, "h", value)
                 }
-                override fun onStartTrackingTouch(seek: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(seek: android.widget.SeekBar?) {}
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
-            vertical.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seek: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                    val v = progress + 50; verticalLabel.text = "Altura: ${v}%"
-                    if (fromUser) { applyWorkshopSize(selected, "v", v); renderPreview() }
+            heightSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = progress + 50; heightLabel.text = "Altura: ${value}%"
+                    if (fromUser) { applyWorkshopSize(selected, "v", value); renderPreview() }
                 }
-                override fun onStartTrackingTouch(seek: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(seek: android.widget.SeekBar?) {}
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        refreshPreview = { renderPreview() }
-        refreshControls = { renderControls() }
-        renderPreview(); renderControls()
-        page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar todos os elementos para 100%") {
+        val marksButton = workshopButton("Marcações: desativadas", "Mostrar ou ocultar linhas-guia ajustáveis") {
+            marksEnabled = !marksEnabled
+            marksLayer.invalidate()
+            // Atualiza o rótulo do próprio botão.
+            (it as? TextView)?.text = if (marksEnabled) "Marcações: ativadas" else "Marcações: desativadas"
+        }
+        page.addView(marksButton)
+        val markHorizontalLabel = TextView(this).apply { text = "Posição da linha vertical: 50%"; textSize = 11f; setTextColor(ink) }
+        val markHorizontalSeek = SeekBar(this).apply { max = 100; progress = horizontalMark }
+        val markVerticalLabel = TextView(this).apply { text = "Posição da linha horizontal: 50%"; textSize = 11f; setTextColor(ink) }
+        val markVerticalSeek = SeekBar(this).apply { max = 100; progress = verticalMark }
+        page.addView(markHorizontalLabel); page.addView(markHorizontalSeek)
+        page.addView(markVerticalLabel); page.addView(markVerticalSeek)
+        markHorizontalSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                horizontalMark = progress; markHorizontalLabel.text = "Posição da linha vertical: ${progress}%"; marksLayer.invalidate()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        markVerticalSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                verticalMark = progress; markVerticalLabel.text = "Posição da linha horizontal: ${progress}%"; marksLayer.invalidate()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        renderPreview(); updateControls()
+        page.addView(workshopButton("Restaurar tamanhos padrão", "Voltar os quatro componentes para 100%") {
             components.forEach { item ->
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                    .remove("workshop_size_${item.first}_h_v1")
-                    .remove("workshop_size_${item.first}_v_v1").apply()
+                    .remove("workshop_size_${item.first}_h_v1").remove("workshop_size_${item.first}_v_v1").apply()
                 applyWorkshopSize(item.first, "h", 100); applyWorkshopSize(item.first, "v", 100)
             }
-            selected = "toolbar"; renderPreview(); renderControls()
+            selected = "toolbar"; renderPreview(); updateControls()
         })
-        page.addView(workshopButton("Aplicar e atualizar prévia", "Salvar os ajustes neste aparelho") {
-            renderToolsRow(); renderKeyboardKeys(); Toast.makeText(this, "Tamanhos aplicados.", Toast.LENGTH_SHORT).show()
+        page.addView(workshopButton("Aplicar e atualizar", "Atualizar a barra e o teclado com os tamanhos escolhidos") {
+            renderToolsRow(); renderKeyboardKeys()
+            Toast.makeText(this, "Ajustes aplicados.", Toast.LENGTH_SHORT).show()
         })
     }
 
