@@ -4159,49 +4159,63 @@ class SuperKeyboardService : InputMethodService() {
     // Ícones compactos para os comandos; o nome completo fica na descrição acessível.
     private fun ribbonCommandIcon(label: String): String {
         val value = label.lowercase(Locale("pt", "BR"))
+            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
         return when {
             "negrito" in value -> "B"
             "itálico" in value || "italico" in value -> "I"
-            "sublinh" in value -> "U"
-            "tachad" in value -> "S̶"
-            "copiar" in value || "copiados" in value -> "📋"
+            "sublinhado" in value -> "U"
+            "tachado" in value || "riscado" in value -> "S̶"
+            "copiar" in value -> "▢"
             "recortar" in value -> "✂"
-            "colar" in value -> "📥"
+            "colar" in value -> "▣"
             "selecionar tudo" in value -> "☑"
             "desfazer" in value -> "↶"
             "refazer" in value -> "↷"
-            "marcador" in value || "marcar" in value -> "🖍"
-            "alinh" in value -> "☰"
-            "centraliz" in value -> "≡"
-            "justific" in value -> "☷"
-            "lista" in value -> "☷"
-            "numera" in value -> "1."
-            "fonte" in value -> "A"
-            "cor" in value -> "🎨"
-            "tamanho" in value -> "↕"
-            "link" in value || "hiperlink" in value -> "🔗"
-            "imagem" in value || "foto" in value -> "▧"
+            "marcador" in value || "lista" in value -> "☷"
+            "numerada" in value || "numer" in value -> "1."
+            "pendente" in value || "feita" in value || "andamento" in value -> "☑"
+            "recuo" in value -> "⇥"
+            "linha" in value || "separador" in value || "divisor" in value -> "☰"
+            "espaço" in value || "espaco" in value -> "↕"
+            "citação" in value || "citacao" in value -> "❞"
+            "centralizar" in value || "centraliz" in value -> "≡"
+            "fonte" in value || "texto" in value -> "A"
+            "limpar estilo" in value -> "Tx"
+            "sobrescrito" in value -> "x²"
+            "subscrito" in value -> "x₂"
+            "maiúscula" in value || "maiuscula" in value -> "AA"
+            "minúscula" in value || "minuscula" in value -> "aa"
+            "destaque" in value -> "▰"
+            "código" in value || "codigo" in value -> "</>"
+            "título" in value || "titulo" in value || value.startsWith("h1") || value.startsWith("h2") || value.startsWith("h3") -> "H"
+            "saudação" in value || "saudacao" in value -> "✉"
+            "callout" in value || "nota" in value -> "▤"
+            "kanban" in value -> "▥"
+            "calendário" in value || "calendario" in value || "data" in value -> "▦"
+            "timeline" in value -> "⇢"
             "tabela" in value -> "▦"
-            "áudio" in value || "audio" in value -> "♫"
-            "vídeo" in value || "video" in value -> "▶"
-            "calendário" in value || "data" in value -> "▦"
-            "coment" in value -> "💬"
-            "revis" in value || "ortograf" in value -> "✓"
-            "traduz" in value -> "文"
-            "voz" in value || "ditar" in value -> "🎙"
-            "buscar" in value || "localizar" in value -> "⌕"
-            "apagar" in value || "limpar" in value -> "⌫"
-            "compartilhar" in value -> "↗"
-            "salvar" in value -> "▣"
-            else -> {
-                val trimmed = label.trim()
-                if (trimmed.isEmpty()) "•"
-                else {
-                    val first = trimmed.codePointAt(0)
-                    if (Character.isLetterOrDigit(first)) String(Character.toChars(first)).uppercase(Locale("pt", "BR"))
-                    else String(Character.toChars(first))
-                }
-            }
+            "equação" in value || "equacao" in value || "integral" in value || "bhaskara" in value -> "∑"
+            "símbolo" in value || "simbolo" in value -> "Ω"
+            "diagrama" in value || "mermaid" in value -> "◇"
+            "link" in value || "nota seção" in value -> "↗"
+            "tag" in value -> "#"
+            "yaml" in value -> "{}"
+            "reunião" in value || "reuniao" in value -> "▣"
+            "zettel" in value || "id bloco" in value -> "№"
+            "comentário" in value || "comentario" in value -> "▢"
+            "revisar" in value || "correção" in value || "correcao" in value -> "✓"
+            "sugestões" in value || "sugestoes" in value -> "✦"
+            "dicionário" in value || "dicionario" in value -> "Aa"
+            "ler texto" in value || "voz" in value -> "◖"
+            "parar" in value -> "■"
+            "contar" in value || "palavras" in value -> "≡"
+            "traduzir" in value -> "文"
+            "editar" in value -> "✎"
+            "ia" in value || "inteligência" in value || "inteligencia" in value -> "✦"
+            "copiados" in value || "histórico" in value || "historico" in value -> "▤"
+            else -> "•"
         }
     }
 
