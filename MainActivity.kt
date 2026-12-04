@@ -5210,10 +5210,13 @@ class SuperKeyboardService : InputMethodService() {
         val categoryScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; layoutParams = LinearLayout.LayoutParams(0, dp(118), 1f) }
         val categoryColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fontCategories.forEach { item ->
-            categoryColumn.addView(makeBarBtn(if (item == category) "✓ " + item else item, if (item == category) "#1D4ED8" else "#27272A").apply {
+            val categoryButton = makeBarBtn(if (item == category) "✓ " + item else item, if (item == category) "#1D4ED8" else "#27272A") {
+                showFontLibrary(item)
+            }.apply {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
-            }) { showFontLibrary(item) }
+            }
+            categoryColumn.addView(categoryButton)
         }
         categoryScroll.addView(categoryColumn)
         fontNav.addView(categoryScroll)
