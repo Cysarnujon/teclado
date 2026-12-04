@@ -5025,8 +5025,13 @@ class SuperKeyboardService : InputMethodService() {
             ))
             grp.items.forEach { (lbl, fn) ->
                 dropdownGrid.addView(makeBarBtn(lbl, buttonBg, ink) {
-                    fn()
-                    openDropdown(grp)
+                    if (ribbonExpanded) {
+                        fn()
+                        openDropdown(grp)
+                    } else {
+                        closeDropdown()
+                        fn()
+                    }
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
@@ -5407,8 +5412,6 @@ class SuperKeyboardService : InputMethodService() {
                         fontStyleUsage[style.name] = (fontStyleUsage[style.name] ?: 0) + 1
                         getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).edit()
                             .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
-                        activeRibbonPicker = ""
-                        ribbonOptionScroll.visibility = View.GONE
                         activeRibbonPicker = ""
                         ribbonOptionScroll.visibility = View.GONE
                     }.apply {
