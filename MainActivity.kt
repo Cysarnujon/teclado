@@ -620,7 +620,8 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         tabsScroll.addView(tabsBar)
-        root.addView(tabsScroll)
+        // Mantém o componente legado inicializado, mas fora da tela:
+        // os controles foram reunidos na única barra horizontal principal.
 
         // 4. Linha de Ferramentas
         toolsScroll = HorizontalScrollView(this).apply {
@@ -4189,25 +4190,10 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun renderTabs() {
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val surface = if (light) Color.parseColor("#F3F4F6") else Color.parseColor("#17191F")
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        tabsBar.setBackgroundColor(surface)
-        tabsBar.setPadding(dp(6), dp(4), dp(6), dp(4))
+        // A antiga barra de abas foi eliminada visualmente.
+        // Configurações e alternância de modo agora ficam na barra principal.
+        tabsScroll.visibility = View.GONE
         tabsBar.removeAllViews()
-        if (ribbonExpanded) {
-            tabsScroll.visibility = View.GONE
-            return
-        }
-        tabsScroll.visibility = View.VISIBLE
-        tabsBar.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", if (light) "#E8EEF9" else "#303541") {
-            viewModeSelects = !viewModeSelects
-            closeDropdown()
-            renderTabs()
-            renderToolsRow()
-        })
-        tabsBar.addView(makeBarBtn("⚙", if (light) "#E8EEF9" else "#303541", ink) { showKeyboardSettings() })
-        tabsBar.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31") { requestHideSelf(0) })
     }
 
     private fun toolbarCatalogCategories(): List<Pair<String, List<ToolbarActionItem>>> {
@@ -4381,6 +4367,19 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.addView(makeBarBtn("⌃ Faixa", if (light) "#DCE8FC" else "#29466F", labelColor) {
             toggleRibbonExpanded()
         })
+        // Controles que antes ocupavam a segunda barra agora ficam nesta única linha.
+        toolsRow.addView(makeBarBtn(if (viewModeSelects) "▦" else "☷", if (light) "#E8EEF9" else "#303541", labelColor) {
+            viewModeSelects = !viewModeSelects
+            closeDropdown()
+            renderTabs()
+            renderToolsRow()
+        })
+        toolsRow.addView(makeBarBtn("⚙", if (light) "#E8EEF9" else "#303541", labelColor) {
+            showKeyboardSettings()
+        })
+        toolsRow.addView(makeBarBtn("⌨", if (light) "#FCE8E6" else "#492A31", labelColor) {
+            requestHideSelf(0)
+        })
         // Ferramentas auxiliares permanecem acessíveis na barra principal.
         toolsRow.addView(makeBarBtn("🔧", if (light) "#DCE6F3" else "#343A46", labelColor) {
             showToolbarCustomizer()
@@ -4389,7 +4388,7 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.addView(makeBarBtn("🔄", if (light) "#DCE6F3" else "#343A46", labelColor) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
-        renderExtraToolbarRows()
+        extraToolbarRows.visibility = View.GONE
     }
 
     private fun loadExtraToolbarRows(): MutableList<MutableList<String>> {
