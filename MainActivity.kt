@@ -3122,7 +3122,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         // A página de ajustes usa todo o espaço abaixo do cabeçalho.
         // Antes, o corpo herdava a altura fixa da Faixa (210dp), cortando os ajustes.
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        dropdownPanel.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         ribbonBody.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -4447,9 +4447,10 @@ class SuperKeyboardService : InputMethodService() {
             (ribbonExpandedHeightPx - (inputRootView?.paddingBottom ?: 0)).coerceAtLeast(dp(258))
         } else dp(258)
         val ribbonHeaderHeight = dp(48)
-        dropdownPanel.layoutParams = LinearLayout.LayoutParams(
+        dropdownPanel.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            preservedWindowHeight
+            preservedWindowHeight,
+            Gravity.TOP
         )
         ribbonBody.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -5265,9 +5266,10 @@ class SuperKeyboardService : InputMethodService() {
         if (!ribbonExpanded) {
             ribbonExpandedHeightPx = 0
             inputRootView?.minimumHeight = 0
-            dropdownPanel.layoutParams = LinearLayout.LayoutParams(
+            dropdownPanel.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                dp(210),
+                Gravity.TOP
             )
             ribbonBody.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
