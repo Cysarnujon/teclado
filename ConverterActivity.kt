@@ -5,24 +5,31 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import android.graphics.Paint
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.net.URLConnection
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
-/** Conversões reais nesta versão: imagens JPG/PNG/WEBP e textos TXT/HTML/MD. */
+/** Conversões offline: imagens JPG/PNG/WEBP/BMP, documentos TXT/HTML/MD/PDF, planilhas CSV/TSV, JSON/XML/YAML e ZIP. */
 class ConverterActivity : AppCompatActivity() {
     private val requestPick = 4101
     private val requestSave = 4102
+    private val maxFileBytes = 50 * 1024 * 1024
     private var sourceUri: Uri? = null
     private var sourceBytes: ByteArray? = null
     private var sourceName = ""
@@ -131,8 +138,8 @@ class ConverterActivity : AppCompatActivity() {
         convertButton = actionButton("Converter arquivo") { startConversion() }
         content.addView(convertButton)
         content.addView(sectionTitle("Recursos desta versão"))
-        content.addView(infoText("Conversão offline ativa: imagens JPG/PNG/WEBP; documentos TXT/HTML/MD para PDF; planilhas CSV/TSV; formatação JSON/XML."))
-        content.addView(infoText("DOCX, XLSX/ODS, áudio, vídeo, compactados avançados e modelos 3D ainda precisam de motores próprios. O app não simula conversões indisponíveis."))
+        content.addView(infoText("Conversão offline ativa: imagens JPG/PNG/WEBP/BMP; documentos TXT/HTML/MD/PDF (com conversão estruturada HTML ↔ MD); planilhas CSV/TSV (incluindo ↔ JSON/YAML); formatação e conversão JSON/XML/YAML; compactação ZIP de qualquer arquivo."))
+        content.addView(infoText("DOCX, XLSX/ODS, áudio, vídeo, descompactação avançada e modelos 3D ainda precisam de motores próprios. O app não simula conversões indisponíveis."))
         content.addView(infoText("Links aceitos: arquivos diretos, vídeos do YouTube, Shorts, playlists e vídeos; Spotify: músicas, álbuns, artistas, playlists e podcasts. Links de streaming são reconhecidos e abertos no serviço, não convertidos ou baixados."))
         setContentView(root)
         refreshSupport()
@@ -185,7 +192,7 @@ class ConverterActivity : AppCompatActivity() {
             platformOpenButton.text = "▶  Abrir no $platform"
             platformOpenButton.visibility = View.VISIBLE
             statusLabel.text = if (platform == "YouTube") "Link do YouTube reconhecido. Você pode abrir o vídeo, Short ou playlist no aplicativo ou navegador. O streaming não será baixado pelo conversor."
-                else "Link do Spotify reconhecido. Você pode abrir música, álbum, artista, playlist ou podcast no aplicativo ou navegador. O áudio protegido não será extraído."
+            else "Link do Spotify reconhecido. Você pode abrir música, álbum, artista, playlist ou podcast no aplicativo ou navegador. O áudio protegido não será extraído."
             return
         }
         sourcePlatformUrl = null
@@ -211,7 +218,7 @@ class ConverterActivity : AppCompatActivity() {
                 val name = URL(link).path.substringAfterLast('/').ifBlank { "arquivo_importado" }
                 runOnUiThread {
                     sourceBytes = output.toByteArray(); sourceUri = null; sourceName = name
-                    sourceLabel.text = "Arquivo importado: " + sourceName + " (" + (sourceBytes?.size ?: 0) + " bytes)"
+                    sourceLabel.text = "Arquivo importado: $sourceName (${sourceBytes?.size ?: 0} bytes)"
                     statusLabel.text = "Link importado. Escolha o formato de destino."
                 }
             } catch (error: Exception) {
@@ -233,19 +240,36 @@ class ConverterActivity : AppCompatActivity() {
         if (!::statusLabel.isInitialized || !::convertButton.isInitialized) return
         val category = categorySpinner.selectedItem?.toString().orEmpty()
         val format = formatSpinner.selectedItem?.toString().orEmpty()
-        val supported = (category == "Imagens" && format in listOf("JPG", "PNG", "WEBP")) ||
+        val supported = (category == "Imagens" && format in listOf("JPG", "PNG", "WEBP", "BMP")) ||
             (category == "Documentos" && format in listOf("TXT", "HTML", "MD", "PDF")) ||
             (category == "Planilhas" && format in listOf("CSV", "TSV")) ||
-            (category == "Código e dados" && format in listOf("JSON", "XML"))
+            (category == "Compactados" && format == "ZIP") ||
+            (category == "Código e dados" && format in listOf("JSON", "XML", "YAML", "HTML"))
         convertButton.isEnabled = supported
         convertButton.alpha = if (supported) 1f else 0.45f
         statusLabel.text = if (supported) "Formato disponível para conversão nesta versão."
-            else "Este formato está no catálogo, mas o mecanismo de conversão ainda não foi integrado."
+        else "Este formato está no catálogo, mas o mecanismo de conversão ainda não foi integrado."
+    }
+
+    private fun readUriBounded(uri: Uri): ByteArray {
+        val out = ByteArrayOutputStream()
+        contentResolver.openInputStream(uri)?.use { input ->
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > maxFileBytes) throw IllegalArgumentException("O arquivo excede o limite de 50 MB.")
+                out.write(buf, 0, read)
+            }
+        } ?: throw IllegalStateException("Não foi possível ler o arquivo.")
+        return out.toByteArray()
     }
 
     private fun startConversion() {
         if (sourcePlatformUrl != null) {
-            statusLabel.text = "Este é um link de streaming do ${sourcePlatformName}. Use o botão Abrir no serviço; ele não é um arquivo para conversão."
+            statusLabel.text = "Este é um link de streaming do $sourcePlatformName. Use o botão Abrir no serviço; ele não é um arquivo para conversão."
             return
         }
         if (sourceUri == null && sourceBytes == null) {
@@ -257,9 +281,12 @@ class ConverterActivity : AppCompatActivity() {
         statusLabel.text = "Convertendo..."
         Thread {
             try {
-                val input = sourceBytes ?: contentResolver.openInputStream(sourceUri!!)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Não foi possível ler o arquivo.")
-                val converted = if (category == "Imagens") convertImage(input, format) else convertText(input, format)
+                val input = sourceBytes ?: readUriBounded(sourceUri!!)
+                val converted = when {
+                    category == "Imagens" -> convertImage(input, format)
+                    category == "Compactados" && format == "ZIP" -> compressToZip(input, sourceName.ifBlank { "arquivo" })
+                    else -> convertText(input, format)
+                }
                 val base = sourceName.substringBeforeLast('.', sourceName.ifBlank { "arquivo" })
                 pendingOutput = converted
                 pendingOutputName = base + "." + format.lowercase(Locale.ROOT)
@@ -276,54 +303,133 @@ class ConverterActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun compressToZip(input: ByteArray, entryName: String): ByteArray {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            val safeName = entryName.substringAfterLast('/').ifBlank { "arquivo" }
+            zip.putNextEntry(ZipEntry(safeName))
+            zip.write(input)
+            zip.closeEntry()
+        }
+        return output.toByteArray()
+    }
+
+    @Suppress("DEPRECATION")
     private fun convertImage(input: ByteArray, format: String): ByteArray {
-        val bitmap = BitmapFactory.decodeByteArray(input, 0, input.size)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(input, 0, input.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalArgumentException("O arquivo não é uma imagem compatível.")
+        }
+        var sample = 1
+        while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = BitmapFactory.decodeByteArray(input, 0, input.size, decodeOpts)
             ?: throw IllegalArgumentException("O arquivo não é uma imagem compatível.")
         try {
+            if (format == "BMP") return encodeBmp(bitmap)
             val output = ByteArrayOutputStream()
             val compression = when (format) {
                 "JPG" -> Bitmap.CompressFormat.JPEG
                 "PNG" -> Bitmap.CompressFormat.PNG
-                "WEBP" -> Bitmap.CompressFormat.WEBP
+                "WEBP" -> if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
                 else -> throw IllegalArgumentException("Formato de imagem não suportado.")
             }
             if (!bitmap.compress(compression, if (format == "PNG") 100 else 92, output))
                 throw IllegalStateException("Falha ao gerar a imagem.")
             return output.toByteArray()
-        } finally { bitmap.recycle() }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun encodeBmp(bitmap: Bitmap): ByteArray {
+        val width = bitmap.width
+        val height = bitmap.height
+        val rowBytes = width * 3
+        val rowPadding = (4 - (rowBytes % 4)) % 4
+        val imageSize = (rowBytes + rowPadding) * height
+        val fileSize = 54 + imageSize
+        val out = ByteArrayOutputStream(fileSize)
+
+        fun writeIntLe(v: Int) {
+            out.write(v and 0xFF)
+            out.write((v shr 8) and 0xFF)
+            out.write((v shr 16) and 0xFF)
+            out.write((v shr 24) and 0xFF)
+        }
+        fun writeShortLe(v: Int) {
+            out.write(v and 0xFF)
+            out.write((v shr 8) and 0xFF)
+        }
+
+        // BITMAPFILEHEADER (14 bytes)
+        out.write('B'.code); out.write('M'.code)
+        writeIntLe(fileSize)
+        writeIntLe(0)
+        writeIntLe(54)
+
+        // BITMAPINFOHEADER (40 bytes)
+        writeIntLe(40)
+        writeIntLe(width)
+        writeIntLe(height)
+        writeShortLe(1)
+        writeShortLe(24)
+        writeIntLe(0)
+        writeIntLe(imageSize)
+        writeIntLe(2835)
+        writeIntLe(2835)
+        writeIntLe(0)
+        writeIntLe(0)
+
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        for (y in height - 1 downTo 0) {
+            val rowOffset = y * width
+            for (x in 0 until width) {
+                val p = pixels[rowOffset + x]
+                out.write(p and 0xFF)
+                out.write((p shr 8) and 0xFF)
+                out.write((p shr 16) and 0xFF)
+            }
+            repeat(rowPadding) { out.write(0) }
+        }
+        return out.toByteArray()
     }
 
     private fun convertText(input: ByteArray, format: String): ByteArray {
         val original = input.toString(Charsets.UTF_8)
         val extension = sourceName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val plain = if (extension == "html" || original.trimStart().startsWith("<!doctype html", true)) {
-            original.replace(Regex("(?is)<script[^>]*>.*?</script>"), "")
-                .replace(Regex("(?is)<style[^>]*>.*?</style>"), "")
-                .replace(Regex("(?s)<[^>]+>"), " ")
-                .replace(Regex("&nbsp;|&#160;", RegexOption.IGNORE_CASE), " ")
-                .replace(Regex("&amp;", RegexOption.IGNORE_CASE), "&")
-                .replace(Regex("&lt;", RegexOption.IGNORE_CASE), "<")
-                .replace(Regex("&gt;", RegexOption.IGNORE_CASE), ">")
-                .replace(Regex("\\s+"), " ").trim()
-        } else original
+        val isHtml = extension == "html" || extension == "htm" || original.trimStart().startsWith("<!doctype html", true) || original.trimStart().startsWith("<html", true)
+        val plain = if (isHtml) htmlToPlainText(original) else original
+
         val result = when (format) {
             "TXT" -> plain
-            "MD" -> if (extension == "html") plain else original
-            "HTML" -> if (extension == "html") original else {
-                val escaped = plain.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Documento convertido</title></head><body><pre>" + escaped + "</pre></body></html>"
-            }
-            "PDF" -> return createPdf(plain)
-            "CSV" -> convertDelimited(original, if (extension == "tsv") '\t' else ',')
-            "TSV" -> convertDelimited(original, if (extension == "csv") ',' else '\t', '\t')
-            "JSON" -> {
-                if (extension != "json") throw IllegalArgumentException("Selecione um arquivo .json para formatar JSON.")
-                val value = org.json.JSONTokener(original).nextValue()
-                when (value) {
-                    is org.json.JSONObject -> value.toString(2)
-                    is org.json.JSONArray -> value.toString(2)
-                    else -> value.toString()
+            "MD" -> if (isHtml) htmlToMarkdown(original) else original
+            "HTML" -> when {
+                isHtml -> original
+                extension == "md" || extension == "markdown" -> markdownToHtml(original)
+                else -> {
+                    val escaped = escapeHtml(plain)
+                    "<!doctype html><html><head><meta charset=\"utf-8\"><title>Documento convertido</title></head><body><pre>$escaped</pre></body></html>"
                 }
+            }
+            "PDF" -> return createPdf(if (isHtml) plain else original)
+            "CSV" -> if (extension == "json") jsonToDelimited(original, ',') else convertDelimited(original, if (extension == "tsv") '\t' else ',', ',')
+            "TSV" -> if (extension == "json") jsonToDelimited(original, '\t') else convertDelimited(original, if (extension == "csv") ',' else '\t', '\t')
+            "JSON" -> when (extension) {
+                "csv" -> delimitedToJson(original, ',')
+                "tsv" -> delimitedToJson(original, '\t')
+                "yaml", "yml" -> yamlToJson(original)
+                "json" -> prettyJson(original)
+                else -> throw IllegalArgumentException("Selecione um arquivo .json, .csv, .tsv ou .yaml para converter para JSON.")
+            }
+            "YAML" -> when (extension) {
+                "json" -> jsonToYaml(JSONTokener(original).nextValue())
+                "csv" -> jsonToYaml(JSONTokener(delimitedToJson(original, ',')).nextValue())
+                "tsv" -> jsonToYaml(JSONTokener(delimitedToJson(original, '\t')).nextValue())
+                "yaml", "yml" -> original
+                else -> throw IllegalArgumentException("Selecione um arquivo .json, .csv, .tsv ou .yaml para converter para YAML.")
             }
             "XML" -> {
                 if (extension != "xml") throw IllegalArgumentException("Selecione um arquivo .xml para formatar XML.")
@@ -343,7 +449,78 @@ class ConverterActivity : AppCompatActivity() {
         return result.toByteArray(Charsets.UTF_8)
     }
 
-    private fun convertDelimited(text: String, sourceDelimiter: Char, targetDelimiter: Char = ','): String {
+    private fun escapeHtml(text: String): String =
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    private fun htmlToPlainText(html: String): String =
+        html.replace(Regex("(?is)<script[^>]*>.*?</script>"), "")
+            .replace(Regex("(?is)<style[^>]*>.*?</style>"), "")
+            .replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("(?i)</(p|div|h[1-6]|li|tr)>"), "\n")
+            .replace(Regex("(?s)<[^>]+>"), " ")
+            .replace(Regex("&nbsp;|&#160;", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("&amp;", RegexOption.IGNORE_CASE), "&")
+            .replace(Regex("&lt;", RegexOption.IGNORE_CASE), "<")
+            .replace(Regex("&gt;", RegexOption.IGNORE_CASE), ">")
+            .replace(Regex("[ \\t]+"), " ")
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+
+    private fun htmlToMarkdown(html: String): String {
+        var md = html
+            .replace(Regex("(?is)<script[^>]*>.*?</script>"), "")
+            .replace(Regex("(?is)<style[^>]*>.*?</style>"), "")
+        md = md.replace(Regex("(?is)<h1[^>]*>(.*?)</h1>")) { "\n# ${it.groupValues[1].trim()}\n\n" }
+        md = md.replace(Regex("(?is)<h2[^>]*>(.*?)</h2>")) { "\n## ${it.groupValues[1].trim()}\n\n" }
+        md = md.replace(Regex("(?is)<h3[^>]*>(.*?)</h3>")) { "\n### ${it.groupValues[1].trim()}\n\n" }
+        md = md.replace(Regex("(?is)<a[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>")) { "[${it.groupValues[2].trim()}](${it.groupValues[1]})" }
+        md = md.replace(Regex("(?is)<(strong|b)[^>]*>(.*?)</\\1>")) { "**${it.groupValues[2]}**" }
+        md = md.replace(Regex("(?is)<(em|i)[^>]*>(.*?)</\\1>")) { "*${it.groupValues[2]}*" }
+        md = md.replace(Regex("(?is)<code[^>]*>(.*?)</code>")) { "`${it.groupValues[1]}`" }
+        md = md.replace(Regex("(?is)<li[^>]*>(.*?)</li>")) { "- ${it.groupValues[1].trim()}\n" }
+        return htmlToPlainText(md)
+    }
+
+    private fun markdownToHtml(md: String): String {
+        val body = StringBuilder()
+        var inList = false
+        md.lines().forEach { rawLine ->
+            val line = rawLine.trimEnd()
+            fun formatInline(text: String): String = escapeHtml(text)
+                .replace(Regex("`([^`]+)`")) { "<code>${it.groupValues[1]}</code>" }
+                .replace(Regex("\\*\\*([^*]+)\\*\\*")) { "<strong>${it.groupValues[1]}</strong>" }
+                .replace(Regex("\\*([^*]+)\\*")) { "<em>${it.groupValues[1]}</em>" }
+                .replace(Regex("\\[([^\\]]+)]\\((https?://[^)]+)\\)")) { "<a href=\"${it.groupValues[2]}\">${it.groupValues[1]}</a>" }
+            val trimmed = line.trimStart()
+            if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+                if (!inList) { body.append("<ul>\n"); inList = true }
+                body.append("<li>${formatInline(trimmed.drop(2))}</li>\n")
+            } else {
+                if (inList) { body.append("</ul>\n"); inList = false }
+                when {
+                    trimmed.startsWith("### ") -> body.append("<h3>${formatInline(trimmed.drop(4))}</h3>\n")
+                    trimmed.startsWith("## ") -> body.append("<h2>${formatInline(trimmed.drop(3))}</h2>\n")
+                    trimmed.startsWith("# ") -> body.append("<h1>${formatInline(trimmed.drop(2))}</h1>\n")
+                    trimmed == "---" -> body.append("<hr/>\n")
+                    trimmed.isEmpty() -> body.append("<br/>\n")
+                    else -> body.append("<p>${formatInline(line)}</p>\n")
+                }
+            }
+        }
+        if (inList) body.append("</ul>\n")
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><style>body{font-family:sans-serif;max-width:760px;margin:24px auto;line-height:1.5;padding:0 16px;}code{background:#f1f5f9;padding:2px 4px;border-radius:4px;}</style></head><body>\n$body</body></html>"
+    }
+
+    private fun prettyJson(raw: String): String {
+        val value = JSONTokener(raw).nextValue()
+        return when (value) {
+            is JSONObject -> value.toString(2)
+            is JSONArray -> value.toString(2)
+            else -> value.toString()
+        }
+    }
+
+    private fun parseDelimitedRows(text: String, sourceDelimiter: Char): List<List<String>> {
         val rows = mutableListOf<List<String>>()
         val row = mutableListOf<String>()
         val cell = StringBuilder()
@@ -365,27 +542,163 @@ class ConverterActivity : AppCompatActivity() {
             i++
         }
         if (cell.isNotEmpty() || row.isNotEmpty()) { row.add(cell.toString()); rows.add(row.toList()) }
-        return rows.joinToString("\n") { values ->
+        return rows
+    }
+
+    private fun formatDelimitedRows(rows: List<List<String>>, targetDelimiter: Char): String =
+        rows.joinToString("\n") { values ->
             values.joinToString(targetDelimiter.toString()) { value ->
-                if (value.contains(targetDelimiter) || value.contains('"') || value.contains('\n')) "\"" + value.replace("\"", "\"\"") + "\""
-                else value
+                if (value.contains(targetDelimiter) || value.contains('"') || value.contains('\n')) {
+                    "\"" + value.replace("\"", "\"\"") + "\""
+                } else value
             }
+        }
+
+    private fun convertDelimited(text: String, sourceDelimiter: Char, targetDelimiter: Char = ','): String =
+        formatDelimitedRows(parseDelimitedRows(text, sourceDelimiter), targetDelimiter)
+
+    private fun delimitedToJson(text: String, delimiter: Char): String {
+        val rows = parseDelimitedRows(text, delimiter).filter { it.any { cell -> cell.isNotBlank() } }
+        if (rows.isEmpty()) return "[]"
+        if (rows.size == 1) return JSONArray(rows.first()).toString(2)
+        val headers = rows.first().mapIndexed { idx, h -> h.ifBlank { "coluna_${idx + 1}" } }
+        val array = JSONArray()
+        rows.drop(1).forEach { row ->
+            val obj = JSONObject()
+            headers.forEachIndexed { idx, key -> obj.put(key, row.getOrNull(idx).orEmpty()) }
+            array.put(obj)
+        }
+        return array.toString(2)
+    }
+
+    private fun jsonToDelimited(raw: String, delimiter: Char): String {
+        val value = JSONTokener(raw).nextValue()
+        val rows = mutableListOf<List<String>>()
+        when (value) {
+            is JSONArray -> {
+                val objs = (0 until value.length()).mapNotNull { value.optJSONObject(it) }
+                if (objs.isNotEmpty()) {
+                    val headers = linkedSetOf<String>()
+                    objs.forEach { obj -> obj.keys().forEach { headers.add(it) } }
+                    val headerList = headers.toList()
+                    rows.add(headerList)
+                    objs.forEach { obj -> rows.add(headerList.map { obj.opt(it)?.toString().orEmpty() }) }
+                } else {
+                    for (i in 0 until value.length()) rows.add(listOf(value.opt(i)?.toString().orEmpty()))
+                }
+            }
+            is JSONObject -> {
+                rows.add(listOf("chave", "valor"))
+                value.keys().forEach { k -> rows.add(listOf(k, value.opt(k)?.toString().orEmpty())) }
+            }
+            else -> throw IllegalArgumentException("O JSON precisa conter um objeto ou array.")
+        }
+        return formatDelimitedRows(rows, delimiter)
+    }
+
+    private fun jsonToYaml(value: Any?, indent: Int = 0): String {
+        val pad = "  ".repeat(indent)
+        return when (value) {
+            is JSONObject -> buildString {
+                value.keys().forEach { key ->
+                    val v = value.opt(key)
+                    if (v is JSONObject || v is JSONArray) {
+                        append("$pad$key:\n${jsonToYaml(v, indent + 1)}")
+                    } else {
+                        append("$pad$key: ${formatYamlScalar(v)}\n")
+                    }
+                }
+            }
+            is JSONArray -> buildString {
+                for (i in 0 until value.length()) {
+                    val v = value.opt(i)
+                    if (v is JSONObject || v is JSONArray) {
+                        append("$pad-\n${jsonToYaml(v, indent + 1)}")
+                    } else {
+                        append("$pad- ${formatYamlScalar(v)}\n")
+                    }
+                }
+            }
+            else -> "$pad${formatYamlScalar(value)}\n"
+        }
+    }
+
+    private fun formatYamlScalar(value: Any?): String {
+        if (value == null || value == JSONObject.NULL) return "null"
+        if (value is Number || value is Boolean) return value.toString()
+        val s = value.toString()
+        return if (s.isEmpty() || s.contains(':') || s.contains('#') || s.contains('\n') || s.startsWith(" ") || s.endsWith(" ")) {
+            "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+        } else s
+    }
+
+    private fun yamlToJson(yaml: String): String {
+        val lines = yaml.lines().map { it.trimEnd() }.filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+        if (lines.isEmpty()) return "{}"
+        val isList = lines.first().trimStart().startsWith("- ")
+        return if (isList) {
+            val arr = JSONArray()
+            lines.forEach { line ->
+                val t = line.trimStart()
+                if (t.startsWith("- ")) arr.put(parseYamlScalar(t.drop(2).trim()))
+            }
+            arr.toString(2)
+        } else {
+            val obj = JSONObject()
+            lines.forEach { line ->
+                val idx = line.indexOf(':')
+                if (idx > 0) {
+                    val key = line.substring(0, idx).trim()
+                    val valPart = line.substring(idx + 1).trim()
+                    obj.put(key, parseYamlScalar(valPart))
+                }
+            }
+            obj.toString(2)
+        }
+    }
+
+    private fun parseYamlScalar(raw: String): Any {
+        val unquoted = if ((raw.startsWith("\"") && raw.endsWith("\"")) || (raw.startsWith("'") && raw.endsWith("'"))) {
+            raw.substring(1, raw.length - 1)
+        } else raw
+        return when {
+            unquoted == "null" || unquoted == "~" -> JSONObject.NULL
+            unquoted == "true" -> true
+            unquoted == "false" -> false
+            unquoted.toLongOrNull() != null -> unquoted.toLong()
+            unquoted.toDoubleOrNull() != null -> unquoted.toDouble()
+            else -> unquoted
         }
     }
 
     private fun createPdf(text: String): ByteArray {
         val pdf = PdfDocument()
         val paint = Paint().apply { textSize = 11f; color = Color.BLACK; isAntiAlias = true }
+        val footerPaint = Paint().apply { textSize = 9f; color = Color.DKGRAY; isAntiAlias = true }
         val width = 595
         val height = 842
+        val maxLineWidth = 510f
         val lines = mutableListOf<String>()
         text.split("\n").forEach { paragraph ->
             if (paragraph.isEmpty()) { lines.add(""); return@forEach }
             var current = ""
             paragraph.split(Regex("\\s+")).forEach { word ->
-                val candidate = if (current.isEmpty()) word else "$current $word"
-                if (paint.measureText(candidate) > 510f && current.isNotEmpty()) { lines.add(current); current = word }
-                else current = candidate
+                if (paint.measureText(word) > maxLineWidth) {
+                    if (current.isNotEmpty()) { lines.add(current); current = "" }
+                    var chunk = ""
+                    word.forEach { ch ->
+                        val next = chunk + ch
+                        if (paint.measureText(next) > maxLineWidth && chunk.isNotEmpty()) {
+                            lines.add(chunk); chunk = ch.toString()
+                        } else chunk = next
+                    }
+                    current = chunk
+                } else {
+                    val candidate = if (current.isEmpty()) word else "$current $word"
+                    if (paint.measureText(candidate) > maxLineWidth && current.isNotEmpty()) {
+                        lines.add(current); current = word
+                    } else current = candidate
+                }
             }
             lines.add(current)
         }
@@ -395,11 +708,12 @@ class ConverterActivity : AppCompatActivity() {
             val info = PdfDocument.PageInfo.Builder(width, height, pageNumber).create()
             val page = pdf.startPage(info)
             var y = 48f
-            while (index < lines.size && y < height - 40f) {
+            while (index < lines.size && y < height - 54f) {
                 page.canvas.drawText(lines[index], 42f, y, paint)
                 y += 16f
                 index++
             }
+            page.canvas.drawText("Página $pageNumber", width - 92f, height - 22f, footerPaint)
             pdf.finishPage(page)
             pageNumber++
         } while (index < lines.size)
@@ -412,8 +726,12 @@ class ConverterActivity : AppCompatActivity() {
     private fun saveOutput() {
         val format = formatSpinner.selectedItem?.toString().orEmpty()
         val mime = when (format) {
-            "JPG" -> "image/jpeg"; "PNG" -> "image/png"; "WEBP" -> "image/webp"
-            "HTML" -> "text/html"; "MD" -> "text/markdown"; "PDF" -> "application/pdf"; "CSV" -> "text/csv"; "TSV" -> "text/tab-separated-values"; "JSON" -> "application/json"; "XML" -> "application/xml"; else -> "text/plain"
+            "JPG" -> "image/jpeg"; "PNG" -> "image/png"; "WEBP" -> "image/webp"; "BMP" -> "image/bmp"
+            "HTML" -> "text/html"; "MD" -> "text/markdown"; "PDF" -> "application/pdf"
+            "CSV" -> "text/csv"; "TSV" -> "text/tab-separated-values"
+            "JSON" -> "application/json"; "XML" -> "application/xml"; "YAML" -> "text/yaml"
+            "ZIP" -> "application/zip"
+            else -> "text/plain"
         }
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = mime
@@ -424,17 +742,24 @@ class ConverterActivity : AppCompatActivity() {
     @Deprecated("Compatibility with the current app structure.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestSave && (resultCode != Activity.RESULT_OK || data?.data == null)) {
+            pendingOutput = null
+            convertButton.isEnabled = true
+            statusLabel.text = "Salvamento cancelado."
+            return
+        }
         if (resultCode != Activity.RESULT_OK || data?.data == null) return
         when (requestCode) {
             requestPick -> {
                 sourceUri = data.data; sourceBytes = null
+                sourcePlatformUrl = null; sourcePlatformName = null; platformOpenButton.visibility = View.GONE
                 sourceName = runCatching {
                     contentResolver.query(sourceUri!!, null, null, null, null)?.use { cursor ->
                         val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                         if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else "arquivo"
                     } ?: "arquivo"
                 }.getOrDefault("arquivo")
-                sourceLabel.text = "Selecionado: " + sourceName
+                sourceLabel.text = "Selecionado: $sourceName"
                 refreshSupport()
             }
             requestSave -> {
@@ -442,7 +767,7 @@ class ConverterActivity : AppCompatActivity() {
                 try {
                     contentResolver.openOutputStream(data.data!!)?.use { it.write(bytes) }
                         ?: throw IllegalStateException("Não foi possível gravar o arquivo.")
-                    statusLabel.text = "Salvo com sucesso: " + pendingOutputName
+                    statusLabel.text = "Salvo com sucesso: $pendingOutputName"
                     Toast.makeText(this, "Arquivo convertido e salvo.", Toast.LENGTH_LONG).show()
                 } catch (error: Exception) {
                     statusLabel.text = "Erro ao salvar: " + (error.message ?: "falha de gravação")

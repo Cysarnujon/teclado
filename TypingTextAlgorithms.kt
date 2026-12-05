@@ -1,7 +1,11 @@
 package com.meueditor.app
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.round
 
 /** Algoritmos puros usados pelo motor de sugestões e correção. */
 internal object TypingTextAlgorithms {
@@ -28,5 +32,100 @@ internal object TypingTextAlgorithms {
             d[i][j] = best
         }
         return d[a.length][b.length]
+    }
+}
+
+/** Avaliador seguro de expressões matemáticas digitadas no final do texto. */
+internal object TypingMathEvaluator {
+    private val trailingExprRegex = Regex("(?:^|[^0-9A-Za-z_.,])([0-9(][0-9.,+\\-−*×/÷%() ]*[0-9)%]=?)\\s*$")
+    private val dateLikeRegex = Regex("^\\d{1,2}/\\d{1,2}/\\d{2,4}$")
+
+    fun evaluateTrailing(textBeforeCursor: String): Pair<String, String>? {
+        val match = trailingExprRegex.find(textBeforeCursor) ?: return null
+        val rawMatched = match.groupValues[1]
+        val expr = rawMatched.removeSuffix("=").trim()
+        if (expr.length < 3 || dateLikeRegex.matches(expr)) return null
+        if (!expr.any { it in charArrayOf('+', '-', '−', '*', '×', '/', '÷', '%') }) return null
+        val normalized = expr
+            .replace('−', '-')
+            .replace('×', '*')
+            .replace('÷', '/')
+            .replace(',', '.')
+            .replace(" ", "")
+        val result = parseExpression(normalized) ?: return null
+        if (!result.isFinite()) return null
+        val useComma = rawMatched.contains(',')
+        val formatted = formatNumber(result, useComma)
+        return rawMatched to formatted
+    }
+
+    private fun formatNumber(value: Double, useComma: Boolean): String {
+        val text = if (abs(value - round(value)) < 1e-9 && abs(value) <= 9e15) {
+            round(value).toLong().toString()
+        } else {
+            BigDecimal.valueOf(value)
+                .setScale(6, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toPlainString()
+        }
+        return if (useComma) text.replace('.', ',') else text
+    }
+
+    private fun parseExpression(s: String): Double? {
+        var pos = 0
+
+        fun peek(): Char? = if (pos < s.length) s[pos] else null
+
+        fun parsePrimary(): Double? {
+            val ch = peek() ?: return null
+            if (ch == '(') {
+                pos++
+                val v = parseAddSub() ?: return null
+                if (peek() != ')') return null
+                pos++
+                return v
+            }
+            val start = pos
+            while (pos < s.length && (s[pos].isDigit() || s[pos] == '.')) pos++
+            if (pos == start) return null
+            return s.substring(start, pos).toDoubleOrNull()
+        }
+
+        fun parseUnaryAndPercent(): Double? {
+            val ch = peek() ?: return null
+            if (ch == '+') { pos++; return parseUnaryAndPercent() }
+            if (ch == '-') { pos++; return parseUnaryAndPercent()?.let { -it } }
+            var v = parsePrimary() ?: return null
+            while (peek() == '%') {
+                pos++
+                v /= 100.0
+            }
+            return v
+        }
+
+        fun parseMulDiv(): Double? {
+            var left = parseUnaryAndPercent() ?: return null
+            while (true) {
+                when (peek()) {
+                    '*' -> { pos++; val r = parseUnaryAndPercent() ?: return null; left *= r }
+                    '/' -> { pos++; val r = parseUnaryAndPercent() ?: return null; if (abs(r) < 1e-12) return null; left /= r }
+                    else -> return left
+                }
+            }
+        }
+
+        fun parseAddSub(): Double? {
+            var left = parseMulDiv() ?: return null
+            while (true) {
+                when (peek()) {
+                    '+' -> { pos++; val r = parseMulDiv() ?: return null; left += r }
+                    '-' -> { pos++; val r = parseMulDiv() ?: return null; left -= r }
+                    else -> return left
+                }
+            }
+        }
+
+        val value = parseAddSub() ?: return null
+        return if (pos == s.length) value else null
     }
 }

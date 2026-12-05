@@ -1,69 +1,26 @@
 package com.meueditor.app
 
 import android.content.Context
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.speech.RecognizerIntent
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.pm.PackageManager
-import android.graphics.RectF
-import android.graphics.Matrix
-import android.graphics.PointF
 import android.content.Intent
-import android.content.ClipDescription
-import android.net.Uri
-import android.media.AudioManager
 import android.graphics.Color
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.inputmethodservice.InputMethodService
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.os.Vibrator
-import android.os.VibrationEffect
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
-import android.text.TextUtils
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.BackgroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.CursorAnchorInfo
-import android.view.inputmethod.InputConnection
-import android.view.inputmethod.InputContentInfo
-import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputMethodManager
-import android.view.textservice.TextServicesManager
-import android.view.textservice.SpellCheckerSession
-import android.view.textservice.SuggestionsInfo
-import android.view.textservice.SentenceSuggestionsInfo
-import android.view.textservice.TextInfo
-import android.widget.*
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import com.wordkeyboard.ime.WordKeyboardBridge
-import com.wordkeyboard.ime.WordRichEditText
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import java.text.SimpleDateFormat
-import java.text.Normalizer
-import java.util.*
+import com.wordkeyboard.ime.WordRichEditText
 import kotlin.math.max
-import kotlin.math.pow
 
 // ==================== TELA DE ATIVAÇÃO E TESTE ====================
 class MainActivity : AppCompatActivity() {
@@ -104,10 +61,13 @@ class MainActivity : AppCompatActivity() {
         })
         rootLayout.addView(topBar)
 
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
         statusText = TextView(this).apply {
@@ -131,6 +91,10 @@ class MainActivity : AppCompatActivity() {
             imm.showInputMethodPicker()
         })
 
+        body.addView(makeActionBtn("3. Abrir Conversor Universal de Arquivos (⇄)", "#1E3A5F") {
+            startActivity(Intent(this, ConverterActivity::class.java))
+        })
+
         body.addView(TextView(this).apply {
             text = "\nCampo de teste (toque abaixo para usar o teclado com a barra):"
             setTextColor(Color.WHITE)
@@ -151,7 +115,8 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        rootLayout.addView(body)
+        scroll.addView(body)
+        rootLayout.addView(scroll)
         setContentView(rootLayout)
 
         ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->

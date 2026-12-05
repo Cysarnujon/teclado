@@ -30,6 +30,7 @@ import android.os.Vibrator
 import android.os.VibrationEffect
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.text.InputType
 import android.text.TextUtils
 import android.text.SpannableString
 import android.text.Spanned
@@ -93,6 +94,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private lateinit var dropdownPanel: LinearLayout
+    private lateinit var dpHead: FrameLayout
     private lateinit var dropdownGrid: LinearLayout
     private lateinit var dropdownTitle: TextView
     private lateinit var ribbonBody: FrameLayout
@@ -124,7 +126,9 @@ class SuperKeyboardService : InputMethodService() {
     private var activeFormatButton = ""
     private var richTextHost = false
     private val suggestionHandler = Handler(Looper.getMainLooper())
-    private var autoCorrectEnabled = true
+    private var autoCorrectEnabled = false
+    private var doubleSpacePeriodEnabled = true
+    private var lastSpaceTapTime = 0L
     private var suggestionsEnabled = true
     private var numberRowEnabled = true
     private var clipboardManager: android.content.ClipboardManager? = null
@@ -166,7 +170,7 @@ class SuperKeyboardService : InputMethodService() {
     private var customKeyboardTextColor = ""
     private var paletteGradientEnabled = false
     private var paletteGradientEnd = "#2563EB"
-    private var keyHeight = 42
+    private var keyHeight = 46
     private var keyFontScale = 130
     // Personalização de disposição: editável somente dentro das Configurações.
     private val customKeyWidths = mutableMapOf<String, Int>()
@@ -182,6 +186,7 @@ class SuperKeyboardService : InputMethodService() {
     private var keySoundStyle = "Suave"
     private var keySoundVolume = 65
     private val keySoundStyles = KeyboardPreferenceCatalog.keySoundStyles
+    private val soundBufferCache = mutableMapOf<Pair<Int, Int>, ShortArray>()
     private val favoriteFontStyles = linkedSetOf<String>()
     private val favoriteOpenFonts = linkedSetOf<String>()
     private var activeOpenFontName = ""
@@ -228,7 +233,7 @@ class SuperKeyboardService : InputMethodService() {
                 info.getSuggestionAt(index)?.takeIf { it.isNotBlank() }
             }.distinct()
             val requestedWord = lastSpellQuery
-            val current = currentWord().lowercase(Locale("pt", "BR"))
+            val current = currentWord().lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
             if (requestedWord.isBlank() || current != requestedWord) return
             systemSpellWord = requestedWord
             systemSpellSuggestions = values
@@ -238,8 +243,36 @@ class SuperKeyboardService : InputMethodService() {
         override fun onGetSentenceSuggestions(results: Array<SentenceSuggestionsInfo>?) {}
     }
 
+    private fun isSensitiveInputField(info: EditorInfo? = currentInputEditorInfo): Boolean {
+        val inputType = info?.inputType ?: 0
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return (inputClass == InputType.TYPE_CLASS_TEXT && variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        )) || (inputClass == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+    }
+
+    private fun isNoPersonalizedLearningField(info: EditorInfo? = currentInputEditorInfo): Boolean =
+        isSensitiveInputField(info) || ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+
+    private fun refreshLanguageServices() {
+        invalidateDictionaryCache()
+        lastSpellQuery = ""
+        systemSpellWord = ""
+        systemSpellSuggestions = emptyList()
+        val locale = TypingLanguageCatalog.localeFor(keyboardLanguage)
+        runCatching {
+            spellCheckerSession?.close()
+            val textServices = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
+            spellCheckerSession = textServices?.newSpellCheckerSession(null, locale, spellListener, true)
+        }
+        runCatching { tts?.language = locale }
+    }
+
     private fun requestSystemSpellCheck(word: String) {
-        if (word.length < 3) {
+        if (isSensitiveInputField() || word.length < 3) {
             spellRequestSequence++
             lastSpellQuery = ""
             systemSpellWord = ""
@@ -312,6 +345,7 @@ class SuperKeyboardService : InputMethodService() {
                 .putBoolean("auto_correct_default_applied", true).apply()
         }
         autoCorrectEnabled = prefs.getBoolean("auto_correct", false)
+        doubleSpacePeriodEnabled = prefs.getBoolean("double_space_period", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
@@ -321,12 +355,13 @@ class SuperKeyboardService : InputMethodService() {
         }
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
+        val initialLocale = TypingLanguageCatalog.localeFor(keyboardLanguage)
         val textServices = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
         spellCheckerSession = runCatching {
-            textServices?.newSpellCheckerSession(null, Locale("pt", "BR"), spellListener, true)
+            textServices?.newSpellCheckerSession(null, initialLocale, spellListener, true)
         }.getOrNull()
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) tts?.language = Locale("pt", "BR")
+            if (status == TextToSpeech.SUCCESS) tts?.language = TypingLanguageCatalog.localeFor(keyboardLanguage)
         }
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         androidx.core.content.ContextCompat.registerReceiver(this, voiceReceiver, IntentFilter("com.meueditor.app.VOICE_TEXT"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -334,9 +369,11 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(mediaAttachReceiver) }
+        runCatching { unregisterReceiver(voiceReceiver) }
         spellCheckerSession?.close()
         spellCheckerSession = null
         tts?.shutdown()
+        soundBufferCache.clear()
         repeatHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -373,7 +410,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         // Cabeçalho em FrameLayout: START e END são posições físicas claras,
         // sem depender da ordem/medição de uma LinearLayout ou do idioma do aparelho.
-        val dpHead = FrameLayout(this).apply {
+        dpHead = FrameLayout(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(dp(6), dp(3), dp(6), dp(3))
             background = GradientDrawable().apply {
@@ -384,7 +421,12 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownTitle = TextView(this).apply {
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(8), 0, dp(48), 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
         }
         ribbonCategorySelector = Button(this).apply {
             text = "Texto ▾"
@@ -416,7 +458,7 @@ class SuperKeyboardService : InputMethodService() {
         ))
         dropdownTitle.visibility = View.INVISIBLE
         dpHead.addView(dropdownTitle, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(38), Gravity.CENTER
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38), Gravity.CENTER_VERTICAL
         ))
         val closeRibbonButton = makeBarBtn("✕", "#7F1D1D") {
             if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown()
@@ -540,7 +582,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonPickerControls.addView(ribbonSizeSelector)
         // Os seletores são exibidos dentro do grupo "Estilos do texto", não como flutuantes na Faixa.
         ribbonCategorySelector.elevation = dp(8).toFloat()
-        dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)))
+        dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         dropdownPanel.elevation = dp(30).toFloat()
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
@@ -621,6 +663,7 @@ class SuperKeyboardService : InputMethodService() {
 
         renderTabs()
         renderToolsRow()
+        renderExtraToolbarRows()
 
         // Adiciona o painel por último, diretamente no FrameLayout raiz.
         // Assim ele fica acima de todas as linhas do teclado e não participa
@@ -632,13 +675,7 @@ class SuperKeyboardService : InputMethodService() {
         root.clipChildren = false
         root.clipToPadding = false
         root.post {
-            val rootLocation = IntArray(2)
-            val toolbarLocation = IntArray(2)
-            root.getLocationOnScreen(rootLocation)
-            toolsScroll.getLocationOnScreen(toolbarLocation)
-            // A Faixa começa exatamente no topo da barra horizontal, substituindo-a
-            // visualmente em vez de surgir abaixo dela.
-            dropdownPanel.translationY = (toolbarLocation[1] - rootLocation[1]).toFloat()
+            alignDropdownToToolbar()
             dropdownPanel.bringToFront()
         }
 
@@ -647,21 +684,66 @@ class SuperKeyboardService : InputMethodService() {
         return root
     }
 
+    private fun refreshDropdownHeaderTheme() {
+        if (!::dpHead.isInitialized) return
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        dpHead.background = GradientDrawable().apply {
+            setColor(if (light) Color.parseColor("#F7F8FA") else Color.parseColor("#202127"))
+            setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#383B43"))
+            cornerRadius = dp(10).toFloat()
+        }
+        dropdownTitle.setTextColor(if (light) Color.parseColor("#202124") else Color.WHITE)
+        dropdownPanel.setBackgroundColor(if (light) Color.WHITE else Color.parseColor("#141418"))
+    }
+
+    private fun alignDropdownToToolbar() {
+        val root = inputRootView ?: return
+        if (!::toolsScroll.isInitialized || !::dropdownPanel.isInitialized) return
+        if (settingsPageActive) {
+            dropdownPanel.translationY = 0f
+            return
+        }
+        val rootLocation = IntArray(2)
+        val toolbarLocation = IntArray(2)
+        root.getLocationOnScreen(rootLocation)
+        toolsScroll.getLocationOnScreen(toolbarLocation)
+        dropdownPanel.translationY = (toolbarLocation[1] - rootLocation[1]).coerceAtLeast(0).toFloat()
+    }
+
+    private fun prepareDropdownHeader(showTitle: Boolean) {
+        refreshDropdownHeaderTheme()
+        dropdownTitle.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
+        ribbonCategorySelector.visibility = if (showTitle) View.GONE else View.VISIBLE
+        if (showTitle) ribbonCategoryScroll.visibility = View.GONE
+        if (!ribbonExpanded && !settingsPageActive) {
+            alignDropdownToToolbar()
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         richTextHost = info?.privateImeOptions?.contains(WordKeyboardBridge.RICH_FLAG) == true
         lastHasSelection = false
         ribbonExpanded = false
         ribbonCategoriesExpanded = false
+        emojiPanelActive = false
         latestCursorAnchor = null
+        lastSpaceTapTime = 0L
         hideFloatingSelectionToolbar()
         lastSpellQuery = ""
         systemSpellWord = ""
         systemSpellSuggestions = emptyList()
         lastCorrection = null
         closeDropdown()
-        keyLayer = 0
-        shiftState = if (currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0) != 0) 1 else 0
+        keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
+            ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            height = ViewGroup.LayoutParams.WRAP_CONTENT
+            weight = 0f
+        }
+        val inputClass = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
+        keyLayer = if (inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE) 4 else 0
+        shiftState = if (keyLayer == 0 && currentInputConnection?.getCursorCapsMode(info?.inputType ?: 0) != 0) 1 else 0
         renderKeyboardKeys()
         updateSelectionContext()
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
@@ -673,6 +755,7 @@ class SuperKeyboardService : InputMethodService() {
         repeatHandler.removeCallbacksAndMessages(null)
         suggestionHandler.removeCallbacksAndMessages(null)
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
+        dismissAlternativeStrip()
         lastHasSelection = false
         hideFloatingSelectionToolbar()
         latestCursorAnchor = null
@@ -1061,6 +1144,20 @@ class SuperKeyboardService : InputMethodService() {
         if (txt.isNotBlank()) tts?.speak(txt, TextToSpeech.QUEUE_FLUSH, null, "tts_read")
     }
 
+    private fun enterActionDisplay(): Pair<String, String> {
+        val info = currentInputEditorInfo
+        val multiLine = info != null && (info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        if (multiLine || keyLayer == 4) return "↵" to "Enter"
+        return when (info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE) {
+            EditorInfo.IME_ACTION_SEARCH -> "🔍" to "Pesquisar"
+            EditorInfo.IME_ACTION_SEND -> "➤" to "Enviar"
+            EditorInfo.IME_ACTION_NEXT -> "⇥" to "Próximo"
+            EditorInfo.IME_ACTION_GO -> "→" to "Ir"
+            EditorInfo.IME_ACTION_DONE -> "✓" to "Concluir"
+            else -> "↵" to "Enter"
+        }
+    }
+
     // ==================== RENDERIZAÇÃO DAS TECLAS QWERTY ====================
     // A árvore das teclas só é reconstruída quando o layout/estado visual realmente muda.
     private fun renderKeyboardKeys() {
@@ -1088,6 +1185,7 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         val displayRows = loadCustomKeyRows(rows)
+        val (enterLabel, enterDescription) = enterActionDisplay()
         displayRows.forEach { rowKeys ->
             val rowHeight = ((rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: (if (keyLayer == 4) keyHeight + 12 else keyHeight) } ?: keyHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)
             val rowLayout = LinearLayout(this).apply {
@@ -1137,7 +1235,15 @@ class SuperKeyboardService : InputMethodService() {
                 keysContainer.setBackgroundColor(keyboardBg)
 
                 val btn = Button(this).apply {
-                    text = when (key) { "ESPAÇO" -> "Espaço"; "1234" -> "1 2\n3 4"; "SHIFT" -> "⇧"; else -> key }
+                    tag = key
+                    text = when (key) {
+                        "ESPAÇO" -> "Espaço"
+                        "1234" -> "1 2\n3 4"
+                        "SHIFT" -> "⇧"
+                        "↵" -> enterLabel
+                        else -> key
+                    }
+                    contentDescription = if (key == "↵") enterDescription else key
                     if (key.isBlank()) {
                         visibility = View.INVISIBLE
                         isClickable = false
@@ -1207,6 +1313,7 @@ class SuperKeyboardService : InputMethodService() {
                     var spaceGesture = false
                     val letterKey = key.length == 1 && key[0].isLetter()
                     var longPressTriggered = false
+                    var touchCancelled = false
                     val longPressAction = Runnable {
                         val alternatives = when (key.lowercase()) {
                             "a" -> listOf("á", "à", "â", "ã", "ä")
@@ -1218,6 +1325,9 @@ class SuperKeyboardService : InputMethodService() {
                             "n" -> listOf("ñ", "Ñ")
                             "s" -> listOf("ß", "§")
                             "." -> listOf(",", "?", "!", "…")
+                            "," -> listOf(";", ":", "(", ")", "\"")
+                            "?" -> listOf("¿", "‽")
+                            "!" -> listOf("¡", "‼")
                             "0" -> listOf("°", "º")
                             else -> emptyList()
                         }
@@ -1237,11 +1347,11 @@ class SuperKeyboardService : InputMethodService() {
                             MotionEvent.ACTION_DOWN -> {
                                 v.isPressed = true
                                 playKeyFeedback(v)
-                                v.setTag(false)
+                                touchCancelled = false
                                 longPressTriggered = false
                                 touchStartX = event.rawX
                                 touchStartY = event.rawY
-                                if (letterKey || key in listOf(".", "0")) repeatHandler.postDelayed(longPressAction, 430)
+                                if (letterKey || key in listOf(".", ",", "?", "!", "0")) repeatHandler.postDelayed(longPressAction, 430)
                                 if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
                                 if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
@@ -1267,7 +1377,7 @@ class SuperKeyboardService : InputMethodService() {
                                     if (last == null || kotlin.math.hypot((event.rawX-last.x).toDouble(),(event.rawY-last.y).toDouble()) > dp(12)) swipePath.add(PointF(event.rawX,event.rawY))
                                 }
                                 val inside = event.x >= -slop && event.x <= v.width + slop && event.y >= -slop && event.y <= v.height + slop
-                                if (!inside) { v.isPressed = false; v.setTag(true) }
+                                if (!inside) { v.isPressed = false; touchCancelled = true }
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
@@ -1298,17 +1408,17 @@ class SuperKeyboardService : InputMethodService() {
                                         commitTypedText(if (shiftState > 0) word.replaceFirstChar { it.uppercase() } else word)
                                         commitText(" ")
                                         shiftState = 0
+                                        renderKeyboardKeys()
                                         updateSuggestions()
                                     } else onKeyTap(key)
                                 } else {
-                                    val cancelled = v.getTag() as? Boolean ?: false
                                     val inside = event.x >= -slop && event.x <= v.width + slop && event.y >= -slop && event.y <= v.height + slop
-                                    if (!cancelled && inside) onKeyTap(key)
+                                    if (!touchCancelled && inside) onKeyTap(key)
                                 }
                                 swipePath.clear()
                                 true
                             }
-                            MotionEvent.ACTION_CANCEL -> { repeatHandler.removeCallbacks(longPressAction); v.isPressed = false; swipePath.clear(); v.setTag(true); true }
+                            MotionEvent.ACTION_CANCEL -> { repeatHandler.removeCallbacks(longPressAction); v.isPressed = false; swipePath.clear(); touchCancelled = true; true }
                             else -> true
                         }
                     }
@@ -1451,6 +1561,7 @@ class SuperKeyboardService : InputMethodService() {
             }
             keyLayer = 0
             renderKeyboardKeys()
+            updateSuggestions()
         })
         collectionNames.forEach { name ->
             val tabLabel = when (name) {
@@ -1643,24 +1754,28 @@ class SuperKeyboardService : InputMethodService() {
         val styleIndex = keySoundStyles.indexOf(keySoundStyle).coerceAtLeast(0)
         val sampleRate = 44100
         val duration = if (styleIndex == 4) 0.075 else 0.050
-        val count = (sampleRate * duration).toInt()
-        val samples = ShortArray(count)
-        val frequencies = doubleArrayOf(1150.0, 760.0, 260.0, 520.0, 980.0, 1650.0, 430.0, 620.0, 700.0, 1900.0, 340.0, 880.0, 1250.0, 1450.0, 980.0, 500.0, 1050.0, 390.0, 1350.0, 820.0)
-        val frequency = frequencies[styleIndex]
-        val random = java.util.Random()
-        for (i in samples.indices) {
-            val t = i.toDouble() / sampleRate
-            val progress = i.toDouble() / count
-            val envelope = kotlin.math.sin(Math.PI * progress).coerceAtLeast(0.0).pow(1.35)
-            val wave = when (styleIndex) {
-                1, 5, 16 -> if (kotlin.math.sin(2.0 * Math.PI * frequency * t) >= 0) 1.0 else -1.0
-                3, 12, 13, 14, 18 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.65 + kotlin.math.sin(2.0 * Math.PI * frequency * 2.4 * t) * 0.25
-                9, 11 -> (random.nextDouble() * 2.0 - 1.0) * 0.45 + kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.55
-                10, 17 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.55 + kotlin.math.sin(2.0 * Math.PI * frequency * 0.48 * t) * 0.35
-                else -> kotlin.math.sin(2.0 * Math.PI * frequency * t)
-            }
+        val cacheKey = styleIndex to keySoundVolume
+        val samples = soundBufferCache.getOrPut(cacheKey) {
+            val count = (sampleRate * duration).toInt()
+            val generated = ShortArray(count)
+            val frequencies = doubleArrayOf(1150.0, 760.0, 260.0, 520.0, 980.0, 1650.0, 430.0, 620.0, 700.0, 1900.0, 340.0, 880.0, 1250.0, 1450.0, 980.0, 500.0, 1050.0, 390.0, 1350.0, 820.0)
+            val frequency = frequencies[styleIndex]
+            val random = java.util.Random(styleIndex.toLong() * 31L + 7L)
             val amplitude = (if (styleIndex == 15) 0.16 else 0.72) * (keySoundVolume / 100.0)
-            samples[i] = (wave * envelope * amplitude * Short.MAX_VALUE).toInt().coerceIn(-32768, 32767).toShort()
+            for (i in generated.indices) {
+                val t = i.toDouble() / sampleRate
+                val progress = i.toDouble() / count
+                val envelope = kotlin.math.sin(Math.PI * progress).coerceAtLeast(0.0).pow(1.35)
+                val wave = when (styleIndex) {
+                    1, 5, 16 -> if (kotlin.math.sin(2.0 * Math.PI * frequency * t) >= 0) 1.0 else -1.0
+                    3, 12, 13, 14, 18 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.65 + kotlin.math.sin(2.0 * Math.PI * frequency * 2.4 * t) * 0.25
+                    9, 11 -> (random.nextDouble() * 2.0 - 1.0) * 0.45 + kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.55
+                    10, 17 -> kotlin.math.sin(2.0 * Math.PI * frequency * t) * 0.55 + kotlin.math.sin(2.0 * Math.PI * frequency * 0.48 * t) * 0.35
+                    else -> kotlin.math.sin(2.0 * Math.PI * frequency * t)
+                }
+                generated[i] = (wave * envelope * amplitude * Short.MAX_VALUE).toInt().coerceIn(-32768, 32767).toShort()
+            }
+            generated
         }
         try {
             val track = android.media.AudioTrack(
@@ -1691,6 +1806,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun showSoundVolumeDialog() {
         // O controle fica dentro da própria janela do teclado. Evita abrir AlertDialog
         // a partir do InputMethodService, o que pode causar BadTokenException em alguns aparelhos.
+        prepareDropdownHeader(true)
         openDropdownTitle = "Volume dos sons"
         dropdownTitle.text = "Volume dos sons"
         dropdownGrid.removeAllViews()
@@ -1740,6 +1856,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun onKeyTap(key: String) {
+        if (key != "ESPAÇO") lastSpaceTapTime = 0L
         when (key) {
             "⇧", "⇪", "SHIFT" -> {
                 shiftState = (shiftState + 1) % 3
@@ -1805,8 +1922,12 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun dictionaryWords(): List<String> {
         dictionaryCache?.let { return it }
-        return (TypingLanguageCatalog.commonWords + TypingLanguageCatalog.extendedWords + personalWords + learnedWords.keys).toList()
-            .also { dictionaryCache = it }
+        return (
+            TypingLanguageCatalog.commonWordsFor(keyboardLanguage) +
+                TypingLanguageCatalog.extendedWordsFor(keyboardLanguage) +
+                personalWords +
+                learnedWords.keys
+            ).toList().also { dictionaryCache = it }
     }
 
     private fun foldedDictionaryWords(): List<Pair<String, String>> {
@@ -1825,10 +1946,11 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun candidatesFor(word: String): List<String> {
         if (word.isBlank()) return emptyList()
-        val low = word.lowercase(Locale.ROOT)
+        val locale = TypingLanguageCatalog.localeFor(keyboardLanguage)
+        val low = word.lowercase(locale)
         val folded = foldWord(low)
         val result = linkedSetOf<String>()
-        TypingLanguageCatalog.commonCorrections[low]?.let { result.add(matchWordCase(word, it)) }
+        TypingLanguageCatalog.correctionsFor(keyboardLanguage)[low]?.let { result.add(matchWordCase(word, it)) }
         if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
         val dictionary = foldedDictionaryWords()
         dictionary.asSequence().filter { it.second == folded }
@@ -1852,8 +1974,8 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun confidentCorrection(typed: String, candidate: String): Boolean {
-        val low = typed.lowercase(Locale.ROOT)
-        if (TypingLanguageCatalog.commonCorrections.containsKey(low)) return true
+        val low = typed.lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
+        if (TypingLanguageCatalog.correctionsFor(keyboardLanguage).containsKey(low)) return true
         val folded = foldWord(low)
         if (foldedDictionaryWords().any { it.second == folded }) return false
         val target = foldWord(candidate)
@@ -1863,22 +1985,23 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun bestCorrection(word: String): String? {
-        val w = word.lowercase(Locale("pt", "BR"))
+        val w = word.lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
         if (correctionCache.containsKey(w)) {
             return correctionCache[w]?.let { matchWordCase(word, it) }
         }
         // A correção automática usa apenas substituições explícitas e confiáveis.
         // A busca aproximada continua disponível como sugestão, mas nunca troca
         // sozinha uma palavra válida que não esteja no dicionário interno.
-        val result = TypingLanguageCatalog.commonCorrections[w]
+        val result = TypingLanguageCatalog.correctionsFor(keyboardLanguage)[w]
             ?: if (systemSpellWord == w) systemSpellSuggestions.firstOrNull() else null
         if (correctionCache.size > 500) correctionCache.clear()
         // O cache guarda a forma canônica; a capitalização é aplicada em cada consulta.
         correctionCache[w] = result?.lowercase(Locale.ROOT)
-        return result
+        return result?.let { matchWordCase(word, it) }
     }
 
     private fun learnWord(word: String) {
+        if (isNoPersonalizedLearningField()) return
         val clean = word.trim()
         if (clean.length < 2 || !clean.all { it.isLetter() }) return
         val key = clean.lowercase(Locale.ROOT)
@@ -1890,6 +2013,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun learnBigram(previous: String, next: String) {
+        if (isNoPersonalizedLearningField()) return
         val key = foldWord(previous)
         if (key.length < 2 || next.length < 2) return
         val list = learnedNextWords.getOrPut(key) { mutableListOf() }
@@ -1947,35 +2071,84 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
         candidateScroll.visibility = View.VISIBLE
+        if (isSensitiveInputField()) {
+            val shield = makeBarBtn("🔒 Campo protegido", suggestionButton, suggestionText) { }
+            shield.isClickable = false
+            shield.textSize = 10.5f
+            shield.minHeight = dp(34)
+            shield.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+            candidateRow.addView(shield)
+            return
+        }
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
+        TypingMathEvaluator.evaluateTrailing(before)?.let { (rawExpr, resultText) ->
+            val mathTextColor = if (keyboardTheme == "Claro") Color.WHITE else suggestionText
+            val mathChip = makeBarBtn("🧮 = $resultText", suggestionAccent, mathTextColor) {
+                val connection = currentInputConnection ?: return@makeBarBtn
+                connection.beginBatchEdit()
+                try {
+                    connection.deleteSurroundingText(rawExpr.length, 0)
+                    commitTypedText(resultText)
+                } finally {
+                    connection.endBatchEdit()
+                }
+                updateSuggestions()
+            }.apply {
+                setOnLongClickListener {
+                    val connection = currentInputConnection ?: return@setOnLongClickListener true
+                    val baseExpr = rawExpr.removeSuffix("=").trimEnd()
+                    connection.beginBatchEdit()
+                    try {
+                        connection.deleteSurroundingText(rawExpr.length, 0)
+                        commitTypedText("$baseExpr = $resultText")
+                    } finally {
+                        connection.endBatchEdit()
+                    }
+                    updateSuggestions()
+                    true
+                }
+            }
+            mathChip.textSize = 10.5f
+            mathChip.minHeight = dp(34)
+            mathChip.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            }
+            candidateRow.addView(mathChip)
+        }
+        val locale = TypingLanguageCatalog.localeFor(keyboardLanguage)
         val trimmed = before.trimEnd()
         // Uma única leitura do campo fornece palavra atual e anterior. Antes,
         // currentWord() e previousWord() faziam chamadas IPC adicionais ao app.
         val rawWord = Regex("[\\p{L}]+$").find(trimmed)?.value.orEmpty()
-        val word = rawWord.lowercase(Locale("pt", "BR"))
+        val word = rawWord.lowercase(locale)
         requestSystemSpellCheck(word)
         val completedWord = if (word.isBlank() && trimmed.length < before.length)
-            Regex("[\\p{L}]+$").find(trimmed)?.value?.lowercase(Locale("pt", "BR")).orEmpty() else ""
+            Regex("[\\p{L}]+$").find(trimmed)?.value?.lowercase(locale).orEmpty() else ""
         val previous = run {
             val withoutCurrent = if (rawWord.isNotEmpty() && trimmed.endsWith(rawWord))
                 trimmed.dropLast(rawWord.length).trimEnd() else trimmed
             Regex("[\\p{L}]+$").find(withoutCurrent)?.value.orEmpty()
         }
+        val langCorrections = TypingLanguageCatalog.correctionsFor(keyboardLanguage)
+        val langPredictions = TypingLanguageCatalog.nextWordPredictionsFor(keyboardLanguage)
+        val langFallback = TypingLanguageCatalog.nextWordFallbackFor(keyboardLanguage)
         val choices = linkedSetOf<String>()
         if (word.isBlank()) {
             learnedNextWords[foldWord(previous)]?.forEach { choices.add(it) }
-            TypingLanguageCatalog.nextWordPredictions[foldWord(previous)]?.forEach { choices.add(it) }
-            if (choices.isEmpty()) TypingLanguageCatalog.nextWordPredictions[previous.lowercase(Locale("pt", "BR"))]?.forEach { choices.add(it) }
-            TypingLanguageCatalog.nextWordFallback.take(8).forEach { choices.add(it) }
+            langPredictions[foldWord(previous)]?.forEach { choices.add(it) }
+            if (choices.isEmpty()) langPredictions[previous.lowercase(locale)]?.forEach { choices.add(it) }
+            langFallback.take(8).forEach { choices.add(it) }
         } else {
             candidatesFor(rawWord).forEach { if (!it.equals(rawWord, true)) choices.add(it) }
-            if (choices.size < 8) TypingLanguageCatalog.nextWordFallback.filter { foldWord(it).startsWith(foldWord(word)) }.forEach { choices.add(it) }
+            if (choices.size < 8) langFallback.filter { foldWord(it).startsWith(foldWord(word)) }.forEach { choices.add(it) }
         }
 
         val flaggedWord = when {
-            word.isNotBlank() && (TypingLanguageCatalog.commonCorrections.containsKey(word) || bestCorrection(word) != null || (systemSpellWord == word && systemSpellSuggestions.isNotEmpty())) -> word
-            completedWord.isNotBlank() && (TypingLanguageCatalog.commonCorrections.containsKey(completedWord) || bestCorrection(completedWord) != null) -> completedWord
+            word.isNotBlank() && (langCorrections.containsKey(word) || bestCorrection(word) != null || (systemSpellWord == word && systemSpellSuggestions.isNotEmpty())) -> word
+            completedWord.isNotBlank() && (langCorrections.containsKey(completedWord) || bestCorrection(completedWord) != null) -> completedWord
             else -> ""
         }
         if (flaggedWord.isNotBlank()) {
@@ -2003,7 +2176,7 @@ class SuperKeyboardService : InputMethodService() {
             candidateRow.addView(warning)
         }
 
-        if (word.isBlank() && choices.isEmpty()) TypingLanguageCatalog.nextWordFallback.take(6).forEach { choices.add(it) }
+        if (word.isBlank() && choices.isEmpty()) langFallback.take(6).forEach { choices.add(it) }
         // A faixa permanece visível mesmo sem palavras sugeridas.
         candidateScroll.visibility = View.VISIBLE
         choices.take(6).forEach { candidate ->
@@ -2036,12 +2209,12 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showWordCorrections(word: String, completedWithSpace: Boolean) {
-        val normalized = word.lowercase(Locale("pt", "BR"))
+        val normalized = word.lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
         val options = linkedSetOf<String>()
         if (systemSpellWord == normalized) {
             systemSpellSuggestions.forEach { options.add(matchWordCase(word, it)) }
         }
-        TypingLanguageCatalog.commonCorrections[normalized]?.let { options.add(matchWordCase(word, it)) }
+        TypingLanguageCatalog.correctionsFor(keyboardLanguage)[normalized]?.let { options.add(matchWordCase(word, it)) }
         bestCorrection(word)?.let { if (!it.equals(word, true)) options.add(it) }
         candidatesFor(word).filter { !it.equals(word, true) }.forEach { options.add(it) }
         if (options.isEmpty()) {
@@ -2070,9 +2243,20 @@ class SuperKeyboardService : InputMethodService() {
         val ic = currentInputConnection
         val word = currentWord()
         val previous = previousWord()
+        val now = System.currentTimeMillis()
+        if (doubleSpacePeriodEnabled && !isSensitiveInputField() && word.isBlank() && (now - lastSpaceTapTime) in 1..450) {
+            val before = ic?.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+            if (before.length >= 2 && before.endsWith(" ") && before[before.length - 2].isLetterOrDigit()) {
+                ic?.deleteSurroundingText(1, 0)
+                commitText(". ")
+                lastSpaceTapTime = 0L
+                updateSuggestions()
+                return
+            }
+        }
 
         // Corrige somente a palavra atual; não reescreve frases automaticamente.
-        if (autoCorrectEnabled && word.isNotBlank()) {
+        if (autoCorrectEnabled && !isSensitiveInputField() && word.isNotBlank()) {
             val corrected = bestCorrection(word)
             if (corrected != null && !corrected.equals(word, true)) {
                 ic?.deleteSurroundingText(word.length, 0)
@@ -2087,6 +2271,7 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         commitText(" ")
+        lastSpaceTapTime = now
         val completed = lastCorrection?.second?.removeSuffix(" ") ?: word
         if (completed.isNotBlank()) learnBigram(previous, completed)
         updateSuggestions()
@@ -2127,6 +2312,12 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun captureClipboardText() {
         val manager = clipboardManager ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val isSensitive = runCatching {
+                manager.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false)
+            }.getOrDefault(false) ?: false
+            if (isSensitive) return
+        }
         val value = runCatching { if (manager.hasPrimaryClip() && manager.primaryClip!!.itemCount > 0) manager.primaryClip!!.getItemAt(0).coerceToText(this).toString() else "" }.getOrDefault("")
         if (value.isNotBlank() && getSharedPreferences("teclado_midia", Context.MODE_PRIVATE).getString("clip_0", null) != value) saveMediaHistory(value)
     }
@@ -2190,9 +2381,9 @@ class SuperKeyboardService : InputMethodService() {
                 previous = nearest.key
             }
         }
-        val raw = out.toString().lowercase(Locale("pt", "BR"))
+        val raw = out.toString().lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
         if (raw.length < 2) return raw
-        val match = TypingLanguageCatalog.commonWords.asSequence()
+        val match = TypingLanguageCatalog.commonWordsFor(keyboardLanguage).asSequence()
             .filter { kotlin.math.abs(it.length - raw.length) <= 2 }
             .map { it to editDistance(raw, it) }
             .filter { it.second <= maxOf(1, raw.length / 3) }
@@ -2236,19 +2427,35 @@ class SuperKeyboardService : InputMethodService() {
         val repeater = object : Runnable {
             override fun run() { deleteOne(); repeatHandler.postDelayed(this, 85) }
         }
+        var downX = 0f
+        var downY = 0f
+        var swipeDeleted = false
         btn.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    swipeDeleted = false
+                    lastSpaceTapTime = 0L
                     playKeyFeedback(v)
                     deleteOne()
                     repeatHandler.postDelayed(repeater, 420)
                     true
                 }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!swipeDeleted && (ev.rawX - downX) < -dp(36) && kotlin.math.abs(ev.rawY - downY) < dp(32)) {
+                        swipeDeleted = true
+                        repeatHandler.removeCallbacks(repeater)
+                        deletePreviousWord()
+                        playVibrationFeedback(v)
+                    }
+                    true
+                }
                 MotionEvent.ACTION_UP -> {
                     v.isPressed = false
                     repeatHandler.removeCallbacks(repeater)
-                    v.performClick()
+                    if (!swipeDeleted) v.performClick()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
@@ -2268,6 +2475,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showFindReplaceDialog() {
+        prepareDropdownHeader(true)
         openDropdownTitle = "Localizar / substituir"
         dropdownTitle.text = "Localizar e substituir"
         dropdownGrid.removeAllViews()
@@ -2315,6 +2523,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showEditorPanel() {
+        prepareDropdownHeader(true)
         dropdownTitle.text = "Painel de edição"
         dropdownGrid.removeAllViews()
         val hint = TextView(this).apply {
@@ -2523,6 +2732,24 @@ class SuperKeyboardService : InputMethodService() {
                 "Desfazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Z) },
                 "Refazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Y) }
             )),
+            ToolGroup("Correção inteligente ▾", listOf(
+                "🔎 Revisar palavra atual" to {
+                    val word = currentWord()
+                    if (word.isBlank()) Toast.makeText(this, "Posicione o cursor em uma palavra", Toast.LENGTH_SHORT).show()
+                    else showWordCorrections(word, false)
+                },
+                "💡 Atualizar sugestões" to { updateSuggestions() },
+                "✓ Adicionar ao dicionário" to {
+                    val word = currentWord()
+                    if (word.isNotBlank()) {
+                        personalWords.add(word)
+                        invalidateDictionaryCache()
+                        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                            .putStringSet("personal_words_pt", personalWords.toSet()).apply()
+                        Toast.makeText(this, "Palavra adicionada ao dicionário", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )),
             ToolGroup("Navegação do cursor ▾", listOf(
                 "Cursor à esquerda" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT) },
                 "Cursor à direita" to { sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT) },
@@ -2657,48 +2884,15 @@ class SuperKeyboardService : InputMethodService() {
                 "+ {{Email}}" to { commitText("{{Email}} ") },
                 "+ {{Empresa}}" to { commitText("{{Empresa}} ") }
             ))
-        )),
-        FuncTab("revisao", "Revisão", emptyList(), listOf(
-            ToolGroup("Correção inteligente ▾", listOf(
-                "🔎 Revisar palavra atual" to {
-                    val word = currentWord()
-                    if (word.isBlank()) Toast.makeText(this, "Posicione o cursor em uma palavra", Toast.LENGTH_SHORT).show()
-                    else showWordCorrections(word, false)
-                },
-                "💡 Atualizar sugestões" to { updateSuggestions() },
-                "✓ Adicionar ao dicionário" to {
-                    val word = currentWord()
-                    if (word.isNotBlank()) {
-                        personalWords.add(word)
-                        invalidateDictionaryCache()
-                        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                            .putStringSet("personal_words_pt", personalWords.toSet()).apply()
-                        Toast.makeText(this, "Palavra adicionada ao dicionário", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            )),
-            ToolGroup("Voz & Contagem ▾", listOf(
-                "🔊 Ler Texto" to { speakActiveText() },
-                "⏹ Parar Voz" to { tts?.stop() },
-                "💬 Comentário" to { commitText("[💬 Comentário: ] ") },
-                "📊 Contar Palavras" to {
-                    val txt = getFullFieldText()
-                    val w = if (txt.isBlank()) 0 else txt.trim().split(Regex("\\s+")).size
-                    Toast.makeText(this, "$w palavras · ${txt.length} caracteres", Toast.LENGTH_SHORT).show()
-                }
-            ))
         ))
     )
 
     // ==================== CENTRAL DE CONTEÚDO ====================
     private fun showMediaHub(section: String = "Início") {
+        prepareDropdownHeader(true)
         openDropdownTitle = "Central de conteúdo"
         dropdownTitle.text = "Central de conteúdo · $section"
         dropdownGrid.removeAllViews()
-        (dropdownGrid.parent as? ScrollView)?.let { scroller ->
-            scroller.layoutParams = scroller.layoutParams.apply { height = dp(190) }
-            scroller.requestLayout()
-        }
         fun heading(value: String) {
             dropdownGrid.addView(TextView(this).apply {
                 text = value; setTextColor(Color.WHITE); textSize = 12f
@@ -2841,10 +3035,42 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 dropdownGrid.addView(custom)
                 action("Inserir meu texto") { if (custom.text.isNotBlank()) commitText(custom.text.toString()) }
+                val snippetPrefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                val savedSnippets = snippetPrefs.getStringSet("floating_saved_snippets_v1", emptySet()).orEmpty().sorted()
+                heading("📌 Trechos salvos")
+                if (savedSnippets.isEmpty()) {
+                    note("Nenhum trecho salvo ainda. Selecione um texto e toque em Salvar trecho na barra flutuante.")
+                } else {
+                    savedSnippets.forEach { snippet ->
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        row.addView(makeBarBtn(snippet.replace("\n", " ").take(46), "#27272A") {
+                            commitText(snippet)
+                        }.apply {
+                            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                setMargins(dp(4), dp(2), dp(2), dp(2))
+                            }
+                        })
+                        row.addView(makeBarBtn("✕", "#7F1D1D") {
+                            val updated = snippetPrefs.getStringSet("floating_saved_snippets_v1", emptySet()).orEmpty().toMutableSet()
+                            updated.remove(snippet)
+                            snippetPrefs.edit().putStringSet("floating_saved_snippets_v1", updated).apply()
+                            showMediaHub("Textos")
+                        }.apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                setMargins(dp(2), dp(2), dp(4), dp(2))
+                            }
+                        })
+                        dropdownGrid.addView(row)
+                    }
+                }
             }
             "Copiados" -> {
                 heading("📋 Histórico local de textos")
-                note("O histórico só guarda conteúdo quando você toca em Salvar seleção ou Importar área de transferência.")
+                note("Pesquise, fixe itens importantes ou toque para colar no campo ativo.")
                 val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
                 action("＋ Salvar texto selecionado", "#2563EB") {
                     if (selected.isBlank()) Toast.makeText(this, "Selecione um texto primeiro.", Toast.LENGTH_SHORT).show()
@@ -2852,20 +3078,105 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 action("📥 Importar área de transferência", "#374151") {
                     val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val isSensitive = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        runCatching { manager.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) }.getOrDefault(false) ?: false
+                    } else false
+                    if (isSensitive) {
+                        Toast.makeText(this, "Conteúdo protegido não é salvo no histórico.", Toast.LENGTH_SHORT).show()
+                        return@action
+                    }
                     val clip = manager.primaryClip
                     val value = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(this).toString() else ""
                     if (value.isBlank()) Toast.makeText(this, "A área de transferência está vazia.", Toast.LENGTH_SHORT).show()
                     else { saveMediaHistory(value); showMediaHub("Copiados") }
                 }
                 val prefs = getSharedPreferences("teclado_midia", Context.MODE_PRIVATE)
-                val history = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
-                if (history.isEmpty()) note("Ainda não há textos salvos.")
-                history.forEachIndexed { index, value ->
-                    action("\${index + 1}. " + value.replace("\n", " ").take(58)) { commitText(value) }
+                val pinnedSet = prefs.getStringSet("pinned_clips", emptySet()).orEmpty()
+                val rawHistory = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }.filter { it.isNotBlank() }
+                val orderedHistory = (rawHistory.filter { it in pinnedSet } + rawHistory.filter { it !in pinnedSet }).distinct()
+                val searchInput = EditText(this).apply {
+                    hint = "Filtrar copiados..."
+                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
+                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                    }
                 }
-                if (history.isNotEmpty()) action("🗑 Limpar histórico", "#7F1D1D") {
+                dropdownGrid.addView(searchInput)
+                val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                dropdownGrid.addView(listContainer)
+                fun renderClipRows(filter: String) {
+                    listContainer.removeAllViews()
+                    val needle = filter.trim()
+                    val filtered = if (needle.isEmpty()) orderedHistory else orderedHistory.filter { it.contains(needle, ignoreCase = true) }
+                    if (filtered.isEmpty()) {
+                        listContainer.addView(TextView(this).apply {
+                            text = if (orderedHistory.isEmpty()) "Ainda não há textos salvos." else "Nenhum item encontrado para \"$needle\"."
+                            setTextColor(Color.LTGRAY); textSize = 10.5f; setPadding(dp(7), dp(4), dp(7), dp(6))
+                        })
+                        return
+                    }
+                    filtered.forEachIndexed { index, value ->
+                        val isPinned = value in pinnedSet
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        val prefix = if (isPinned) "📌 " else "${index + 1}. "
+                        row.addView(makeBarBtn(prefix + value.replace("\n", " ").take(48), if (isPinned) "#1E3A5F" else "#27272A") {
+                            commitText(value)
+                        }.apply {
+                            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                setMargins(dp(4), dp(2), dp(2), dp(2))
+                            }
+                        })
+                        row.addView(makeBarBtn(if (isPinned) "★" else "☆", if (isPinned) "#1D4ED8" else "#374151") {
+                            val nextPinned = prefs.getStringSet("pinned_clips", emptySet()).orEmpty().toMutableSet()
+                            if (isPinned) nextPinned.remove(value) else nextPinned.add(value)
+                            prefs.edit().putStringSet("pinned_clips", nextPinned).apply()
+                            showMediaHub("Copiados")
+                        }.apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                setMargins(dp(1), dp(2), dp(1), dp(2))
+                            }
+                        })
+                        row.addView(makeBarBtn("✕", "#7F1D1D") {
+                            val remaining = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }
+                                .filter { it.isNotBlank() && it != value }
+                            val edit = prefs.edit()
+                            (0 until 20).forEach { edit.remove("clip_$it") }
+                            remaining.forEachIndexed { idx, txt -> edit.putString("clip_$idx", txt) }
+                            val nextPinned = prefs.getStringSet("pinned_clips", emptySet()).orEmpty().toMutableSet()
+                            nextPinned.remove(value)
+                            edit.putStringSet("pinned_clips", nextPinned)
+                            edit.apply()
+                            showMediaHub("Copiados")
+                        }.apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                setMargins(dp(1), dp(2), dp(4), dp(2))
+                            }
+                        })
+                        listContainer.addView(row)
+                    }
+                }
+                renderClipRows("")
+                searchInput.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        renderClipRows(s?.toString().orEmpty())
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
+                if (orderedHistory.isNotEmpty()) action("🗑 Limpar histórico (não fixados)", "#7F1D1D") {
+                    val kept = orderedHistory.filter { it in pinnedSet }
                     val edit = prefs.edit()
                     (0 until 20).forEach { edit.remove("clip_$it") }
+                    kept.forEachIndexed { idx, txt -> edit.putString("clip_$idx", txt) }
                     edit.apply()
                     showMediaHub("Copiados")
                 }
@@ -2904,6 +3215,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showWebBookmarkPanel() {
+        prepareDropdownHeader(true)
         dropdownTitle.text = "🔖 Marcador da web"
         dropdownGrid.removeAllViews()
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
@@ -2978,8 +3290,8 @@ class SuperKeyboardService : InputMethodService() {
         settingsPageActive = true
         ribbonExpanded = false
         ribbonCategoriesExpanded = false
-        ribbonCategorySelector.visibility = View.GONE
-        ribbonCategoryScroll.visibility = View.GONE
+        prepareDropdownHeader(true)
+        dropdownPanel.translationY = 0f
         openDropdownTitle = "Configurações"
         dropdownTitle.text = "⚙ Configurações do teclado"
         dropdownGrid.removeAllViews()
@@ -2992,7 +3304,7 @@ class SuperKeyboardService : InputMethodService() {
         candidateScroll.visibility = View.GONE
         keysContainer.visibility = View.GONE
         dropdownPanel.visibility = View.VISIBLE
-        val root = dropdownPanel.parent as? LinearLayout
+        val root = dropdownPanel.parent as? ViewGroup
         root?.layoutParams = root?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
         inputRootView?.layoutParams = inputRootView?.layoutParams?.apply {
             height = ViewGroup.LayoutParams.MATCH_PARENT
@@ -3080,7 +3392,12 @@ class SuperKeyboardService : InputMethodService() {
         }
         KeyboardLayoutCatalog.languages.forEach { option ->
             setting("Idioma: $option" + if (keyboardLanguage == option) " ✓" else "") {
-                keyboardLanguage = option; saveKeyboardSetting("language", option); renderKeyboardKeys(); showKeyboardSettings()
+                keyboardLanguage = option
+                saveKeyboardSetting("language", option)
+                refreshLanguageServices()
+                renderKeyboardKeys()
+                updateSuggestions()
+                showKeyboardSettings()
             }
         }
 
@@ -3091,6 +3408,9 @@ class SuperKeyboardService : InputMethodService() {
         }
         setting("Correção automática: " + if (autoCorrectEnabled) "Ligada" else "Desligada") {
             autoCorrectEnabled = !autoCorrectEnabled; saveKeyboardSetting("auto_correct", autoCorrectEnabled); showKeyboardSettings()
+        }
+        setting("Ponto final com espaço duplo: " + if (doubleSpacePeriodEnabled) "Ligado" else "Desligado") {
+            doubleSpacePeriodEnabled = !doubleSpacePeriodEnabled; saveKeyboardSetting("double_space_period", doubleSpacePeriodEnabled); showKeyboardSettings()
         }
         setting("Linha numérica permanente: " + if (numberRowEnabled) "Ligada" else "Desligada") {
             numberRowEnabled = !numberRowEnabled; saveKeyboardSetting("number_row_enabled", numberRowEnabled); renderKeyboardKeys(); showKeyboardSettings()
@@ -4805,6 +5125,7 @@ class SuperKeyboardService : InputMethodService() {
     // Usa endpoint compatível com OpenAI Chat Completions. A chave é cifrada
     // com uma chave AES protegida pelo Android Keystore; nunca fica no código.
     private fun showAiPanel() {
+        prepareDropdownHeader(true)
         dropdownTitle.text = "Assistente de IA"
         dropdownGrid.removeAllViews()
         val hint = TextView(this).apply {
@@ -5269,7 +5590,7 @@ class SuperKeyboardService : InputMethodService() {
         activeRibbonPicker = ""
         ribbonOptionScroll.visibility = View.GONE
         ribbonPickerControls.visibility = View.GONE
-        ribbonCategorySelector.visibility = View.VISIBLE
+        prepareDropdownHeader(false)
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
@@ -5775,6 +6096,7 @@ class SuperKeyboardService : InputMethodService() {
         val categories = toolbarCatalogCategories()
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        prepareDropdownHeader(true)
         dropdownTitle.text = "Todos os comandos"
         dropdownGrid.removeAllViews()
         dropdownGrid.setPadding(dp(6), dp(6), dp(6), dp(8))
@@ -5816,6 +6138,7 @@ class SuperKeyboardService : InputMethodService() {
     // que pode não receber uma janela válida quando chamado pelo serviço de IME.
     private fun showToolbarAddPanel(categoryIndex: Int? = null) {
         val categories = toolbarCatalogCategories()
+        prepareDropdownHeader(true)
         dropdownTitle.text = if (categoryIndex == null) "＋ Adicionar ferramentas" else categories.getOrNull(categoryIndex)?.first ?: "Adicionar ferramentas"
         dropdownGrid.removeAllViews()
         dropdownGrid.setPadding(dp(6), dp(6), dp(6), dp(8))
@@ -6010,6 +6333,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun openDropdown(grp: ToolGroup) {
+        prepareDropdownHeader(true)
         openDropdownTitle = grp.title
         dropdownTitle.text = grp.title.replace(" ▾", "")
         dropdownGrid.removeAllViews()
@@ -6113,6 +6437,9 @@ class SuperKeyboardService : InputMethodService() {
         if (!ribbonExpanded) {
             ribbonExpandedHeightPx = 0
             inputRootView?.minimumHeight = 0
+            inputRootView?.layoutParams = inputRootView?.layoutParams?.apply {
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+            }
             dropdownPanel.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(210),
@@ -6120,7 +6447,8 @@ class SuperKeyboardService : InputMethodService() {
             )
             ribbonBody.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(135)
+                0,
+                1f
             )
             ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -6128,6 +6456,7 @@ class SuperKeyboardService : InputMethodService() {
             dropdownGrid.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            inputRootView?.post { alignDropdownToToolbar() }
         } else {
             // Ações internas podem fechar um submenu, mas não podem deformar a Faixa.
             enforceRibbonGeometry()
@@ -6451,6 +6780,7 @@ class SuperKeyboardService : InputMethodService() {
         val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
         val card = if (light) "#F1F3F4" else "#292C33"
         val title = if (isBackground) "Cor de fundo do texto" else "Cor da letra"
+        prepareDropdownHeader(true)
         dropdownTitle.text = title
         dropdownGrid.removeAllViews()
 
@@ -6617,6 +6947,7 @@ class SuperKeyboardService : InputMethodService() {
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
         val card = if (light) "#F1F3F4" else "#292C33"
+        prepareDropdownHeader(true)
         dropdownTitle.text = if (type == "fontes") "Fontes" else "Tamanho da fonte"
         dropdownGrid.removeAllViews()
         dropdownGrid.addView(TextView(this).apply {
@@ -6684,6 +7015,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showFontSizePanel(returnToLibrary: Boolean = false) {
+        prepareDropdownHeader(true)
         dropdownTitle.text = "Tamanho da letra"
         dropdownGrid.removeAllViews()
         dropdownGrid.addView(TextView(this).apply {
@@ -6807,6 +7139,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showFontLibrary(category: String = "Mais usados") {
         activeFontCategory = category
+        prepareDropdownHeader(true)
         dropdownTitle.text = "Biblioteca de fontes · " + category
         dropdownGrid.removeAllViews()
         val fontNav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }

@@ -19,8 +19,8 @@ internal object KeyboardSymbolLayoutCatalog {
                 listOf("ABC", accent, language, "ESPAÇO", ".", "↵")
             )
             3 -> listOf(
-                listOf("~","\\u0060","|","•","√","π","÷","×","¶","∆"),
-                listOf("£","¢","€","¥","^","°","=","{","}","\\\\"),
+                listOf("~","`","|","•","√","π","÷","×","¶","∆"),
+                listOf("£","¢","€","¥","^","°","=","{","}","\\"),
                 listOf("%","©","®","™","✓","[","]","⌫"),
                 listOf("123","ABC", accent, language, "ESPAÇO", ".", "↵")
             )
