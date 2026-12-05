@@ -1071,46 +1071,20 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
 
-        val rows: List<List<String>> = when (keyLayer) {
-            1 -> listOf(
-                listOf("1","2","3","4","5","6","7","8","9","0"),
-                listOf("@","#","$","_","&","-","+","(",")","/"),
-                listOf("=\\<","*","\"","'",":",";","!","?","⌫"),
-                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "1234", "ESPAÇO", ".", "↵")
-            )
-            2 -> listOf(
-                listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
-                listOf("ú","ü","Á","À","Â","Ã","É","Ê","Í","Ó"),
-                listOf("Ô","Õ","Ú","Ü","°","º","⌫"),
-                listOf("ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
-            )
-            3 -> listOf(
-                listOf("~","\u0060","|","•","√","π","÷","×","¶","∆"),
-                listOf("£","¢","€","¥","^","°","=","{","}","\\"),
-                listOf("%","©","®","™","✓","[","]","⌫"),
-                listOf("123","ABC", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
-            )
-            4 -> listOf(
-                listOf("+","1","2","3","%"),
-                listOf("−","4","5","6","ESPAÇO"),
-                listOf("×","7","8","9","⌫"),
-                listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
-            )
-            else -> {
-                val upper = shiftState > 0
-                val letterRows = KeyboardLetterLayoutCatalog.rows(keyboardLayout)
-                // O ç não ocupa mais uma tecla: fica disponível no atalho da tecla C.
-                // O ñ continua como tecla extra quando o idioma espanhol está ativo.
-                val extra = if (keyboardLanguage == "Espanhol") "ñ" else ""
-                val l1 = letterRows[0].map { if (upper) it.uppercase() else it }
-                val l2Base = letterRows[1] + if (extra.isNotEmpty()) listOf(extra) else emptyList()
-                val l2 = l2Base.map { if (upper) it.uppercase() else it }
-                val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
-                    letterRows[2].map { if (upper) it.uppercase() else it } + listOf("⌫")
-                val l4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
-                val numberRow = if (numberRowEnabled) listOf("1","2","3","4","5","6","7","8","9","0") else emptyList()
-                listOfNotNull(numberRow.takeIf { it.isNotEmpty() }, l1, l2, l3, l4)
-            }
+        val rows: List<List<String>> = KeyboardSymbolLayoutCatalog.rows(keyLayer, showAccentKey, showLanguageKey) ?: run {
+            val upper = shiftState > 0
+            val letterRows = KeyboardLetterLayoutCatalog.rows(keyboardLayout)
+            // O ç não ocupa mais uma tecla: fica disponível no atalho da tecla C.
+            // O ñ continua como tecla extra quando o idioma espanhol está ativo.
+            val extra = if (keyboardLanguage == "Espanhol") "ñ" else ""
+            val l1 = letterRows[0].map { if (upper) it.uppercase() else it }
+            val l2Base = letterRows[1] + if (extra.isNotEmpty()) listOf(extra) else emptyList()
+            val l2 = l2Base.map { if (upper) it.uppercase() else it }
+            val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
+                letterRows[2].map { if (upper) it.uppercase() else it } + listOf("⌫")
+            val l4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
+            val numberRow = if (numberRowEnabled) listOf("1","2","3","4","5","6","7","8","9","0") else emptyList()
+            listOfNotNull(numberRow.takeIf { it.isNotEmpty() }, l1, l2, l3, l4)
         }
 
         val displayRows = loadCustomKeyRows(rows)
