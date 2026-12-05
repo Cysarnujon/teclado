@@ -4765,7 +4765,7 @@ class SuperKeyboardService : InputMethodService() {
                 appendLine("color=$selectedColor")
                 appendLine("opacity=$alphaValue")
                 appendLine("gradientEnabled=$paletteGradientEnabled")
-                appendLine("gradientEnd=$endInput")
+                appendLine("gradientEnd=${endInput.text}")
                 appendLine("gradientDirection=$gradientDirection")
                 appendLine("keyboardBackground=$customKeyboardBackground")
                 appendLine("keyboardText=$customKeyboardTextColor")
