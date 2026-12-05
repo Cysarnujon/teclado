@@ -72,11 +72,19 @@ internal object TypingMathEvaluator {
     }
 
     private fun parseExpression(s: String): Double? {
-        var pos = 0
+        val parser = MathParser(s)
+        val value = parser.parseAddSub() ?: return null
+        return if (parser.isAtEnd()) value else null
+    }
 
-        fun peek(): Char? = if (pos < s.length) s[pos] else null
+    private class MathParser(private val s: String) {
+        private var pos = 0
 
-        fun parsePrimary(): Double? {
+        fun isAtEnd(): Boolean = pos == s.length
+
+        private fun peek(): Char? = if (pos < s.length) s[pos] else null
+
+        private fun parsePrimary(): Double? {
             val ch = peek() ?: return null
             if (ch == '(') {
                 pos++
@@ -91,7 +99,7 @@ internal object TypingMathEvaluator {
             return s.substring(start, pos).toDoubleOrNull()
         }
 
-        fun parseUnaryAndPercent(): Double? {
+        private fun parseUnaryAndPercent(): Double? {
             val ch = peek() ?: return null
             if (ch == '+') { pos++; return parseUnaryAndPercent() }
             if (ch == '-') { pos++; return parseUnaryAndPercent()?.let { -it } }
@@ -103,7 +111,7 @@ internal object TypingMathEvaluator {
             return v
         }
 
-        fun parseMulDiv(): Double? {
+        private fun parseMulDiv(): Double? {
             var left = parseUnaryAndPercent() ?: return null
             while (true) {
                 when (peek()) {
@@ -124,8 +132,5 @@ internal object TypingMathEvaluator {
                 }
             }
         }
-
-        val value = parseAddSub() ?: return null
-        return if (pos == s.length) value else null
     }
 }
