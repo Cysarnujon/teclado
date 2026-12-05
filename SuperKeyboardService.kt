@@ -3080,6 +3080,7 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         section("DIGITAÇÃO E SUGESTÕES")
+        val typingSettingsCategory = activeCategory
         setting("Sugestões: " + if (suggestionsEnabled) "Ligadas" else "Desligadas") {
             suggestionsEnabled = !suggestionsEnabled; saveKeyboardSetting("suggestions_enabled", suggestionsEnabled); showKeyboardSettings()
         }
@@ -3091,7 +3092,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         var dictionaryDetailsView: TextView? = null
         setting("Dicionário e sugestões de palavras") {
-            val container = activeCategory ?: page
+            val container = typingSettingsCategory ?: page
             val currentDetails = dictionaryDetailsView
             if (currentDetails != null) {
                 container.removeView(currentDetails)
