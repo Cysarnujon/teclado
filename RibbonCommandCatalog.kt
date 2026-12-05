@@ -36,6 +36,8 @@ internal object RibbonCommandCatalog {
             "todos os comandos" in v -> "all"
             "selecionar palavra" in v || "selecionar linha" in v || "selecionar início" in v || "selecionar inicio" in v || "selecionar fim" in v -> "select_text"
             "copiados" in v || "histórico" in v || "historico" in v -> "history"
+            "mover linha para cima" in v -> "arrow_up"
+            "mover linha para baixo" in v -> "arrow_down"
             "título" in v || "titulo" in v || Regex("\\bh[1-6]\\b").containsMatchIn(v) -> "heading"
             "kanban" in v -> "kanban"
             "timeline" in v -> "timeline"
