@@ -1776,30 +1776,14 @@ class SuperKeyboardService : InputMethodService() {
         return Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
     }
 
-    private fun foldWord(value: String): String =
-        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+    // Wrappers mantêm os pontos de chamada existentes durante a extração modular.
+    private fun foldWord(value: String): String = TypingTextAlgorithms.foldWord(value)
 
-    private fun matchWordCase(source: String, target: String): String = when {
-        source.isNotEmpty() && source.all { it.isUpperCase() } -> target.uppercase(Locale.ROOT)
-        source.firstOrNull()?.isUpperCase() == true -> target.replaceFirstChar { it.uppercase(Locale.ROOT) }
-        else -> target
-    }
+    private fun matchWordCase(source: String, target: String): String =
+        TypingTextAlgorithms.matchWordCase(source, target)
 
-    // Distância de Damerau-Levenshtein: também reconhece letras digitadas invertidas.
-    private fun editDistance(a: String, b: String): Int {
-        val d = Array(a.length + 1) { IntArray(b.length + 1) }
-        for (i in 0..a.length) d[i][0] = i
-        for (j in 0..b.length) d[0][j] = j
-        for (i in 1..a.length) for (j in 1..b.length) {
-            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-            var best = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
-            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
-                best = minOf(best, d[i - 2][j - 2] + 1)
-            d[i][j] = best
-        }
-        return d[a.length][b.length]
-    }
+    private fun editDistance(a: String, b: String): Int =
+        TypingTextAlgorithms.editDistance(a, b)
 
     private val correctionCache = LinkedHashMap<String, String?>()
     private val personalWords = linkedSetOf<String>()
