@@ -3089,10 +3089,29 @@ class SuperKeyboardService : InputMethodService() {
         setting("Linha numérica permanente: " + if (numberRowEnabled) "Ligada" else "Desligada") {
             numberRowEnabled = !numberRowEnabled; saveKeyboardSetting("number_row_enabled", numberRowEnabled); renderKeyboardKeys(); showKeyboardSettings()
         }
+        var dictionaryDetailsView: TextView? = null
         setting("Dicionário e sugestões de palavras") {
-            android.app.AlertDialog.Builder(this).setTitle("Sugestões de texto")
-                .setMessage("A faixa mostra sugestões de palavras enquanto você digita e prevê a próxima palavra. Escolher uma sugestão insere a palavra e um espaço para continuar.")
-                .setPositiveButton("Entendi", null).show()
+            val container = activeCategory ?: page
+            val currentDetails = dictionaryDetailsView
+            if (currentDetails != null) {
+                container.removeView(currentDetails)
+                dictionaryDetailsView = null
+            } else {
+                val details = TextView(this).apply {
+                    text = "As sugestões aparecem na faixa acima das teclas enquanto você digita. Toque em uma palavra para inseri-la e continuar escrevendo. Quando uma palavra for marcada para correção, toque nela para ver alternativas. Para ensinar uma palavra nova, use a opção “Adicionar ao dicionário” no menu de ferramentas."
+                    setTextColor(Color.parseColor("#374151"))
+                    textSize = 13f
+                    setLineSpacing(dp(3).toFloat(), 1f)
+                    setPadding(dp(14), dp(10), dp(14), dp(12))
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#F8FAFC"))
+                        cornerRadius = dp(8).toFloat()
+                        setStroke(dp(1), Color.parseColor("#CBD5E1"))
+                    }
+                }
+                container.addView(details)
+                dictionaryDetailsView = details
+            }
         }
 
         section("PERSONALIZAR DISPOSIÇÃO")
