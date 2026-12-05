@@ -4006,8 +4006,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun layoutProfileKey(layer: Int): String =
         "custom_key_layout_${keyboardLayout}_${keyboardLanguage}_${layer}"
 
-    private fun normalizeLayoutKey(key: String): String =
-        if (key.length == 1 && key[0].isLetter()) key.lowercase(Locale.ROOT) else key
+    private fun normalizeLayoutKey(key: String): String = KeyboardLayoutRowsCodec.normalizeKey(key)
 
     private fun loadCustomKeySizesFromPrefs() {
         customKeyWidths.clear()
@@ -4035,29 +4034,9 @@ class SuperKeyboardService : InputMethodService() {
             .apply()
     }
 
-    private fun rowsToJson(rows: List<List<String>>): org.json.JSONArray {
-        val result = org.json.JSONArray()
-        rows.forEach { row ->
-            val jsonRow = org.json.JSONArray()
-            row.forEach { jsonRow.put(normalizeLayoutKey(it)) }
-            result.put(jsonRow)
-        }
-        return result
-    }
+    private fun rowsToJson(rows: List<List<String>>): org.json.JSONArray = KeyboardLayoutRowsCodec.toJson(rows)
 
-    private fun jsonToRows(json: org.json.JSONArray): MutableList<MutableList<String>> {
-        val result = mutableListOf<MutableList<String>>()
-        for (i in 0 until json.length()) {
-            val rowJson = json.optJSONArray(i) ?: continue
-            val row = mutableListOf<String>()
-            for (j in 0 until rowJson.length()) {
-                val key = rowJson.optString(j, "")
-                if (key.isNotEmpty()) row.add(normalizeLayoutKey(key))
-            }
-            if (row.isNotEmpty()) result.add(row)
-        }
-        return result
-    }
+    private fun jsonToRows(json: org.json.JSONArray): MutableList<MutableList<String>> = KeyboardLayoutRowsCodec.fromJson(json)
 
     private fun loadCustomKeyRows(defaultRows: List<List<String>>): List<List<String>> {
         val raw = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)

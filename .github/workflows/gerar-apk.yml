@@ -56,6 +56,7 @@ jobs:
           cp TypingLanguageCatalog.kt app/src/main/java/com/meueditor/app/TypingLanguageCatalog.kt
           cp TypingTextAlgorithms.kt app/src/main/java/com/meueditor/app/TypingTextAlgorithms.kt
           cp WorkshopConfigPolicy.kt app/src/main/java/com/meueditor/app/WorkshopConfigPolicy.kt
+          cp KeyboardLayoutRowsCodec.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCodec.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
