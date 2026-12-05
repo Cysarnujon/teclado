@@ -5430,6 +5430,71 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * Move a linha do cursor para cima (-1) ou para baixo (+1), preservando
+     * a posição relativa do cursor dentro da linha movida.
+     */
+    private fun moveCurrentLine(direction: Int) {
+        val connection = currentInputConnection ?: return
+        val extracted = runCatching {
+            connection.getExtractedText(ExtractedTextRequest().apply {
+                hintMaxChars = 50000
+                hintMaxLines = 5000
+            }, 0)
+        }.getOrNull()
+        val content = extracted?.text?.toString()
+        if (content == null) {
+            Toast.makeText(this, "Este campo não permite reorganizar linhas.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val cursor = extracted.selectionStart.coerceIn(0, content.length)
+        val lineStart = content.lastIndexOf('\n', cursor - 1) + 1
+        val lineEnd = content.indexOf('\n', cursor).let { if (it < 0) content.length else it }
+        val currentLine = content.substring(lineStart, lineEnd)
+
+        val regionStart: Int
+        val regionEnd: Int
+        val replacement: String
+        val newCursor: Int
+
+        if (direction < 0) {
+            if (lineStart == 0) {
+                Toast.makeText(this, "Esta já é a primeira linha.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val previousLineStart = content.lastIndexOf('\n', lineStart - 2) + 1
+            val previousLine = content.substring(previousLineStart, lineStart - 1)
+            regionStart = previousLineStart
+            regionEnd = lineEnd
+            replacement = currentLine + "\n" + previousLine
+            newCursor = regionStart + currentLine.length + 1 + (cursor - lineStart)
+        } else {
+            if (lineEnd >= content.length) {
+                Toast.makeText(this, "Esta já é a última linha.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val nextLineStart = lineEnd + 1
+            val nextLineEnd = content.indexOf('\n', nextLineStart).let { if (it < 0) content.length else it }
+            val nextLine = content.substring(nextLineStart, nextLineEnd)
+            regionStart = lineStart
+            regionEnd = nextLineEnd
+            replacement = nextLine + "\n" + currentLine
+            newCursor = regionStart + nextLine.length + 1 + (cursor - lineStart)
+        }
+
+        val absoluteStart = extracted.startOffset + regionStart
+        val absoluteEnd = extracted.startOffset + regionEnd
+        val absoluteCursor = extracted.startOffset + newCursor
+        connection.beginBatchEdit()
+        try {
+            connection.setSelection(absoluteStart, absoluteEnd)
+            connection.commitText(replacement, 1)
+            connection.setSelection(absoluteCursor, absoluteCursor)
+        } finally {
+            connection.endBatchEdit()
+        }
+    }
+
     private fun ribbonCategoryLabel(categoryId: String): String = RibbonCommandCatalog.categoryLabel(categoryId)
 
     // Ícones compactos para os comandos; o nome completo fica na descrição acessível.
@@ -5512,6 +5577,8 @@ class SuperKeyboardService : InputMethodService() {
                     "edit" -> { path.reset();path.moveTo(4f,17f);path.lineTo(16f,5f);path.lineTo(20f,9f);path.lineTo(8f,21f);path.lineTo(3f,22f);path.close();canvas.drawPath(path,p) }
                     "ai" -> { l(12f,2f,12f,22f);l(2f,12f,22f,12f);l(5f,5f,19f,19f);l(19f,5f,5f,19f);c(12f,12f,3f) }
                     "history" -> { c(12f,12f,9f);l(12f,6f,12f,12f);l(12f,12f,17f,15f) }
+                    "arrow_up" -> { l(12f,20f,12f,4f);l(5f,11f,12f,4f);l(12f,4f,19f,11f) }
+                    "arrow_down" -> { l(12f,4f,12f,20f);l(5f,13f,12f,20f);l(12f,20f,19f,13f) }
                     "divider" -> { l(4f,5f,4f,19f);l(12f,5f,12f,19f);l(20f,5f,20f,19f) }
                     "swap" -> { l(3f,8f,20f,8f);l(16f,4f,20f,8f);l(16f,12f,20f,8f);l(21f,16f,4f,16f);l(8f,12f,4f,16f);l(8f,20f,4f,16f) }
                     "count" -> { for(i in 0..3)l(4f,5f+i*5f,20f-(i%2)*5f,5f+i*5f) }
@@ -5675,6 +5742,10 @@ class SuperKeyboardService : InputMethodService() {
                 "📥 Colar" to { currentInputConnection?.performContextMenuAction(android.R.id.paste) },
                 "☑ Selecionar Tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) },
                 "📋 Copiados" to { showMediaHub("Copiados") }
+            )))
+            "paragrafo" -> sourceGroups.add(0, ToolGroup("Organização de linhas", listOf(
+                "Mover linha para cima" to { moveCurrentLine(-1) },
+                "Mover linha para baixo" to { moveCurrentLine(1) }
             )))
             "revisao" -> sourceGroups.add(0, ToolGroup("Ações e assistência", listOf(
                 "✎ Editar" to { showEditorPanel() },
