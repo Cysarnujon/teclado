@@ -1156,9 +1156,14 @@ class SuperKeyboardService : InputMethodService() {
                     setPadding(0, 0, 0, 0)
                     // Aumenta a área real de toque sem alterar o tamanho visual da tecla.
                     val keyStartColor = runCatching { Color.parseColor(bg) }.getOrDefault(Color.DKGRAY)
+                    val gradientOrientation = when (getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getString("palette_gradient_direction", "Horizontal")) {
+                        "Vertical" -> GradientDrawable.Orientation.TOP_BOTTOM
+                        "Diagonal" -> GradientDrawable.Orientation.TL_BR
+                        else -> GradientDrawable.Orientation.LEFT_RIGHT
+                    }
                     val keyDrawable = if (paletteGradientEnabled) {
                         GradientDrawable(
-                            GradientDrawable.Orientation.LEFT_RIGHT,
+                            gradientOrientation,
                             intArrayOf(
                                 keyStartColor,
                                 runCatching { Color.parseColor(paletteGradientEnd) }.getOrDefault(Color.BLUE)
@@ -4420,7 +4425,7 @@ class SuperKeyboardService : InputMethodService() {
         var selectedFormat = "HEX"
         var selectedHarmony = "Complementares"
         var alphaValue = 255
-        var gradientDirection = "Horizontal"
+        var gradientDirection = prefs.getString("palette_gradient_direction", "Horizontal") ?: "Horizontal"
         val namedPalettes = WorkshopPaletteCatalog.namedPalettes
 
         dropdownTitle.text = "🎨 Paleta universal completa"
@@ -4572,37 +4577,64 @@ class SuperKeyboardService : InputMethodService() {
                         "Verdes" to (90f..155f),"Limas" to (65f..100f),"Amarelos" to (45f..65f),"Laranjas" to (20f..45f),
                         "Marrons" to (10f..35f)
                     )
-                    if(family=="Todas as cores" || family=="Básicas" || family=="Material Design" || family=="CSS/Web" || family=="Pastel" || family=="Neon" || family=="Metalizadas" || family=="Frias" || family=="Quentes" || family=="Cinzas" || family=="Pretos e brancos" || family=="Terrosas") {
-                        val hues=if(family=="Todas as cores") (0..345 step 15).map{it.toFloat()} else (0..330 step 30).map{it.toFloat()}
-                        hues.forEach { h ->
-                            val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-                            for(v in 25..100 step 15) {
-                                val sat=when(family) { "Pastel"->0.35f; "Neon"->1f; "Metalizadas"->0.28f; "Cinzas"->0f; "Pretos e brancos"->0f; "Terrosas"->0.48f; else->0.82f }
-                                val value=if(family=="Pretos e brancos") v/100f else v/100f
-                                val color=hexFromHsv(h,sat,value)
-                                colors.add(color); addChip(row,color)
-                            }
+                    val standard = when (family) {
+                        "Básicas" -> listOf("#F44336","#E91E63","#9C27B0","#673AB7","#3F51B5","#2196F3","#03A9F4","#00BCD4","#009688","#4CAF50","#8BC34A","#CDDC39","#FFEB3B","#FFC107","#FF9800","#FF5722","#795548","#607D8B","#000000","#FFFFFF")
+                        "Material Design" -> listOf("#F44336","#E91E63","#9C27B0","#673AB7","#3F51B5","#2196F3","#03A9F4","#00BCD4","#009688","#4CAF50","#8BC34A","#CDDC39","#FFEB3B","#FFC107","#FF9800","#FF5722","#795548","#607D8B")
+                        "CSS/Web" -> listOf("#FF0000","#800000","#FFA500","#FFFF00","#808000","#008000","#00FFFF","#008080","#0000FF","#000080","#FF00FF","#800080","#FFFFFF","#C0C0C0","#808080","#000000")
+                        else -> emptyList()
+                    }
+                    if (standard.isNotEmpty()) {
+                        colors.addAll(standard)
+                        standard.chunked(6).forEach { chunk ->
+                            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                            chunk.forEach { addChip(row, it) }
                             rows.addView(row)
                         }
                     } else {
-                        val range=hueRanges[family] ?: (0f..360f)
-                        var h=range.start
-                        while(h<=range.endInclusive) {
-                            val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-                            for(v in 20..100 step 10) {
-                                val color=hexFromHsv(h,0.9f,v/100f); colors.add(color); addChip(row,color)
+                        val hues: List<Float> = when (family) {
+                            "Todas as cores" -> (0..345 step 15).map { it.toFloat() }
+                            "Frias" -> (150..270 step 10).map { it.toFloat() }
+                            "Quentes" -> (0..60 step 5).map { it.toFloat() } + (300..355 step 5).map { it.toFloat() }
+                            "Cinzas", "Pretos e brancos" -> emptyList()
+                            "Terrosas" -> (10..45 step 5).map { it.toFloat() }
+                            "Pastel", "Neon", "Metalizadas" -> (0..345 step 15).map { it.toFloat() }
+                            else -> {
+                                val range = hueRanges[family] ?: (0f..360f)
+                                generateSequence(range.start) { previous -> if (previous + 5f <= range.endInclusive) previous + 5f else null }.toList()
                             }
-                            rows.addView(row); h+=5f
                         }
-                    }
-                    if(family=="Básicas" || family=="Material Design" || family=="CSS/Web") {
-                        val standard=when(family) {
-                            "Material Design" -> listOf("#F44336","#E91E63","#9C27B0","#673AB7","#3F51B5","#2196F3","#03A9F4","#00BCD4","#009688","#4CAF50","#8BC34A","#CDDC39","#FFEB3B","#FFC107","#FF9800","#FF5722","#795548","#607D8B")
-                            "CSS/Web" -> listOf("#FF0000","#800000","#FFA500","#FFFF00","#808000","#008000","#00FFFF","#008080","#0000FF","#000080","#FF00FF","#800080","#FFFFFF","#C0C0C0","#808080","#000000")
-                            else -> listOf("#F44336","#E91E63","#9C27B0","#673AB7","#3F51B5","#2196F3","#03A9F4","#00BCD4","#009688","#4CAF50","#8BC34A","#CDDC39","#FFEB3B","#FFC107","#FF9800","#FF5722","#795548","#607D8B","#000000","#FFFFFF")
+                        if (family == "Cinzas" || family == "Pretos e brancos") {
+                            val values = if (family == "Cinzas") listOf(0.18f,0.28f,0.38f,0.48f,0.58f,0.68f,0.78f,0.88f) else listOf(0.04f,0.10f,0.18f,0.30f,0.45f,0.60f,0.75f,0.90f,1f)
+                            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                            values.forEach { value ->
+                                val color = hexFromHsv(0f,0f,value)
+                                colors.add(color); addChip(row,color)
+                            }
+                            rows.addView(row)
+                        } else {
+                            hues.forEach { hue ->
+                                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                                val sats = when (family) {
+                                    "Pastel" -> listOf(0.22f,0.34f,0.46f)
+                                    "Neon" -> listOf(0.88f,1f)
+                                    "Metalizadas" -> listOf(0.28f,0.42f,0.56f)
+                                    "Terrosas" -> listOf(0.34f,0.48f,0.62f)
+                                    else -> listOf(0.55f,0.72f,0.90f)
+                                }
+                                val values = when (family) {
+                                    "Pastel" -> listOf(0.82f,0.92f,1f)
+                                    "Neon" -> listOf(0.72f,0.88f,1f)
+                                    "Metalizadas" -> listOf(0.42f,0.62f,0.82f)
+                                    "Terrosas" -> listOf(0.30f,0.46f,0.62f,0.78f)
+                                    else -> listOf(0.35f,0.50f,0.65f,0.80f,0.95f)
+                                }
+                                sats.forEach { sat -> values.forEach { value ->
+                                    val color = hexFromHsv(hue,sat,value)
+                                    colors.add(color); addChip(row,color)
+                                } }
+                                rows.addView(row)
+                            }
                         }
-                        val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-                        standard.forEach { colors.add(it); addChip(row,it) }; rows.addView(row)
                     }
                 }
             }
@@ -4682,12 +4714,14 @@ class SuperKeyboardService : InputMethodService() {
             when(selectedTarget) {
                 "Fundo do teclado"->customKeyboardBackground=""
                 "Texto das teclas"->customKeyboardTextColor=""
-                "Barra superior","Barra de ferramentas","Barra contextual","Teclas pressionadas","Contorno das teclas"->customPaletteComponents.remove(selectedTarget)
-                "Todas as teclas"->customKeyColors.clear()
-                "Comuns","Especiais"->customKeyColors.remove(selectedTarget)
+                "Barra superior","Barra de ferramentas"->customPaletteComponents.remove("Barra de ferramentas")
+                "Barra de sugestões","Teclas pressionadas","Contorno das teclas"->customPaletteComponents.remove(selectedTarget)
+                "Todas as teclas"->{ customKeyColors.clear() }
+                "Comuns"->{ customKeyColors.remove("Comuns"); WorkshopPaletteCatalog.individualKeys.filter { it !in KeyboardKeyCatalog.specialKeys }.forEach { customKeyColors.remove(it) } }
+                "Especiais"->{ customKeyColors.remove("Especiais"); WorkshopPaletteCatalog.individualKeys.filter { it in KeyboardKeyCatalog.specialKeys }.forEach { customKeyColors.remove(it) } }
                 else->if(selectedTarget.startsWith("Tecla: ")) customKeyColors.remove(selectedTarget.removePrefix("Tecla: "))
             }
-            persistPaletteSettings(); renderKeyboardKeys(); openUniversalColorPalette()
+            persistPaletteSettings(); renderKeyboardKeys(); renderToolsRow(); updateSuggestions(); openUniversalColorPalette()
         })
         actions.addView(makeBarBtn("Aplicar e salvar","#1D4ED8") {
             val parsed=parseColorValue(colorInput.text.toString(),selectedFormat) ?: selectedColor
@@ -4700,8 +4734,13 @@ class SuperKeyboardService : InputMethodService() {
             when(selectedTarget) {
                 "Fundo do teclado"->customKeyboardBackground=applied
                 "Texto das teclas"->customKeyboardTextColor=applied
-                "Barra superior","Barra de ferramentas","Barra contextual","Teclas pressionadas","Contorno das teclas"->customPaletteComponents[selectedTarget]=applied
-                "Todas as teclas"->{customKeyColors["Comuns"]=applied;customKeyColors["Especiais"]=applied}
+                "Barra superior","Barra de ferramentas"->customPaletteComponents["Barra de ferramentas"]=applied
+                "Barra de sugestões","Teclas pressionadas","Contorno das teclas"->customPaletteComponents[selectedTarget]=applied
+                "Todas as teclas"->{
+                    customKeyColors.clear()
+                    customKeyColors["Comuns"]=applied
+                    customKeyColors["Especiais"]=applied
+                }
                 "Comuns","Especiais"->customKeyColors[selectedTarget]=applied
                 else->if(selectedTarget.startsWith("Tecla: ")) customKeyColors[selectedTarget.removePrefix("Tecla: ")]=applied
             }
@@ -4720,7 +4759,19 @@ class SuperKeyboardService : InputMethodService() {
             Toast.makeText(this@SuperKeyboardService,"HEX copiado",Toast.LENGTH_SHORT).show()
         })
         utilityRow.addView(makeBarBtn("Exportar","#374151") {
-            val export="NEXUS_PALETTE\n${selectedTarget}\n${selectedColor}\n${endInput.text}\n${paletteGradientEnabled}"
+            val export = buildString {
+                appendLine("NEXUS_PALETTE_V2")
+                appendLine("target=$selectedTarget")
+                appendLine("color=$selectedColor")
+                appendLine("opacity=$alphaValue")
+                appendLine("gradientEnabled=$paletteGradientEnabled")
+                appendLine("gradientEnd=$endInput")
+                appendLine("gradientDirection=$gradientDirection")
+                appendLine("keyboardBackground=$customKeyboardBackground")
+                appendLine("keyboardText=$customKeyboardTextColor")
+                customKeyColors.toSortedMap().forEach { (key,value) -> appendLine("key.$key=$value") }
+                customPaletteComponents.toSortedMap().forEach { (key,value) -> appendLine("component.$key=$value") }
+            }
             (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Paleta exportada",export))
             Toast.makeText(this@SuperKeyboardService,"Paleta copiada para compartilhar",Toast.LENGTH_SHORT).show()
         })

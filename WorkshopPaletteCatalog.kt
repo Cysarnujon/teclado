@@ -12,7 +12,7 @@ internal object WorkshopPaletteCatalog {
     val targets = listOf(
         "Todas as teclas","Comuns","Especiais","Fundo do teclado",
         "Texto das teclas","Barra superior","Barra de ferramentas",
-        "Barra contextual","Teclas pressionadas","Contorno das teclas"
+        "Barra de sugestões","Teclas pressionadas","Contorno das teclas"
     ) + individualKeys.map { "Tecla: $it" }
 
     val families = listOf(
