@@ -3873,7 +3873,7 @@ class SuperKeyboardService : InputMethodService() {
         val result = org.json.JSONObject()
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).all.forEach { entry ->
             val key = entry.key; val value = entry.value
-            if (listOf("secret", "token", "password", "api_key", "credential").any { key.contains(it, true) }) return@forEach
+            if (WorkshopConfigPolicy.isSensitiveKey(key)) return@forEach
             when (value) {
                 is String -> result.put(key, value)
                 is Boolean -> result.put(key, value)
@@ -3894,7 +3894,7 @@ class SuperKeyboardService : InputMethodService() {
         val keys = data.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            if (key == "_format" || listOf("secret", "token", "password", "api_key", "credential").any { key.contains(it, true) }) continue
+            if (key == "_format" || WorkshopConfigPolicy.isSensitiveKey(key)) continue
             when (val value = data.get(key)) {
                 is String -> editor.putString(key, value)
                 is Boolean -> editor.putBoolean(key, value)
