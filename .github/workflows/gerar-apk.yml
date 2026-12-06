@@ -70,14 +70,26 @@ jobs:
           copy_svg_tree() {
             local source="$1"
             local destination="$2"
+            local fallback_root="$3"
             mkdir -p "$destination"
             local copied=0
+            local search_root="$source"
+            if [ ! -d "$search_root" ]; then search_root="$fallback_root"; fi
             while IFS= read -r -d '' file; do
-              local relative="${file#"$source"/}"
+              local relative="${file#"$search_root"/}"
               mkdir -p "$destination/$(dirname "$relative")"
               cp "$file" "$destination/$relative"
               copied=$((copied + 1))
-            done < <(find "$source" -type f -iname '*.svg' -print0)
+            done < <(find "$search_root" -type f -iname '*.svg' -print0)
+            if [ "$copied" -eq 0 ] && [ "$search_root" != "$fallback_root" ]; then
+              search_root="$fallback_root"
+              while IFS= read -r -d '' file; do
+                local relative="${file#"$search_root"/}"
+                mkdir -p "$destination/$(dirname "$relative")"
+                cp "$file" "$destination/$relative"
+                copied=$((copied + 1))
+              done < <(find "$search_root" -type f -iname '*.svg' -print0)
+            fi
             echo "$destination: $copied SVG"
             test "$copied" -gt 0
           }
@@ -113,19 +125,19 @@ jobs:
           TABLER="$EXTRACT/tabler/package"
           test -d "$TABLER/icons/outline"
           test -d "$TABLER/icons/filled"
-          copy_svg_tree "$TABLER/icons/outline" "$ROOT/tabler/outline"
-          copy_svg_tree "$TABLER/icons/filled" "$ROOT/tabler/filled"
+          copy_svg_tree "$TABLER/icons/outline" "$ROOT/tabler/outline" "$TABLER"
+          copy_svg_tree "$TABLER/icons/filled" "$ROOT/tabler/filled" "$TABLER"
 
-          copy_svg_tree "$EXTRACT/lucide/package" "$ROOT/lucide"
-          copy_svg_tree "$EXTRACT/material/package" "$ROOT/material-symbols"
-          copy_svg_tree "$EXTRACT/phosphor/package/assets" "$ROOT/phosphor"
-          copy_svg_tree "$EXTRACT/fluent/package/icons" "$ROOT/fluent"
-          copy_svg_tree "$EXTRACT/bootstrap/package/icons" "$ROOT/bootstrap"
-          copy_svg_tree "$EXTRACT/fontawesome/package/svgs" "$ROOT/fontawesome"
-          copy_svg_tree "$EXTRACT/heroicons-svg/package" "$ROOT/heroicons"
-          copy_svg_tree "$EXTRACT/remixicon/package/icons" "$ROOT/remixicon"
-          copy_svg_tree "$EXTRACT/iconoir/package/icons" "$ROOT/iconoir"
-          copy_svg_tree "$EXTRACT/simple-icons/package/icons" "$ROOT/simple-icons"
+          copy_svg_tree "$EXTRACT/lucide/package" "$ROOT/lucide" "$EXTRACT/lucide/package"
+          copy_svg_tree "$EXTRACT/material/package" "$ROOT/material-symbols" "$EXTRACT/material/package"
+          copy_svg_tree "$EXTRACT/phosphor/package/assets" "$ROOT/phosphor" "$EXTRACT/phosphor/package"
+          copy_svg_tree "$EXTRACT/fluent/package/icons" "$ROOT/fluent" "$EXTRACT/fluent/package"
+          copy_svg_tree "$EXTRACT/bootstrap/package/icons" "$ROOT/bootstrap" "$EXTRACT/bootstrap/package"
+          copy_svg_tree "$EXTRACT/fontawesome/package/svgs" "$ROOT/fontawesome" "$EXTRACT/fontawesome/package"
+          copy_svg_tree "$EXTRACT/heroicons-svg/package" "$ROOT/heroicons" "$EXTRACT/heroicons-svg/package"
+          copy_svg_tree "$EXTRACT/remixicon/package/icons" "$ROOT/remixicon" "$EXTRACT/remixicon/package"
+          copy_svg_tree "$EXTRACT/iconoir/package/icons" "$ROOT/iconoir" "$EXTRACT/iconoir/package"
+          copy_svg_tree "$EXTRACT/simple-icons/package/icons" "$ROOT/simple-icons" "$EXTRACT/simple-icons/package"
 
           for item in \
             "tabler:$TABLER" \
