@@ -28,4 +28,14 @@ class WorkshopDimensionPolicyTest {
         assertFalse(WorkshopDimensionPolicy.isValid(49))
         assertFalse(WorkshopDimensionPolicy.isValid(181))
     }
+    @Test
+    fun dimensionCatalogOnlyOffersVisibleAndEditableComponents() {
+        assertEquals(
+            listOf("toolbar", "access", "keyboard", "tabs"),
+            WorkshopCatalog.sizeComponents.map { it.key }
+        )
+        val categorySelector = WorkshopCatalog.sizeComponents.first { it.key == "tabs" }
+        assertTrue(categorySelector.label.contains("categoria", ignoreCase = true))
+    }
+
 }

@@ -80,7 +80,20 @@
 - [ ] Keep reset operations in memory until the user confirms Apply; cancel must leave persisted rows and sizes unchanged.
 - [ ] Run the full unit-test suite and Release build.
 
-### Task 4: Final audit
+### Task 4: Wire dimension controls to real visible components
+
+**Files:**
+- Modify: `WorkshopModels.kt`
+- Modify: `SuperKeyboardService.kt`
+- Test: `tests/WorkshopDimensionPolicyTest.kt`
+
+- [ ] Add a catalog test proving every size target maps to a visible, editable component.
+- [ ] Replace the obsolete hidden-tab target with the live ribbon category selector/rail while preserving the stored `tabs` preference key.
+- [ ] Make the size preview use the same row catalog as the live keyboard and show the category selector being resized.
+- [ ] Remove stale sizing code for the detached legacy tabs row.
+- [ ] Run the full unit-test suite and Release build.
+
+### Task 5: Final audit
 
 - [ ] Compare changed files with this plan and the existing Modo Oficina acceptance criteria.
 - [ ] Confirm the 100-font build guard remains unchanged.
