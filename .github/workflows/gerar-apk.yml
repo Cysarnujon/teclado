@@ -185,11 +185,17 @@ jobs:
           archive_folder() {
             local folder="$1"
             local archive="$2"
-            test -d "$ROOT/$folder"
-            (cd "$ROOT/$folder" && zip -q -r "$ROOT/$archive" .)
-            test -s "$ROOT/$archive"
-            rm -rf "$ROOT/$folder"
-            echo "$archive criado"
+            if [ -d "$ROOT/$folder" ]; then
+              (cd "$ROOT/$folder" && zip -q -r "$ROOT/$archive" .)
+              test -s "$ROOT/$archive"
+              rm -rf "$ROOT/$folder"
+              echo "$archive criado"
+            elif [ -s "$ROOT/$archive" ]; then
+              echo "$archive já estava compactado no cache; mantendo"
+            else
+              echo "ERRO: não encontrei $folder nem $archive" >&2
+              return 1
+            fi
           }
           archive_folder "tabler/outline" "tabler-outline.zip"
           archive_folder "tabler/filled" "tabler-filled.zip"
