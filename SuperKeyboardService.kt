@@ -5447,6 +5447,10 @@ class SuperKeyboardService : InputMethodService() {
             Toast.makeText(this, "Este campo não permite reorganizar linhas.", Toast.LENGTH_SHORT).show()
             return
         }
+        if (extracted.selectionStart != extracted.selectionEnd) {
+            Toast.makeText(this, "Posicione o cursor sem selecionar texto para mover a linha.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val cursor = extracted.selectionStart.coerceIn(0, content.length)
         val lineStart = content.lastIndexOf('\n', cursor - 1) + 1
         val lineEnd = content.indexOf('\n', cursor).let { if (it < 0) content.length else it }
@@ -5467,7 +5471,7 @@ class SuperKeyboardService : InputMethodService() {
             regionStart = previousLineStart
             regionEnd = lineEnd
             replacement = currentLine + "\n" + previousLine
-            newCursor = regionStart + currentLine.length + 1 + (cursor - lineStart)
+            newCursor = regionStart + (cursor - lineStart)
         } else {
             if (lineEnd >= content.length) {
                 Toast.makeText(this, "Esta já é a última linha.", Toast.LENGTH_SHORT).show()
@@ -5948,6 +5952,18 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
+        // Os comandos de reorganização também precisam existir no catálogo da barra
+        // horizontal, não apenas nos grupos exibidos dentro da Faixa.
+        add("Parágrafos e listas", ToolbarActionItem(
+            "tool:Organização de linhas:Mover linha para cima",
+            "Mover linha para cima",
+            { moveCurrentLine(-1) }
+        ))
+        add("Parágrafos e listas", ToolbarActionItem(
+            "tool:Organização de linhas:Mover linha para baixo",
+            "Mover linha para baixo",
+            { moveCurrentLine(1) }
+        ))
         toolbarActionItems().filter { it.kind == "fixed" || it.kind == "ai" }.forEach { item ->
             val category = when (item.key) {
                 "fixed:voice" -> "Revisão e acessibilidade"
