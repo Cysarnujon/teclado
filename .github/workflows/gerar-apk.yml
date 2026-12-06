@@ -60,6 +60,7 @@ jobs:
           cp WorkshopDiagnostics.kt app/src/main/java/com/meueditor/app/WorkshopDiagnostics.kt
           cp WorkshopBackupIntegrity.kt app/src/main/java/com/meueditor/app/WorkshopBackupIntegrity.kt
           cp WorkshopBackupActivity.kt app/src/main/java/com/meueditor/app/WorkshopBackupActivity.kt
+          cp WorkshopLayoutEditor.kt app/src/main/java/com/meueditor/app/WorkshopLayoutEditor.kt
           cp KeyboardLayoutRowsCodec.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCodec.kt
           cp RibbonCommandCatalog.kt app/src/main/java/com/meueditor/app/RibbonCommandCatalog.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
@@ -69,6 +70,7 @@ jobs:
           cp tests/WorkshopConfigPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopConfigPolicyTest.kt
           cp tests/WorkshopDiagnosticsEngineTest.kt app/src/test/java/com/meueditor/app/WorkshopDiagnosticsEngineTest.kt
           cp tests/WorkshopBackupIntegrityTest.kt app/src/test/java/com/meueditor/app/WorkshopBackupIntegrityTest.kt
+          cp tests/WorkshopLayoutEditorTest.kt app/src/test/java/com/meueditor/app/WorkshopLayoutEditorTest.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 

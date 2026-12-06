@@ -5051,21 +5051,23 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun moveLayoutKey(fromRow: Int, fromIndex: Int, toRow: Int, toIndex: Int) {
-        if (fromRow !in layoutEditorRows.indices || toRow !in layoutEditorRows.indices) return
-        if (fromIndex !in layoutEditorRows[fromRow].indices) return
-        val moving = layoutEditorRows[fromRow].removeAt(fromIndex)
-        val adjustedIndex = if (fromRow == toRow && fromIndex < toIndex) toIndex - 1 else toIndex
-        layoutEditorRows[toRow].add(adjustedIndex.coerceIn(0, layoutEditorRows[toRow].size), moving)
+        val moved = WorkshopLayoutEditor.move(layoutEditorRows, fromRow, fromIndex, toRow, toIndex)
+        if (moved == null) {
+            Toast.makeText(this, "Posição de destino inválida.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        layoutEditorRows = moved.map { it.toMutableList() }.toMutableList()
         selectedLayoutPosition = null
         renderKeyLayoutEditor()
     }
 
     private fun swapLayoutKeys(rowA: Int, indexA: Int, rowB: Int, indexB: Int) {
-        if (rowA !in layoutEditorRows.indices || rowB !in layoutEditorRows.indices) return
-        if (indexA !in layoutEditorRows[rowA].indices || indexB !in layoutEditorRows[rowB].indices) return
-        val temp = layoutEditorRows[rowA][indexA]
-        layoutEditorRows[rowA][indexA] = layoutEditorRows[rowB][indexB]
-        layoutEditorRows[rowB][indexB] = temp
+        val swapped = WorkshopLayoutEditor.swap(layoutEditorRows, rowA, indexA, rowB, indexB)
+        if (swapped == null) {
+            Toast.makeText(this, "Não foi possível trocar essas teclas.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        layoutEditorRows = swapped.map { it.toMutableList() }.toMutableList()
     }
 
     private fun moveSelectedKeyToRow() {
@@ -5215,16 +5217,22 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun applyKeyLayoutChanges() {
-        pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
-        pendingKeyLayouts.forEach { (layer, rows) -> saveCustomKeyRows(layer, rows) }
-        persistCustomKeySizes()
-        layoutEditorActive = false
-        pendingKeyLayouts.clear()
-        selectedLayoutPosition = null
-        keyLayer = layoutEditorOriginalLayer
-        renderKeyboardKeys()
-        Toast.makeText(this, "Disposição personalizada aplicada.", Toast.LENGTH_SHORT).show()
-        showKeyboardSettings()
+        val layerCount = pendingKeyLayouts.size + if (pendingKeyLayouts.containsKey(layoutEditorLayer)) 0 else 1
+        android.app.AlertDialog.Builder(this).setTitle("Aplicar disposição personalizada?")
+            .setMessage("As alterações serão gravadas em $layerCount camada(s) do teclado. A disposição atual será substituída.")
+            .setNegativeButton("Continuar editando", null)
+            .setPositiveButton("Aplicar alterações") { _, _ ->
+                pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
+                pendingKeyLayouts.forEach { (layer, rows) -> saveCustomKeyRows(layer, rows) }
+                persistCustomKeySizes()
+                layoutEditorActive = false
+                pendingKeyLayouts.clear()
+                selectedLayoutPosition = null
+                keyLayer = layoutEditorOriginalLayer
+                renderKeyboardKeys()
+                Toast.makeText(this, "Disposição personalizada aplicada.", Toast.LENGTH_SHORT).show()
+                showKeyboardSettings()
+            }.show()
     }
 
     private fun openUniversalColorPalette() {
