@@ -93,6 +93,15 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    private val workshopConfigReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            reloadWorkshopPreferences()
+            if (::keysContainer.isInitialized) renderKeyboardKeys()
+            if (::toolsRow.isInitialized) renderToolsRow()
+            if (::candidateRow.isInitialized) updateSuggestions()
+        }
+    }
+
     private lateinit var dropdownPanel: LinearLayout
     private lateinit var dpHead: FrameLayout
     private lateinit var dropdownGrid: LinearLayout
@@ -372,11 +381,13 @@ class SuperKeyboardService : InputMethodService() {
         }
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         androidx.core.content.ContextCompat.registerReceiver(this, voiceReceiver, IntentFilter("com.meueditor.app.VOICE_TEXT"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        androidx.core.content.ContextCompat.registerReceiver(this, workshopConfigReceiver, IntentFilter(WorkshopBackupActivity.ACTION_CONFIG_RESTORED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(mediaAttachReceiver) }
         runCatching { unregisterReceiver(voiceReceiver) }
+        runCatching { unregisterReceiver(workshopConfigReceiver) }
         spellCheckerSession?.close()
         spellCheckerSession = null
         tts?.shutdown()
@@ -725,6 +736,80 @@ class SuperKeyboardService : InputMethodService() {
         if (!ribbonExpanded && !settingsPageActive) {
             alignDropdownToToolbar()
         }
+    }
+
+    private fun reloadWorkshopPreferences() {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
+        keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
+        keyboardTheme = prefs.getString("theme", "Claro") ?: "Claro"
+        customKeyboardBackground = prefs.getString("custom_keyboard_background", "") ?: ""
+        customKeyboardTextColor = prefs.getString("custom_keyboard_text", "") ?: ""
+        paletteGradientEnabled = prefs.getBoolean("palette_gradient_enabled", false)
+        paletteGradientEnd = prefs.getString("palette_gradient_end", "#2563EB") ?: "#2563EB"
+
+        customKeyColors.clear()
+        prefs.getStringSet("custom_key_colors", emptySet())?.forEach { entry ->
+            val split = entry.indexOf('|')
+            if (split > 0) customKeyColors[entry.substring(0, split)] = entry.substring(split + 1)
+        }
+        customPaletteComponents.clear()
+        prefs.getStringSet("palette_component_colors", emptySet())?.forEach { entry ->
+            val split = entry.indexOf('|')
+            if (split > 0) {
+                val savedName = entry.substring(0, split)
+                val name = if (savedName == "Barra superior") "Barra de ferramentas" else savedName
+                customPaletteComponents[name] = entry.substring(split + 1)
+            }
+        }
+
+        keyHeight = (prefs.getInt("key_height", 46).let { if (it == 42) 46 else it }).coerceIn(36, 60)
+        keyFontScale = prefs.getInt("key_font_scale", 130).coerceIn(85, 200)
+        keyVibrationEnabled = prefs.getBoolean("key_vibration", true)
+        keySoundEnabled = prefs.getBoolean("key_sound", false)
+        keySoundStyle = prefs.getString("key_sound_style", "Suave") ?: "Suave"
+        if (keySoundStyle !in keySoundStyles) keySoundStyle = "Suave"
+        keySoundVolume = prefs.getInt("key_sound_volume", 65).coerceIn(0, 100)
+        showAccentKey = prefs.getBoolean("show_accent_key", false)
+        showLanguageKey = prefs.getBoolean("show_language_key", false)
+        numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", false)
+        doubleSpacePeriodEnabled = prefs.getBoolean("double_space_period", true)
+        suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
+
+        favoriteFontStyles.clear()
+        favoriteFontStyles.addAll(prefs.getStringSet("font_favorites", emptySet()) ?: emptySet())
+        favoriteOpenFonts.clear()
+        favoriteOpenFonts.addAll(prefs.getStringSet("open_font_favorites", emptySet()) ?: emptySet())
+        activeOpenFontName = prefs.getString("active_open_font_name", "") ?: ""
+        activeOpenFontAsset = prefs.getString("active_open_font_asset", "") ?: ""
+        activeFontStyleName = prefs.getString("active_font_style", "") ?: ""
+        activeInlineStyles.clear()
+        activeInlineStyles.addAll(prefs.getStringSet("active_inline_styles", emptySet()) ?: emptySet())
+        fontStyleUsage.clear()
+        getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).getStringSet("usage", emptySet())?.forEach { entry ->
+            val parts = entry.split("|")
+            if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
+        }
+
+        personalWords.clear()
+        personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
+        learnedWords.clear()
+        prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
+        learnedNextWords.clear()
+        prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
+            val parts = entry.split("|", limit = 2)
+            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
+        }
+        loadCustomKeySizesFromPrefs()
+
+        val locale = TypingLanguageCatalog.localeFor(keyboardLanguage)
+        spellCheckerSession?.close()
+        val textServices = getSystemService(Context.TEXT_SERVICES_MANAGER_SERVICE) as? TextServicesManager
+        spellCheckerSession = runCatching {
+            textServices?.newSpellCheckerSession(null, locale, spellListener, true)
+        }.getOrNull()
+        runCatching { tts?.language = locale }
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -4433,7 +4518,7 @@ class SuperKeyboardService : InputMethodService() {
         val keys = data.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            if (key in setOf("_format", "_version", "_exported_at", "workshop_pre_restore_backup_v1") ||
+            if (key in setOf("_format", "_version", "_exported_at", "_checksum", "workshop_pre_restore_backup_v1") ||
                 WorkshopConfigPolicy.isSensitiveKey(key)) continue
             when (val value = data.get(key)) {
                 is String -> editor.putString(key, value)
@@ -4565,29 +4650,44 @@ class SuperKeyboardService : InputMethodService() {
     private fun openWorkshopBackup() {
         val page = workshopPage("Backup e restauração")
         page.addView(TextView(this).apply {
-            text = "Inclui preferências, layouts, temas, categorias, ícones e barra. Credenciais e chaves sensíveis são excluídas."
-            textSize = 12f; setPadding(dp(8), dp(8), dp(8), dp(8))
+            text = "Exporte um arquivo JSON para guardar suas personalizações. A importação valida a versão e a integridade, exclui dados sensíveis e cria um backup automático antes de restaurar."
+            textSize = 12f
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         })
-        page.addView(workshopButton("Copiar backup") {
+        page.addView(workshopButton("Exportar backup para arquivo", "Salvar um arquivo JSON no dispositivo") {
+            startActivity(Intent(this, WorkshopBackupActivity::class.java)
+                .putExtra(WorkshopBackupActivity.EXTRA_MODE, "export")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
+        page.addView(workshopButton("Importar backup de arquivo", "Selecionar e validar um arquivo JSON") {
+            startActivity(Intent(this, WorkshopBackupActivity::class.java)
+                .putExtra(WorkshopBackupActivity.EXTRA_MODE, "import")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
+        page.addView(workshopButton("Copiar backup para área de transferência", "Compatibilidade com o formato anterior") {
             val clip = android.content.ClipData.newPlainText("Backup Teclado", workshopConfigJson().toString())
             (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
             Toast.makeText(this, "Backup copiado para a área de transferência", Toast.LENGTH_LONG).show()
         })
-        page.addView(workshopButton("Importar backup da área de transferência") {
+        page.addView(workshopButton("Importar backup da área de transferência", "Restaurar um backup antigo") {
             val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             val raw = manager.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
             if (raw.isBlank()) Toast.makeText(this, "Área de transferência vazia", Toast.LENGTH_SHORT).show()
             else android.app.AlertDialog.Builder(this).setTitle("Restaurar backup?")
-                .setMessage("As preferências presentes no backup serão aplicadas. Faça uma cópia atual antes.")
+                .setMessage("As preferências presentes no backup serão aplicadas. Um backup das configurações atuais será salvo antes da restauração.")
                 .setNegativeButton("Cancelar", null).setPositiveButton("Restaurar") { _, _ ->
                     if (applyWorkshopConfigJson(raw)) {
-                        renderKeyboardKeys(); renderToolsRow(); openWorkshop()
+                        reloadWorkshopPreferences()
+                        renderKeyboardKeys()
+                        renderToolsRow()
+                        openWorkshop()
                         Toast.makeText(this, "Backup restaurado", Toast.LENGTH_SHORT).show()
                     } else Toast.makeText(this, "Backup inválido ou incompatível", Toast.LENGTH_LONG).show()
                 }.show()
         })
     }
 
+    private fun openWorkshopDiagnostics() {
     private fun openWorkshopDiagnostics() {
         val page = workshopPage("Central de diagnóstico")
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
