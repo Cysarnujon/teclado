@@ -65,6 +65,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
 import java.text.Normalizer
 import java.util.*
+import java.util.zip.ZipInputStream
 import kotlin.math.max
 import kotlin.math.pow
 
@@ -1488,20 +1489,20 @@ class SuperKeyboardService : InputMethodService() {
             "Ornamentos" to "༺ ༻ ༼ ༽ ༾ ༿ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫ ⌜ ⌝ ⌞ ⌟ ⁕ ⁂ ⁎ ⁑"
         )
         val vectorGalleryCategories = linkedMapOf(
-            "Tabler • Outline" to listOf("Tabler outline" to "vectors/tabler/outline"),
-            "Tabler • Filled" to listOf("Tabler filled" to "vectors/tabler/filled"),
-            "Lucide" to listOf("Lucide" to "vectors/lucide"),
-            "Material • Outlined" to listOf("Material outlined" to "vectors/material-symbols/outlined"),
-            "Material • Rounded" to listOf("Material rounded" to "vectors/material-symbols/rounded"),
-            "Material • Sharp" to listOf("Material sharp" to "vectors/material-symbols/sharp"),
-            "Phosphor" to listOf("Phosphor • 6 pesos" to "vectors/phosphor"),
-            "Fluent UI" to listOf("Fluent UI System Icons" to "vectors/fluent"),
-            "Bootstrap" to listOf("Bootstrap Icons" to "vectors/bootstrap"),
-            "Font Awesome" to listOf("Font Awesome Free" to "vectors/fontawesome"),
-            "Heroicons" to listOf("Heroicons SVG" to "vectors/heroicons"),
-            "Remix Icon" to listOf("Remix Icon" to "vectors/remixicon"),
-            "Iconoir" to listOf("Iconoir" to "vectors/iconoir"),
-            "Simple Icons" to listOf("Simple Icons • marcas" to "vectors/simple-icons")
+            "Tabler • Outline" to listOf("Tabler outline" to "vectors/tabler-outline.zip"),
+            "Tabler • Filled" to listOf("Tabler filled" to "vectors/tabler-filled.zip"),
+            "Lucide" to listOf("Lucide" to "vectors/lucide.zip"),
+            "Material • Outlined" to listOf("Material outlined" to "vectors/material-outlined.zip"),
+            "Material • Rounded" to listOf("Material rounded" to "vectors/material-rounded.zip"),
+            "Material • Sharp" to listOf("Material sharp" to "vectors/material-sharp.zip"),
+            "Phosphor" to listOf("Phosphor • 6 pesos" to "vectors/phosphor.zip"),
+            "Fluent UI" to listOf("Fluent UI System Icons" to "vectors/fluent.zip"),
+            "Bootstrap" to listOf("Bootstrap Icons" to "vectors/bootstrap.zip"),
+            "Font Awesome" to listOf("Font Awesome Free" to "vectors/fontawesome.zip"),
+            "Heroicons" to listOf("Heroicons SVG" to "vectors/heroicons.zip"),
+            "Remix Icon" to listOf("Remix Icon" to "vectors/remixicon.zip"),
+            "Iconoir" to listOf("Iconoir" to "vectors/iconoir.zip"),
+            "Simple Icons" to listOf("Simple Icons • marcas" to "vectors/simple-icons.zip")
         )
         val vectorCategories = vectorGalleryCategories.mapValues { (_, items) -> items.joinToString(" ") { it.first } }
         val kaomojiCategories = linkedMapOf(
@@ -1776,7 +1777,7 @@ class SuperKeyboardService : InputMethodService() {
                         }
                         setOnClickListener {
                             runCatching {
-                                val source = assets.open(assetPath).bufferedReader().use { it.readText() }
+                                val source = readVectorSvg(assetPath)
                                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText(iconName, source))
                                 android.widget.Toast.makeText(this@SuperKeyboardService, "SVG copiado: $iconName", android.widget.Toast.LENGTH_SHORT).show()
@@ -1851,19 +1852,38 @@ class SuperKeyboardService : InputMethodService() {
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
-    private fun listVectorAssets(folder: String): List<String> {
-        if (folder.isBlank()) return emptyList()
-        val result = mutableListOf<String>()
-        fun walk(path: String) {
-            val children = runCatching { assets.list(path)?.toList().orEmpty() }.getOrDefault(emptyList())
-            children.forEach { child ->
-                val fullPath = "$path/$child"
-                if (child.endsWith(".svg", ignoreCase = true)) result.add(fullPath)
-                else walk(fullPath)
+    private fun listVectorAssets(archivePath: String): List<String> {
+        if (archivePath.isBlank()) return emptyList()
+        return runCatching {
+            val result = mutableListOf<String>()
+            ZipInputStream(assets.open(archivePath)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (!entry.isDirectory && entry.name.endsWith(".svg", ignoreCase = true)) {
+                        result.add(archivePath + "::" + entry.name)
+                    }
+                    zip.closeEntry()
+                }
+            }
+            result.sorted()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun readVectorSvg(assetPath: String): String {
+        val separator = assetPath.indexOf("::")
+        if (separator < 0) return assets.open(assetPath).bufferedReader().use { it.readText() }
+        val archivePath = assetPath.substring(0, separator)
+        val entryName = assetPath.substring(separator + 2)
+        ZipInputStream(assets.open(archivePath)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory && entry.name == entryName) {
+                    return zip.bufferedReader().use { it.readText() }
+                }
+                zip.closeEntry()
             }
         }
-        walk(folder)
-        return result.sorted()
+        throw IllegalStateException("Ícone não encontrado no arquivo compactado: " + entryName)
     }
 
     private fun createSvgVectorPreview(assetPath: String): View {
@@ -1871,7 +1891,7 @@ class SuperKeyboardService : InputMethodService() {
         image.scaleType = ImageView.ScaleType.FIT_CENTER
         image.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         runCatching {
-            val svg = SVG.getFromAsset(assets, assetPath)
+            val svg = SVG.getFromString(readVectorSvg(assetPath))
             image.setImageDrawable(PictureDrawable(svg.renderToPicture(dp(36), dp(36))))
         }
         return image
