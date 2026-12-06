@@ -1294,7 +1294,6 @@ class SuperKeyboardService : InputMethodService() {
                     "⇧", "⇪", "⌫", "?123", "123", "1234", "ABC", "↵" -> 1.45f
                     else -> 1f
                 }
-                val sizeKey = normalizeLayoutKey(key)
                 val widthPercent = WorkshopKeySizePolicy.resolve(keyLayer, key, customKeyWidths, 100).coerceIn(50, 200)
                 val adjustedWeight = weight * widthPercent / 100f * workshopSizeValue("keyboard", "h") / 100f
                 val isSpecial = key in KeyboardKeyCatalog.specialKeys
@@ -5163,8 +5162,6 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
         val key = layoutEditorRows.getOrNull(selected.first)?.getOrNull(selected.second) ?: return
-        val options = if (width) listOf(60, 75, 85, 100, 115, 130, 150, 175, 200)
-            else listOf(28, 32, 36, 40, 42, 46, 50, 56, 60, 64, 72)
         val sizeKey = WorkshopKeySizePolicy.key(layoutEditorLayer, key)
         val defaultHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
         val current = WorkshopKeySizePolicy.resolve(
