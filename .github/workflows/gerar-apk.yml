@@ -73,6 +73,7 @@ jobs:
           cp tests/WorkshopBackupIntegrityTest.kt app/src/test/java/com/meueditor/app/WorkshopBackupIntegrityTest.kt
           cp tests/WorkshopLayoutEditorTest.kt app/src/test/java/com/meueditor/app/WorkshopLayoutEditorTest.kt
           cp tests/WorkshopDimensionPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDimensionPolicyTest.kt
+          cp tests/KeyboardLayoutRowsCatalogTest.kt app/src/test/java/com/meueditor/app/KeyboardLayoutRowsCatalogTest.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 
