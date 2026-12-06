@@ -129,7 +129,8 @@ class WorkshopLayoutHistoryTest {
         history.record(b)
         history.record(c)
 
-        assertEquals(b, history.undo(d))
+        assertEquals(c, history.undo(d))
+        assertEquals(b, history.undo(c))
         assertEquals(c, history.redo(b))
         history.clear()
         assertFalse(history.canUndo)
