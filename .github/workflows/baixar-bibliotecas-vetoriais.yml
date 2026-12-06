@@ -23,12 +23,15 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
 
-      - name: Baixar os 8 pacotes completos do npm
+      - name: Baixar as 11 bibliotecas vetoriais completas do npm
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist/packages
           PACKAGES=(
+            "@tabler/icons@3.55.0"
+            "lucide-static@1.87.0"
+            "@material-symbols/svg-400@0.48.0"
             "@phosphor-icons/core"
             "@fluentui/svg-icons"
             "bootstrap-icons"
@@ -61,7 +64,13 @@ jobs:
             "project": "Teclado Pro",
             "source": "https://registry.npmjs.org",
             "packages": [
-              "@phosphor-icons/core",
+              "@tabler/icons@3.55.0",
+              "lucide-static@1.87.0",
+              "@material-symbols/svg-400@0.48.0",
+              "@tabler/icons@3.55.0",
+            "lucide-static@1.87.0",
+            "@material-symbols/svg-400@0.48.0",
+            "@phosphor-icons/core",
               "@fluentui/svg-icons",
               "bootstrap-icons",
               "@fortawesome/fontawesome-free",
@@ -76,7 +85,7 @@ jobs:
 
           echo "Pacotes baixados:"
           ls -lh dist/packages
-          test "$(find dist/packages -maxdepth 1 -type f -name '*.tgz' | wc -l)" -eq 8
+          test "$(find dist/packages -maxdepth 1 -type f -name '*.tgz' | wc -l)" -eq 11
 
       - name: Criar arquivo ZIP para download
         run: |
