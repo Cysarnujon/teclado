@@ -5035,6 +5035,7 @@ class SuperKeyboardService : InputMethodService() {
         val harmonies = listOf("Complementares","Análogas","Tríade","Tetrádica","Monocromática")
         val directions = listOf("Horizontal","Vertical","Diagonal")
         var selectedTarget = prefs.getString("palette_selected_target", "Todas as teclas")
+            ?.let { if (it == "Barra superior") "Barra de ferramentas" else it }
             ?.takeIf { it in targets } ?: "Todas as teclas"
         var selectedFamily = prefs.getString("palette_selected_family", "Todas as cores")
             ?.takeIf { it in collectionNames } ?: "Todas as cores"

@@ -10,6 +10,32 @@ class WorkshopPaletteCatalogTest {
     fun exposesEverySpecialKeyboardKeyAsAnIndividualPaletteTarget() {
         val missing = KeyboardKeyCatalog.specialKeys - WorkshopPaletteCatalog.individualKeys.toSet()
         assertTrue("Missing individual palette targets: $missing", missing.isEmpty())
+        val missingTargets = WorkshopPaletteCatalog.individualKeys
+            .filter { "Tecla: $it" !in WorkshopPaletteCatalog.targets }
+        assertTrue("Missing selectable palette targets: $missingTargets", missingTargets.isEmpty())
+    }
+
+    @Test
+    fun exposesEveryKeyFromAllSymbolLayouts() {
+        val expected = (1..4).flatMap { layer ->
+            KeyboardSymbolLayoutCatalog.rows(layer, showAccentKey = true, showLanguageKey = true)
+                .orEmpty().flatten()
+        }.map(WorkshopPaletteCatalog::normalizeKeyId).toSet()
+        val available = WorkshopPaletteCatalog.individualKeys
+            .map(WorkshopPaletteCatalog::normalizeKeyId).toSet()
+        val missing = expected - available
+        assertTrue("Missing keys from numeric/accent/symbol layouts: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun exposesEveryLetterFromAllSupportedLayouts() {
+        val expected = listOf("QWERTY", "AZERTY", "QWERTZ", "DVORAK")
+            .flatMap { KeyboardLetterLayoutCatalog.rows(it).flatten() }
+            .map(WorkshopPaletteCatalog::normalizeKeyId).toSet()
+        val available = WorkshopPaletteCatalog.individualKeys
+            .map(WorkshopPaletteCatalog::normalizeKeyId).toSet()
+        val missing = expected - available
+        assertTrue("Missing letters from keyboard layouts: $missing", missing.isEmpty())
     }
 
     @Test
@@ -44,6 +70,6 @@ class WorkshopActionPolicyTest {
 
     @Test
     fun buttonsWithActionsRemainInteractive() {
-        assertTrue(WorkshopActionPolicy.isActionable {})
+        assertTrue(WorkshopActionPolicy.isActionable({}))
     }
 }
