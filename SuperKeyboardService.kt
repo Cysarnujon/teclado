@@ -4495,12 +4495,14 @@ class SuperKeyboardService : InputMethodService() {
             }.setNegativeButton("Cancelar", null).show()
     }
 
-    private fun workshopConfigJson(): org.json.JSONObject {
+    private fun workshopConfigJson(includeProfileData: Boolean = true): org.json.JSONObject {
         val result = org.json.JSONObject()
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).all.forEach { entry ->
             val key = entry.key
             val value = entry.value
-            if (key == "workshop_pre_restore_backup_v1" || WorkshopConfigPolicy.isSensitiveKey(key)) return@forEach
+            if (key == "workshop_pre_restore_backup_v1" ||
+                WorkshopConfigPolicy.isSensitiveKey(key) ||
+                (!includeProfileData && WorkshopConfigPolicy.isProfileManagedKey(key))) return@forEach
             when (value) {
                 is String -> result.put(key, value)
                 is Boolean -> result.put(key, value)
@@ -4516,20 +4518,43 @@ class SuperKeyboardService : InputMethodService() {
         return result
     }
 
-    private fun applyWorkshopConfigJson(raw: String): Boolean = runCatching {
+    private fun applyWorkshopConfigJson(
+        raw: String,
+        preserveProfileData: Boolean = false
+    ): Boolean = runCatching {
         val data = org.json.JSONObject(raw)
         require(data.optString("_format") == "teclado-oficina-v1")
         val version = data.optInt("_version", 0)
         require(version in 0..1) { "Versão de backup não suportada" }
 
+        val metadataKeys = setOf("_format", "_version", "_exported_at", "_checksum", "workshop_pre_restore_backup_v1")
+        val keys = data.keys().asSequence().toList()
+        val importedKeys = keys.filter { key ->
+            if (key in metadataKeys || WorkshopConfigPolicy.isSensitiveKey(key)) return@filter false
+            when (val value = data.get(key)) {
+                is String, is Boolean, is Number -> true
+                is org.json.JSONArray -> {
+                    for (index in 0 until value.length()) {
+                        require(value.get(index) is String) { "Coleção contém valor incompatível: $key" }
+                    }
+                    true
+                }
+                org.json.JSONObject.NULL -> false
+                else -> error("Campo incompatível no backup: $key")
+            }
+        }.toSet()
+
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val currentBackup = workshopConfigJson().toString()
         val editor = prefs.edit()
-        val keys = data.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            if (key in setOf("_format", "_version", "_exported_at", "_checksum", "workshop_pre_restore_backup_v1") ||
-                WorkshopConfigPolicy.isSensitiveKey(key)) continue
+        WorkshopConfigPolicy.keysToRemove(
+            existingKeys = prefs.all.keys,
+            importedKeys = importedKeys,
+            preserveProfileData = preserveProfileData
+        ).forEach(editor::remove)
+
+        keys.forEach { key ->
+            if (key in metadataKeys || WorkshopConfigPolicy.isSensitiveKey(key)) return@forEach
             when (val value = data.get(key)) {
                 is String -> editor.putString(key, value)
                 is Boolean -> editor.putBoolean(key, value)
@@ -4538,17 +4563,14 @@ class SuperKeyboardService : InputMethodService() {
                 is Number -> editor.putFloat(key, value.toFloat())
                 is org.json.JSONArray -> {
                     val values = mutableSetOf<String>()
-                    for (index in 0 until value.length()) {
-                        val item = value.get(index)
-                        require(item is String) { "Coleção contém valor incompatível: $key" }
-                        values.add(item)
-                    }
+                    for (index in 0 until value.length()) values.add(value.getString(index))
                     editor.putStringSet(key, values)
                 }
+                org.json.JSONObject.NULL -> Unit
             }
         }
         editor.putString("workshop_pre_restore_backup_v1", currentBackup)
-        editor.apply()
+        require(editor.commit()) { "Não foi possível persistir as configurações restauradas." }
         loadCustomKeySizesFromPrefs()
         true
     }.getOrDefault(false)
@@ -4582,7 +4604,7 @@ class SuperKeyboardService : InputMethodService() {
                 if (names.contains(name)) {
                     Toast.makeText(this, "Já existe um perfil com esse nome.", Toast.LENGTH_SHORT).show()
                 } else {
-                    prefs.edit().putString("workshop_profile_" + name, workshopConfigJson().toString()).apply()
+                    prefs.edit().putString("workshop_profile_" + name, workshopConfigJson(includeProfileData = false).toString()).apply()
                     names.add(name)
                     prefs.edit().putStringSet("workshop_profile_names_v1", names).apply()
                     openWorkshopProfiles()
@@ -4600,9 +4622,11 @@ class SuperKeyboardService : InputMethodService() {
                         .setMessage("As configurações atuais serão substituídas pelas configurações salvas neste perfil. Deseja continuar?")
                         .setNegativeButton("Cancelar", null)
                         .setPositiveButton("Aplicar") { _, _ ->
-                            if (applyWorkshopConfigJson(raw)) {
+                            if (applyWorkshopConfigJson(raw, preserveProfileData = true)) {
+                                reloadWorkshopPreferences()
                                 renderKeyboardKeys()
                                 renderToolsRow()
+                                updateSuggestions()
                                 openWorkshopProfiles()
                                 Toast.makeText(this, "Perfil aplicado", Toast.LENGTH_SHORT).show()
                             } else {
@@ -4896,17 +4920,21 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun openKeyLayoutEditor() {
+        val resumePendingSession = layoutEditorActive &&
+            WorkshopLayoutEditor.shouldResumeSession(layoutEditorHasPendingChanges)
         layoutEditorActive = true
-        layoutEditorHasPendingChanges = false
-        layoutEditorOriginalLayer = keyLayer
-        layoutEditorLayer = keyLayer.coerceIn(0, 4)
-        pendingKeyLayouts.clear()
-        selectedLayoutPosition = null
-        layoutEditorRows = captureRenderedKeyRows()
-        if (layoutEditorRows.isEmpty()) {
-            renderKeyboardKeys()
+        if (!resumePendingSession) {
+            layoutEditorHasPendingChanges = false
+            layoutEditorOriginalLayer = keyLayer
+            layoutEditorLayer = keyLayer.coerceIn(0, 4)
+            pendingKeyLayouts.clear()
             layoutEditorRows = captureRenderedKeyRows()
+            if (layoutEditorRows.isEmpty()) {
+                renderKeyboardKeys()
+                layoutEditorRows = captureRenderedKeyRows()
+            }
         }
+        selectedLayoutPosition = null
         renderKeyLayoutEditor()
     }
 
@@ -5050,14 +5078,26 @@ class SuperKeyboardService : InputMethodService() {
         control("Restaurar disposição original do Gboard") { restoreOriginalKeyLayout() }
         control("Aplicar alterações") { applyKeyLayoutChanges() }
         control("Voltar às configurações") {
-            layoutEditorActive = false
-            layoutEditorHasPendingChanges = false
-            pendingKeyLayouts.clear()
-            selectedLayoutPosition = null
-            keyLayer = layoutEditorOriginalLayer
-            loadCustomKeySizesFromPrefs()
-            renderKeyboardKeys()
-            showKeyboardSettings()
+            val discardAndExit = {
+                layoutEditorActive = false
+                layoutEditorHasPendingChanges = false
+                pendingKeyLayouts.clear()
+                selectedLayoutPosition = null
+                keyLayer = layoutEditorOriginalLayer
+                loadCustomKeySizesFromPrefs()
+                renderKeyboardKeys()
+                showKeyboardSettings()
+            }
+            if (layoutEditorHasPendingChanges) {
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Descartar alterações?")
+                    .setMessage("Existem mudanças que ainda não foram aplicadas. Deseja descartá-las?")
+                    .setNegativeButton("Continuar editando", null)
+                    .setPositiveButton("Descartar") { _, _ -> discardAndExit() }
+                    .show()
+            } else {
+                discardAndExit()
+            }
         }
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
@@ -5092,11 +5132,12 @@ class SuperKeyboardService : InputMethodService() {
         val labels = layoutEditorRows.indices.map { "Fileira ${it + 1}" }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle("Mover tecla para")
             .setItems(labels) { _, which ->
-                val key = layoutEditorRows.getOrNull(selected.first)?.getOrNull(selected.second) ?: return@setItems
-                layoutEditorRows[selected.first].removeAt(selected.second)
-                layoutEditorRows[which].add(key)
-                selectedLayoutPosition = null
-                renderKeyLayoutEditor()
+                if (which == selected.first) {
+                    Toast.makeText(this, "A tecla já está nessa fileira.", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
+                val destination = layoutEditorRows.getOrNull(which) ?: return@setItems
+                moveLayoutKey(selected.first, selected.second, which, destination.size)
             }.setNegativeButton("Cancelar", null).show()
     }
 
@@ -5204,6 +5245,7 @@ class SuperKeyboardService : InputMethodService() {
                     savedHeights?.keys()?.forEach { key -> customKeyHeights[key] = savedHeights.optInt(key, keyHeight).coerceIn(24, 72) }
                     layoutEditorRows = pendingKeyLayouts[layoutEditorLayer]?.map { it.toMutableList() }?.toMutableList()
                         ?: layoutEditorRows
+                    layoutEditorHasPendingChanges = true
                     selectedLayoutPosition = null
                     renderKeyLayoutEditor()
                 }.onFailure {

@@ -203,11 +203,20 @@ class WorkshopBackupActivity : AppCompatActivity() {
         val data = JSONObject(raw)
         val currentBackup = createBackupJson().toString()
         val editor = preferences.edit()
-        val keys = data.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
+        val keys = data.keys().asSequence().toList()
+        val importedKeys = keys.filter { key ->
             if (key.startsWith("_") || key == "workshop_pre_restore_backup_v1" ||
-                WorkshopConfigPolicy.isSensitiveKey(key)) continue
+                WorkshopConfigPolicy.isSensitiveKey(key)) return@filter false
+            data.get(key) != JSONObject.NULL
+        }.toSet()
+        WorkshopConfigPolicy.keysToRemove(
+            existingKeys = preferences.all.keys,
+            importedKeys = importedKeys,
+            preserveProfileData = false
+        ).forEach(editor::remove)
+        keys.forEach { key ->
+            if (key.startsWith("_") || key == "workshop_pre_restore_backup_v1" ||
+                WorkshopConfigPolicy.isSensitiveKey(key)) return@forEach
             when (val value = data.get(key)) {
                 is String -> editor.putString(key, value)
                 is Boolean -> editor.putBoolean(key, value)

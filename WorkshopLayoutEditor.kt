@@ -39,4 +39,6 @@ internal object WorkshopLayoutEditor {
     fun preservesKeys(original: List<List<String>>, updated: List<List<String>>): Boolean =
         original.flatten().groupingBy { it }.eachCount() ==
             updated.flatten().groupingBy { it }.eachCount()
+
+    fun shouldResumeSession(hasPendingChanges: Boolean): Boolean = hasPendingChanges
 }
