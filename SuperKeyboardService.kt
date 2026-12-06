@@ -4274,15 +4274,30 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun runWorkshopMacro(name: String) {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        val data = runCatching { org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty()) }.getOrDefault(org.json.JSONObject())
-        val steps = data.optJSONArray(name) ?: return
-        val actions = toolbarCatalogCategories().flatMap { it.second }.filter { it.kind != "macro" }.associateBy { it.key }
-        var executed = 0
-        for (index in 0 until steps.length()) {
-            val action = actions[steps.optString(index)] ?: continue
-            runCatching { action.action(); executed++ }
+        val data = runCatching {
+            org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty())
+        }.getOrDefault(org.json.JSONObject())
+        val savedSteps = data.optJSONArray(name)
+        if (savedSteps == null || savedSteps.length() == 0) {
+            Toast.makeText(this, "Esta macro não possui etapas.", Toast.LENGTH_LONG).show()
+            return
         }
-        Toast.makeText(this, "Macro executada: " + executed + " de " + steps.length() + " etapas", Toast.LENGTH_SHORT).show()
+
+        val commandKeys = (0 until savedSteps.length()).map { savedSteps.optString(it) }
+        val actions = toolbarCatalogCategories()
+            .flatMap { it.second }
+            .filter { it.kind != "macro" }
+            .associate { item -> item.key to item.action }
+
+        val report = WorkshopMacroEngine.execute(commandKeys, actions)
+        val summary = "Executadas: ${report.executedCount} de ${report.steps.size}" +
+            "\\nComandos ausentes: ${report.missingCount}" +
+            "\\nFalhas: ${report.failedCount}"
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Resultado da macro: $name")
+            .setMessage(summary + "\\n\\n" + report.toUserMessage())
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun openWorkshopIcons() {
