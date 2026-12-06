@@ -20,6 +20,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.PictureDrawable
+import com.caverock.androidsvg.SVG
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
@@ -206,6 +208,9 @@ class SuperKeyboardService : InputMethodService() {
     private var selectedEmojiCategory = "Rostos e emoções"
     private var characterCollection = "Emojis"
     private var selectedCharacterCategory = "Rostos e emoções"
+    private var vectorGalleryLimit = 96
+    private var vectorGallerySearch = ""
+    private val vectorAssetCache = mutableMapOf<String, List<String>>()
     private val favoriteCharacters = mutableListOf<String>()
     private val recentCharacters = mutableListOf<String>()
     private val characterUsage = mutableMapOf<String, Int>()
@@ -1483,25 +1488,12 @@ class SuperKeyboardService : InputMethodService() {
             "Ornamentos" to "༺ ༻ ༼ ༽ ༾ ༿ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫ ⌜ ⌝ ⌞ ⌟ ⁕ ⁂ ⁎ ⁑"
         )
         val vectorGalleryCategories = linkedMapOf(
-            "Setas" to listOf("Seta direita" to "arrow", "Seta dupla" to "arrow-double", "Seta curva" to "arrow-curve", "Seta diagonal" to "arrow-diagonal", "Navegação" to "compass", "Expandir" to "expand"),
-            "Formas" to listOf("Círculo" to "circle", "Quadrado" to "square", "Retângulo" to "rectangle", "Losango" to "diamond", "Triângulo" to "triangle", "Hexágono" to "hexagon"),
-            "Estrelas" to listOf("Estrela" to "star", "Brilho" to "sparkle", "Sol" to "sun", "Flor" to "flower", "Alvo" to "target", "Roseta" to "rosette"),
-            "Marcação" to listOf("Confirmado" to "check", "Cancelar" to "cross", "Adicionar" to "plus", "Remover" to "minus", "Favorito" to "heart", "Marcador" to "bookmark"),
-            "Matemática" to listOf("Mais e menos" to "plus-minus", "Igual" to "equals", "Dividir" to "divide", "Multiplicar" to "multiply", "Infinito" to "infinity", "Raiz" to "root"),
-            "Delimitadores" to listOf("Parênteses" to "parentheses", "Colchetes" to "brackets", "Chaves" to "braces", "Aspas" to "quotes", "Moldura" to "frame", "Separador" to "separator"),
-            "Diagramas" to listOf("Nó" to "node", "Nós conectados" to "network", "Hierarquia" to "hierarchy", "Blocos" to "blocks", "Camadas" to "layers", "Conexão" to "link"),
-            "Fluxos" to listOf("Início e fim" to "terminator", "Processo" to "process", "Decisão" to "decision", "Entrada e saída" to "io", "Documento" to "document", "Conector" to "connector"),
-            "Gráficos" to listOf("Barras" to "chart-bar", "Linhas" to "chart-line", "Pizza" to "chart-pie", "Progresso" to "progress", "Tendência" to "trend", "Estatística" to "chart-dots"),
-            "Documentos" to listOf("Arquivo" to "file", "Pasta" to "folder", "PDF" to "pdf", "Texto" to "text-lines", "Planilha" to "spreadsheet", "Prancheta" to "clipboard"),
-            "Mídia" to listOf("Reproduzir" to "play", "Pausar" to "pause", "Parar" to "stop", "Imagem" to "image", "Áudio" to "audio", "Vídeo" to "video"),
-            "Mapas" to listOf("Localização" to "pin", "Mapa" to "map", "Globo" to "globe", "Bússola" to "compass", "Rota" to "route", "Montanha" to "mountain"),
-            "Comunicação" to listOf("Mensagem" to "chat", "E-mail" to "mail", "Telefone" to "phone", "Notificação" to "bell", "Compartilhar" to "share", "Megafone" to "megaphone"),
-            "Calendário" to listOf("Calendário" to "calendar", "Relógio" to "clock", "Alarme" to "alarm", "Cronômetro" to "stopwatch", "Data" to "date", "Agenda" to "agenda"),
-            "Tecnologia" to listOf("Engrenagem" to "gear", "Celular" to "phone", "Computador" to "monitor", "Wi-Fi" to "wifi", "Bateria" to "battery", "Chip" to "chip"),
-            "Alertas" to listOf("Atenção" to "warning", "Informação" to "info", "Ajuda" to "help", "Bloqueado" to "lock", "Desbloqueado" to "unlock", "Escudo" to "shield"),
-            "Natureza" to listOf("Folha" to "leaf", "Nuvem" to "cloud", "Chuva" to "rain", "Lua" to "moon", "Árvore" to "tree", "Gota" to "drop"),
-            "Desenho" to listOf("Lápis" to "pencil", "Pincel" to "brush", "Borracha" to "eraser", "Paleta" to "palette", "Régua" to "ruler", "Tesoura" to "scissors"),
-            "Organização" to listOf("Grade" to "grid", "Lista" to "list", "Tabela" to "table", "Etiqueta" to "tag", "Filtro" to "filter", "Ordenar" to "sort")
+            "Tabler • Outline" to listOf("Tabler outline" to "vectors/tabler/outline"),
+            "Tabler • Filled" to listOf("Tabler filled" to "vectors/tabler/filled"),
+            "Lucide" to listOf("Lucide" to "vectors/lucide"),
+            "Material • Outlined" to listOf("Material outlined" to "vectors/material-symbols/outlined"),
+            "Material • Rounded" to listOf("Material rounded" to "vectors/material-symbols/rounded"),
+            "Material • Sharp" to listOf("Material sharp" to "vectors/material-symbols/sharp")
         )
         val vectorCategories = vectorGalleryCategories.mapValues { (_, items) -> items.joinToString(" ") { it.first } }
         val kaomojiCategories = linkedMapOf(
@@ -1701,7 +1693,47 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         if (characterCollection == "Vetores") {
-            val items = vectorGalleryCategories[selectedCharacterCategory].orEmpty()
+            val folder = vectorGalleryCategories[selectedCharacterCategory]?.firstOrNull()?.second.orEmpty()
+            val allPaths = vectorAssetCache.getOrPut(folder) { listVectorAssets(folder) }
+            val filteredPaths = if (vectorGallerySearch.isBlank()) allPaths else allPaths.filter {
+                it.substringAfterLast('/').removeSuffix(".svg").contains(vectorGallerySearch.trim(), ignoreCase = true)
+            }
+            val visiblePaths = filteredPaths.take(vectorGalleryLimit)
+
+            val searchRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(5), dp(3), dp(5), dp(3))
+            }
+            val searchInput = EditText(this).apply {
+                hint = "Buscar vetor pelo nome"
+                setSingleLine(true)
+                textSize = 13f
+                setTextColor(panelTextColor)
+                setHintTextColor(panelMutedTextColor)
+                setPadding(dp(9), 0, dp(9), 0)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(panelPalette.second))
+                    cornerRadius = dp(7).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            }
+            searchRow.addView(searchInput)
+            searchRow.addView(makeBarBtn("Buscar", panelPalette.third, panelTextColor) {
+                vectorGallerySearch = searchInput.text?.toString().orEmpty()
+                vectorGalleryLimit = 96
+                renderKeyboardKeys()
+            })
+            keysContainer.addView(searchRow)
+
+            val countLabel = TextView(this).apply {
+                text = "Encontrados: ${filteredPaths.size} • Exibindo: ${visiblePaths.size}"
+                textSize = 10f
+                setTextColor(panelMutedTextColor)
+                setPadding(dp(8), dp(2), dp(8), dp(4))
+            }
+            keysContainer.addView(countLabel)
+
             val vectorScroll = ScrollView(this).apply {
                 isFillViewport = true
                 isVerticalScrollBarEnabled = true
@@ -1710,9 +1742,19 @@ class SuperKeyboardService : InputMethodService() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(4), dp(5), dp(4), dp(8))
             }
-            items.chunked(3).forEach { group ->
+            if (visiblePaths.isEmpty()) {
+                vectorGrid.addView(TextView(this).apply {
+                    text = if (allPaths.isEmpty()) "Biblioteca ainda não encontrada no APK. Gere uma nova compilação." else "Nenhum vetor encontrado com esse nome."
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setTextColor(panelMutedTextColor)
+                    setPadding(dp(12), dp(20), dp(12), dp(20))
+                })
+            }
+            visiblePaths.chunked(4).forEach { group ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                group.forEach { (label, kind) ->
+                group.forEach { assetPath ->
+                    val iconName = assetPath.substringAfterLast('/').removeSuffix(".svg")
                     val cell = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
@@ -1721,25 +1763,39 @@ class SuperKeyboardService : InputMethodService() {
                             setColor(Color.parseColor(panelPalette.second))
                             cornerRadius = dp(8).toFloat()
                         }
-                        isClickable = false
-                        isFocusable = false
-                        layoutParams = LinearLayout.LayoutParams(0, dp(82), 1f).apply {
-                            setMargins(dp(3), dp(3), dp(3), dp(3))
+                        layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply {
+                            setMargins(dp(2), dp(2), dp(2), dp(2))
+                        }
+                        setOnClickListener {
+                            runCatching {
+                                val source = assets.open(assetPath).bufferedReader().use { it.readText() }
+                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(iconName, source))
+                                android.widget.Toast.makeText(this@SuperKeyboardService, "SVG copiado: $iconName", android.widget.Toast.LENGTH_SHORT).show()
+                            }.onFailure {
+                                android.widget.Toast.makeText(this@SuperKeyboardService, "Não foi possível copiar este vetor.", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
-                    cell.addView(createVectorPreview(kind), LinearLayout.LayoutParams(dp(38), dp(38)))
+                    cell.addView(createSvgVectorPreview(assetPath), LinearLayout.LayoutParams(dp(34), dp(34)))
                     cell.addView(TextView(this).apply {
-                        text = label
-                        textSize = 9f
+                        text = iconName
+                        textSize = 8f
                         gravity = Gravity.CENTER
-                        maxLines = 2
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
                         setTextColor(panelTextColor)
-                        setPadding(0, dp(3), 0, 0)
                     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                     row.addView(cell)
                 }
-                repeat(3 - group.size) { row.addView(View(this), LinearLayout.LayoutParams(0, dp(82), 1f)) }
+                repeat(4 - group.size) { row.addView(View(this), LinearLayout.LayoutParams(0, dp(72), 1f)) }
                 vectorGrid.addView(row)
+            }
+            if (visiblePaths.size < filteredPaths.size) {
+                vectorGrid.addView(makeBarBtn("Carregar mais vetores", panelPalette.third, panelTextColor) {
+                    vectorGalleryLimit += 96
+                    renderKeyboardKeys()
+                })
             }
             vectorScroll.addView(vectorGrid)
             keysContainer.addView(vectorScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -1785,6 +1841,32 @@ class SuperKeyboardService : InputMethodService() {
         }
         scroll.addView(grid)
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    private fun listVectorAssets(folder: String): List<String> {
+        if (folder.isBlank()) return emptyList()
+        val result = mutableListOf<String>()
+        fun walk(path: String) {
+            val children = runCatching { assets.list(path)?.toList().orEmpty() }.getOrDefault(emptyList())
+            children.forEach { child ->
+                val fullPath = "$path/$child"
+                if (child.endsWith(".svg", ignoreCase = true)) result.add(fullPath)
+                else walk(fullPath)
+            }
+        }
+        walk(folder)
+        return result.sorted()
+    }
+
+    private fun createSvgVectorPreview(assetPath: String): View {
+        val image = ImageView(this)
+        image.scaleType = ImageView.ScaleType.FIT_CENTER
+        image.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        runCatching {
+            val svg = SVG.getFromAsset(assets, assetPath)
+            image.setImageDrawable(PictureDrawable(svg.renderToPicture(dp(36), dp(36))))
+        }
+        return image
     }
 
     // Pré-visualizações vetoriais decorativas: não recebem toque e não executam ações.
