@@ -184,6 +184,8 @@ class SuperKeyboardService : InputMethodService() {
     // Personalização de disposição: editável somente dentro das Configurações.
     private val customKeyWidths = mutableMapOf<String, Int>()
     private val customKeyHeights = mutableMapOf<String, Int>()
+    private val layoutEditorWidths = mutableMapOf<String, Int>()
+    private val layoutEditorHeights = mutableMapOf<String, Int>()
     private var layoutEditorActive = false
     private var layoutEditorHasPendingChanges = false
     private var layoutEditorOriginalLayer = 0
@@ -1261,21 +1263,7 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
 
-        val rows: List<List<String>> = KeyboardSymbolLayoutCatalog.rows(keyLayer, showAccentKey, showLanguageKey) ?: run {
-            val upper = shiftState > 0
-            val letterRows = KeyboardLetterLayoutCatalog.rows(keyboardLayout)
-            // O ç não ocupa mais uma tecla: fica disponível no atalho da tecla C.
-            // O ñ continua como tecla extra quando o idioma espanhol está ativo.
-            val extra = if (keyboardLanguage == "Espanhol") "ñ" else ""
-            val l1 = letterRows[0].map { if (upper) it.uppercase() else it }
-            val l2Base = letterRows[1] + if (extra.isNotEmpty()) listOf(extra) else emptyList()
-            val l2 = l2Base.map { if (upper) it.uppercase() else it }
-            val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
-                letterRows[2].map { if (upper) it.uppercase() else it } + listOf("⌫")
-            val l4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
-            val numberRow = if (numberRowEnabled) listOf("1","2","3","4","5","6","7","8","9","0") else emptyList()
-            listOfNotNull(numberRow.takeIf { it.isNotEmpty() }, l1, l2, l3, l4)
-        }
+        val rows = defaultKeyRowsForLayer(keyLayer)
 
         val displayRows = loadCustomKeyRows(rows)
         val (enterLabel, enterDescription) = enterActionDisplay()
@@ -4848,6 +4836,17 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun normalizeLayoutKey(key: String): String = KeyboardLayoutRowsCodec.normalizeKey(key)
 
+    private fun defaultKeyRowsForLayer(layer: Int): List<List<String>> =
+        KeyboardLayoutRowsCatalog.defaults(
+            layer = layer,
+            keyboardLayout = keyboardLayout,
+            keyboardLanguage = keyboardLanguage,
+            showAccentKey = showAccentKey,
+            showLanguageKey = showLanguageKey,
+            numberRowEnabled = numberRowEnabled,
+            shiftState = shiftState
+        )
+
     private fun loadCustomKeySizesFromPrefs() {
         customKeyWidths.clear()
         customKeyHeights.clear()
@@ -4855,13 +4854,13 @@ class SuperKeyboardService : InputMethodService() {
         prefs.getStringSet("custom_key_widths", emptySet())?.forEach { entry ->
             val split = entry.lastIndexOf('|')
             if (split > 0) entry.substring(split + 1).toIntOrNull()?.let {
-                customKeyWidths[entry.substring(0, split)] = it.coerceIn(50, 200)
+                customKeyWidths[normalizeLayoutKey(entry.substring(0, split))] = it.coerceIn(50, 200)
             }
         }
         prefs.getStringSet("custom_key_heights", emptySet())?.forEach { entry ->
             val split = entry.lastIndexOf('|')
             if (split > 0) entry.substring(split + 1).toIntOrNull()?.let {
-                customKeyHeights[entry.substring(0, split)] = it.coerceIn(24, 72)
+                customKeyHeights[normalizeLayoutKey(entry.substring(0, split))] = it.coerceIn(24, 72)
             }
         }
     }
@@ -4878,9 +4877,12 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun jsonToRows(json: org.json.JSONArray): MutableList<MutableList<String>> = KeyboardLayoutRowsCodec.fromJson(json)
 
-    private fun loadCustomKeyRows(defaultRows: List<List<String>>): List<List<String>> {
+    private fun loadCustomKeyRows(
+        defaultRows: List<List<String>>,
+        layer: Int = keyLayer
+    ): List<List<String>> {
         val raw = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-            .getString(layoutProfileKey(keyLayer), "") ?: ""
+            .getString(layoutProfileKey(layer), "") ?: ""
         if (raw.isBlank()) return defaultRows
         return runCatching {
             val parsed = jsonToRows(org.json.JSONArray(raw))
@@ -4889,7 +4891,7 @@ class SuperKeyboardService : InputMethodService() {
             if (parsed.isEmpty() || expected != actual) return@runCatching defaultRows
             parsed.map { row ->
                 row.map { key ->
-                    if (keyLayer == 0 && key.length == 1 && key[0].isLetter() && shiftState > 0)
+                    if (layer == 0 && key.length == 1 && key[0].isLetter() && shiftState > 0)
                         key.uppercase(Locale.ROOT) else key
                 }
             }
@@ -4928,11 +4930,14 @@ class SuperKeyboardService : InputMethodService() {
             layoutEditorOriginalLayer = keyLayer
             layoutEditorLayer = keyLayer.coerceIn(0, 4)
             pendingKeyLayouts.clear()
-            layoutEditorRows = captureRenderedKeyRows()
-            if (layoutEditorRows.isEmpty()) {
-                renderKeyboardKeys()
-                layoutEditorRows = captureRenderedKeyRows()
-            }
+            layoutEditorWidths.clear()
+            layoutEditorWidths.putAll(customKeyWidths)
+            layoutEditorHeights.clear()
+            layoutEditorHeights.putAll(customKeyHeights)
+            layoutEditorRows = loadCustomKeyRows(
+                defaultKeyRowsForLayer(layoutEditorLayer),
+                layoutEditorLayer
+            ).map { it.toMutableList() }.toMutableList()
         }
         selectedLayoutPosition = null
         renderKeyLayoutEditor()
@@ -4960,10 +4965,9 @@ class SuperKeyboardService : InputMethodService() {
             b.setOnClickListener {
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
                 layoutEditorLayer = layer
-                keyLayer = layer
-                renderKeyboardKeys()
                 layoutEditorRows = pendingKeyLayouts[layer]?.map { it.toMutableList() }?.toMutableList()
-                    ?: captureRenderedKeyRows()
+                    ?: loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
+                        .map { it.toMutableList() }.toMutableList()
                 selectedLayoutPosition = null
                 renderKeyLayoutEditor()
             }
@@ -5008,8 +5012,9 @@ class SuperKeyboardService : InputMethodService() {
                 val chip = makeBarBtn(if (key == "ESPAÇO") "Espaço" else key,
                     if (selected) "#2563EB" else "#FFFFFF",
                     Color.parseColor(if (selected) "#FFFFFF" else "#1F2937")) { }
-                val width = (customKeyWidths[key] ?: 100).coerceIn(50, 200) / 100f
-                chip.layoutParams = LinearLayout.LayoutParams(0, dp(customKeyHeights[key] ?: 40), width).apply {
+                val sizeKey = normalizeLayoutKey(key)
+                val width = (layoutEditorWidths[sizeKey] ?: 100).coerceIn(50, 200) / 100f
+                chip.layoutParams = LinearLayout.LayoutParams(0, dp(layoutEditorHeights[sizeKey] ?: 40), width).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
                 chip.setOnClickListener {
@@ -5149,11 +5154,12 @@ class SuperKeyboardService : InputMethodService() {
         val key = layoutEditorRows.getOrNull(selected.first)?.getOrNull(selected.second) ?: return
         val options = if (width) listOf(60, 75, 85, 100, 115, 130, 150, 175, 200)
             else listOf(28, 32, 36, 40, 42, 46, 50, 56, 60, 64, 72)
-        val current = if (width) customKeyWidths[key] ?: 100 else customKeyHeights[key] ?: keyHeight
+        val sizeKey = normalizeLayoutKey(key)
+        val current = if (width) layoutEditorWidths[sizeKey] ?: 100 else layoutEditorHeights[sizeKey] ?: keyHeight
         val labels = options.map { if (width) "$it%" else "$it dp" }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle(if (width) "Largura de $key" else "Altura de $key")
             .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
-                if (width) customKeyWidths[key] = options[which] else customKeyHeights[key] = options[which]
+                if (width) layoutEditorWidths[sizeKey] = options[which] else layoutEditorHeights[sizeKey] = options[which]
                 layoutEditorHasPendingChanges = true
                 dialog.dismiss()
                 renderKeyLayoutEditor()
@@ -5173,34 +5179,20 @@ class SuperKeyboardService : InputMethodService() {
                 }
 
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
-                val activeLayer = keyLayer
                 val completeLayouts = linkedMapOf<Int, MutableList<MutableList<String>>>()
-                try {
-                    for (layer in 0..4) {
-                        val rows = when {
-                            pendingKeyLayouts.containsKey(layer) ->
-                                pendingKeyLayouts[layer]!!.map { it.toMutableList() }.toMutableList()
-                            layer == layoutEditorLayer ->
-                                layoutEditorRows.map { it.toMutableList() }.toMutableList()
-                            else -> {
-                                keyLayer = layer
-                                renderKeyboardKeys()
-                                captureRenderedKeyRows()
-                            }
-                        }
-                        completeLayouts[layer] = rows
-                    }
-                } finally {
-                    keyLayer = activeLayer
-                    renderKeyboardKeys()
+                for (layer in 0..4) {
+                    val rows = pendingKeyLayouts[layer]?.map { it.toMutableList() }?.toMutableList()
+                        ?: loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
+                            .map { it.toMutableList() }.toMutableList()
+                    completeLayouts[layer] = rows
                 }
 
                 val snapshot = org.json.JSONObject()
                 completeLayouts.forEach { (layer, rows) -> snapshot.put(layer.toString(), rowsToJson(rows)) }
                 val savedWidths = org.json.JSONObject()
-                customKeyWidths.forEach { (key, value) -> savedWidths.put(key, value) }
+                layoutEditorWidths.forEach { (key, value) -> savedWidths.put(key, value) }
                 val savedHeights = org.json.JSONObject()
-                customKeyHeights.forEach { (key, value) -> savedHeights.put(key, value) }
+                layoutEditorHeights.forEach { (key, value) -> savedHeights.put(key, value) }
                 snapshot.put("_widths", savedWidths)
                 snapshot.put("_heights", savedHeights)
 
@@ -5232,17 +5224,26 @@ class SuperKeyboardService : InputMethodService() {
             .setItems(names.toTypedArray()) { _, which ->
                 runCatching {
                     val snapshot = org.json.JSONObject(prefs.getString("custom_named_layout_${names[which]}", "{}") ?: "{}")
+                    pendingKeyLayouts.clear()
                     for (layer in 0..4) {
-                        if (snapshot.has(layer.toString())) {
-                            pendingKeyLayouts[layer] = jsonToRows(snapshot.getJSONArray(layer.toString()))
+                        val rows = if (snapshot.has(layer.toString())) {
+                            jsonToRows(snapshot.getJSONArray(layer.toString()))
+                        } else {
+                            loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
+                                .map { it.toMutableList() }.toMutableList()
                         }
+                        pendingKeyLayouts[layer] = rows
                     }
-                    customKeyWidths.clear()
-                    customKeyHeights.clear()
+                    layoutEditorWidths.clear()
                     val savedWidths = snapshot.optJSONObject("_widths")
-                    savedWidths?.keys()?.forEach { key -> customKeyWidths[key] = savedWidths.optInt(key, 100).coerceIn(50, 200) }
+                    savedWidths?.keys()?.forEach { key ->
+                        layoutEditorWidths[normalizeLayoutKey(key)] = savedWidths.optInt(key, 100).coerceIn(50, 200)
+                    }
+                    layoutEditorHeights.clear()
                     val savedHeights = snapshot.optJSONObject("_heights")
-                    savedHeights?.keys()?.forEach { key -> customKeyHeights[key] = savedHeights.optInt(key, keyHeight).coerceIn(24, 72) }
+                    savedHeights?.keys()?.forEach { key ->
+                        layoutEditorHeights[normalizeLayoutKey(key)] = savedHeights.optInt(key, keyHeight).coerceIn(24, 72)
+                    }
                     layoutEditorRows = pendingKeyLayouts[layoutEditorLayer]?.map { it.toMutableList() }?.toMutableList()
                         ?: layoutEditorRows
                     layoutEditorHasPendingChanges = true
@@ -5259,16 +5260,17 @@ class SuperKeyboardService : InputMethodService() {
             .setMessage("Restaurar a ordem e os tamanhos originais das teclas desta tela?")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Restaurar") { _, _ ->
-                val keys = layoutEditorRows.flatten().toSet()
-                keys.forEach { key -> customKeyWidths.remove(key); customKeyHeights.remove(key) }
-                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-                    .remove(layoutProfileKey(layoutEditorLayer)).apply()
-                persistCustomKeySizes()
-                pendingKeyLayouts.remove(layoutEditorLayer)
+                val defaultRows = defaultKeyRowsForLayer(layoutEditorLayer)
+                val keys = (layoutEditorRows.flatten() + defaultRows.flatten())
+                    .map(::normalizeLayoutKey).toSet()
+                keys.forEach { key ->
+                    layoutEditorWidths.remove(key)
+                    layoutEditorHeights.remove(key)
+                }
+                val previewRows = defaultRows.map { it.map(::normalizeLayoutKey).toMutableList() }.toMutableList()
+                pendingKeyLayouts[layoutEditorLayer] = previewRows.map { it.toMutableList() }.toMutableList()
                 layoutEditorHasPendingChanges = true
-                keyLayer = layoutEditorLayer
-                renderKeyboardKeys()
-                layoutEditorRows = captureRenderedKeyRows()
+                layoutEditorRows = previewRows
                 selectedLayoutPosition = null
                 renderKeyLayoutEditor()
             }.show()
@@ -5282,6 +5284,10 @@ class SuperKeyboardService : InputMethodService() {
             .setPositiveButton("Aplicar alterações") { _, _ ->
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
                 pendingKeyLayouts.forEach { (layer, rows) -> saveCustomKeyRows(layer, rows) }
+                customKeyWidths.clear()
+                customKeyWidths.putAll(layoutEditorWidths)
+                customKeyHeights.clear()
+                customKeyHeights.putAll(layoutEditorHeights)
                 persistCustomKeySizes()
                 layoutEditorActive = false
                 layoutEditorHasPendingChanges = false

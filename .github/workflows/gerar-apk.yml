@@ -63,6 +63,7 @@ jobs:
           cp WorkshopLayoutEditor.kt app/src/main/java/com/meueditor/app/WorkshopLayoutEditor.kt
           cp WorkshopDimensionPolicy.kt app/src/main/java/com/meueditor/app/WorkshopDimensionPolicy.kt
           cp KeyboardLayoutRowsCodec.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCodec.kt
+          cp KeyboardLayoutRowsCatalog.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCatalog.kt
           cp RibbonCommandCatalog.kt app/src/main/java/com/meueditor/app/RibbonCommandCatalog.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
           mkdir -p app/src/test/java/com/meueditor/app
