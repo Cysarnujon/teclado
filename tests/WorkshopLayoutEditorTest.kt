@@ -44,4 +44,20 @@ class WorkshopLayoutEditorTest {
     fun detectsMissingOrDuplicatedKeys() {
         assertFalse(WorkshopLayoutEditor.preservesKeys(rows, listOf(listOf("Q", "W"), listOf("A", "S", "D", "D"))))
     }
+    @Test
+    fun movesSelectedKeyToEndOfAnotherRow() {
+        val result = WorkshopLayoutEditor.move(rows, 0, 1, 1, rows[1].size)
+        assertEquals(
+            listOf(listOf("Q", "E"), listOf("A", "S", "D", "W")),
+            result
+        )
+        assertTrue(WorkshopLayoutEditor.preservesKeys(rows, result!!))
+    }
+
+    @Test
+    fun resumesOnlyWhenThereArePendingEditorChanges() {
+        assertTrue(WorkshopLayoutEditor.shouldResumeSession(hasPendingChanges = true))
+        assertFalse(WorkshopLayoutEditor.shouldResumeSession(hasPendingChanges = false))
+    }
+
 }
