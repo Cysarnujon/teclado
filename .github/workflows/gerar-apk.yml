@@ -177,6 +177,45 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Compactar SVGs para respeitar o limite de arquivos do APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="app/src/main/assets/vectors"
+          archive_folder() {
+            local folder="$1"
+            test -d "$ROOT/$folder"
+            (cd "$ROOT/$folder" && zip -q -r "../$(basename "$folder").zip" .)
+            test -s "$ROOT/$(basename "$folder").zip"
+            rm -rf "$ROOT/$folder"
+          }
+          # Cada categoria vira um único arquivo ZIP interno; os SVGs continuam
+          # pesquisáveis e são lidos diretamente pelo teclado em tempo de execução.
+          archive_folder "tabler/outline"
+          mv "$ROOT/outline.zip" "$ROOT/tabler-outline.zip"
+          archive_folder "tabler/filled"
+          mv "$ROOT/filled.zip" "$ROOT/tabler-filled.zip"
+          archive_folder "lucide"
+          mv "$ROOT/lucide.zip" "$ROOT/lucide.zip"
+          archive_folder "material-symbols/outlined"
+          mv "$ROOT/outlined.zip" "$ROOT/material-outlined.zip"
+          archive_folder "material-symbols/rounded"
+          mv "$ROOT/rounded.zip" "$ROOT/material-rounded.zip"
+          archive_folder "material-symbols/sharp"
+          mv "$ROOT/sharp.zip" "$ROOT/material-sharp.zip"
+          archive_folder "phosphor"
+          archive_folder "fluent"
+          archive_folder "bootstrap"
+          archive_folder "fontawesome"
+          archive_folder "heroicons"
+          archive_folder "remixicon"
+          archive_folder "iconoir"
+          archive_folder "simple-icons"
+          echo "Arquivos compactados para o APK:"
+          find "$ROOT" -type f | wc -l
+          test "$(find "$ROOT" -type f -name '*.zip' | wc -l)" -ge 14
+          test "$(find "$ROOT" -type f -iname '*.svg' | wc -l)" -eq 0
+
       - name: Restaurar as 100 fontes originais no APK
         run: |
           set -e
