@@ -79,3 +79,60 @@ class WorkshopLayoutEditorTest {
     }
 
 }
+
+
+class WorkshopLayoutHistoryTest {
+    private fun snapshot(
+        rows: List<List<String>>,
+        widths: Map<String, Int> = emptyMap(),
+        heights: Map<String, Int> = emptyMap(),
+        layer: Int = 0
+    ) = WorkshopLayoutSnapshot(layer, rows, widths, heights)
+
+    @Test
+    fun undoRestoresRowsAndDimensionsAndRedoRestoresTheEdit() {
+        val history = WorkshopLayoutHistory()
+        val before = snapshot(listOf(listOf("A", "B")), mapOf("0|A" to 100), mapOf("0|A" to 46))
+        val after = snapshot(listOf(listOf("B", "A")), mapOf("0|A" to 150), mapOf("0|A" to 56))
+
+        history.record(before)
+        assertEquals(before, history.undo(after))
+        assertTrue(history.canRedo)
+        assertEquals(after, history.redo(before))
+        assertFalse(history.canRedo)
+    }
+
+    @Test
+    fun recordingANewEditAfterUndoClearsRedoHistory() {
+        val history = WorkshopLayoutHistory()
+        val first = snapshot(listOf(listOf("A")))
+        val second = snapshot(listOf(listOf("B")))
+        val third = snapshot(listOf(listOf("C")))
+
+        history.record(first)
+        assertEquals(first, history.undo(second))
+        history.record(third)
+
+        assertFalse(history.canRedo)
+        assertNull(history.redo(third))
+    }
+
+    @Test
+    fun historyIsBoundedAndCanBeCleared() {
+        val history = WorkshopLayoutHistory(maxEntries = 2)
+        val a = snapshot(listOf(listOf("A")))
+        val b = snapshot(listOf(listOf("B")))
+        val c = snapshot(listOf(listOf("C")))
+        val d = snapshot(listOf(listOf("D")))
+
+        history.record(a)
+        history.record(b)
+        history.record(c)
+
+        assertEquals(b, history.undo(d))
+        assertEquals(c, history.redo(b))
+        history.clear()
+        assertFalse(history.canUndo)
+        assertFalse(history.canRedo)
+    }
+}
