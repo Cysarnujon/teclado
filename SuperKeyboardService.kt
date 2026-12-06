@@ -192,6 +192,7 @@ class SuperKeyboardService : InputMethodService() {
     private var layoutEditorLayer = 0
     private var layoutEditorRows = mutableListOf<MutableList<String>>()
     private val pendingKeyLayouts = mutableMapOf<Int, MutableList<MutableList<String>>>()
+    private val layoutEditorHistory = WorkshopLayoutHistory()
     private var selectedLayoutPosition: Pair<Int, Int>? = null
     private var keyVibrationEnabled = true
     private var keySoundEnabled = false
@@ -4934,6 +4935,7 @@ class SuperKeyboardService : InputMethodService() {
             WorkshopLayoutEditor.shouldResumeSession(layoutEditorHasPendingChanges)
         layoutEditorActive = true
         if (!resumePendingSession) {
+            layoutEditorHistory.clear()
             layoutEditorHasPendingChanges = false
             layoutEditorOriginalLayer = keyLayer
             layoutEditorLayer = keyLayer.coerceIn(0, 4)
@@ -5085,6 +5087,8 @@ class SuperKeyboardService : InputMethodService() {
             }
             page.addView(button)
         }
+        control("Desfazer última alteração") { undoLayoutEditorChange() }
+        control("Refazer alteração") { redoLayoutEditorChange() }
         control("Mover selecionada para outra fileira") { moveSelectedKeyToRow() }
         control("Ajustar largura da tecla selecionada") { adjustSelectedKeySize(width = true) }
         control("Ajustar altura da tecla selecionada") { adjustSelectedKeySize(width = false) }
@@ -5096,6 +5100,7 @@ class SuperKeyboardService : InputMethodService() {
             val discardAndExit = {
                 layoutEditorActive = false
                 layoutEditorHasPendingChanges = false
+                layoutEditorHistory.clear()
                 pendingKeyLayouts.clear()
                 selectedLayoutPosition = null
                 keyLayer = layoutEditorOriginalLayer
@@ -5117,12 +5122,51 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
+    private fun captureLayoutEditorSnapshot() = WorkshopLayoutSnapshot(
+        layer = layoutEditorLayer,
+        rows = layoutEditorRows.map { it.toList() },
+        widths = layoutEditorWidths.toMap(),
+        heights = layoutEditorHeights.toMap()
+    )
+
+    private fun restoreLayoutEditorSnapshot(snapshot: WorkshopLayoutSnapshot) {
+        layoutEditorLayer = snapshot.layer.coerceIn(0, 4)
+        layoutEditorRows = snapshot.rows.map { it.toMutableList() }.toMutableList()
+        layoutEditorWidths.clear()
+        layoutEditorWidths.putAll(snapshot.widths)
+        layoutEditorHeights.clear()
+        layoutEditorHeights.putAll(snapshot.heights)
+        pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
+        layoutEditorHasPendingChanges = true
+        selectedLayoutPosition = null
+        renderKeyLayoutEditor()
+    }
+
+    private fun undoLayoutEditorChange() {
+        val restored = layoutEditorHistory.undo(captureLayoutEditorSnapshot())
+        if (restored == null) {
+            Toast.makeText(this, "Não há alterações para desfazer.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        restoreLayoutEditorSnapshot(restored)
+    }
+
+    private fun redoLayoutEditorChange() {
+        val restored = layoutEditorHistory.redo(captureLayoutEditorSnapshot())
+        if (restored == null) {
+            Toast.makeText(this, "Não há alterações para refazer.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        restoreLayoutEditorSnapshot(restored)
+    }
+
     private fun moveLayoutKey(fromRow: Int, fromIndex: Int, toRow: Int, toIndex: Int) {
         val moved = WorkshopLayoutEditor.move(layoutEditorRows, fromRow, fromIndex, toRow, toIndex)
         if (moved == null) {
             Toast.makeText(this, "Posição de destino inválida.", Toast.LENGTH_SHORT).show()
             return
         }
+        layoutEditorHistory.record(captureLayoutEditorSnapshot())
         layoutEditorRows = moved.map { it.toMutableList() }.toMutableList()
         layoutEditorHasPendingChanges = true
         selectedLayoutPosition = null
@@ -5135,6 +5179,7 @@ class SuperKeyboardService : InputMethodService() {
             Toast.makeText(this, "Não foi possível trocar essas teclas.", Toast.LENGTH_SHORT).show()
             return
         }
+        layoutEditorHistory.record(captureLayoutEditorSnapshot())
         layoutEditorRows = swapped.map { it.toMutableList() }.toMutableList()
         layoutEditorHasPendingChanges = true
     }
@@ -5175,6 +5220,7 @@ class SuperKeyboardService : InputMethodService() {
         val labels = options.map { if (width) "$it%" else "$it dp" }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle(if (width) "Largura de $key" else "Altura de $key")
             .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
+                layoutEditorHistory.record(captureLayoutEditorSnapshot())
                 if (width) layoutEditorWidths[sizeKey] = options[which] else layoutEditorHeights[sizeKey] = options[which]
                 layoutEditorHasPendingChanges = true
                 dialog.dismiss()
@@ -5239,6 +5285,7 @@ class SuperKeyboardService : InputMethodService() {
         android.app.AlertDialog.Builder(this).setTitle("Meus layouts")
             .setItems(names.toTypedArray()) { _, which ->
                 runCatching {
+                    layoutEditorHistory.record(captureLayoutEditorSnapshot())
                     val snapshot = org.json.JSONObject(prefs.getString("custom_named_layout_${names[which]}", "{}") ?: "{}")
                     pendingKeyLayouts.clear()
                     for (layer in 0..4) {
@@ -5276,6 +5323,7 @@ class SuperKeyboardService : InputMethodService() {
             .setMessage("Restaurar a ordem e os tamanhos originais das teclas desta tela?")
             .setNegativeButton("Cancelar", null)
             .setPositiveButton("Restaurar") { _, _ ->
+                layoutEditorHistory.record(captureLayoutEditorSnapshot())
                 val defaultRows = defaultKeyRowsForLayer(layoutEditorLayer)
                 val keys = (layoutEditorRows.flatten() + defaultRows.flatten())
                     .map(::normalizeLayoutKey).toSet()
@@ -5309,6 +5357,7 @@ class SuperKeyboardService : InputMethodService() {
                 persistCustomKeySizes()
                 layoutEditorActive = false
                 layoutEditorHasPendingChanges = false
+                layoutEditorHistory.clear()
                 pendingKeyLayouts.clear()
                 selectedLayoutPosition = null
                 keyLayer = layoutEditorOriginalLayer
