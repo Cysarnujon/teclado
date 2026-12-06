@@ -82,3 +82,34 @@ A auditoria identificou uma lacuna funcional prioritária: o teclado renderiza c
 ## Fora do escopo desta rodada
 
 Não foram adicionadas telas sem implementação real, nem botões que prometem funções ainda inexistentes. As lacunas acima ficam registradas para execução por prioridade, evitando interfaces falsas e regressões.
+
+
+## Atualização de execução — 2026-12-06
+
+### Correções concluídas nesta execução
+
+- O editor mantém as cinco camadas reais e agora mantém as alterações pendentes ao reabrir a tela.
+- Mover uma tecla selecionada para outra fileira usa a mesma operação validada de movimentação do editor; a alteração passa a ser marcada como pendente.
+- Sair do editor com alterações pendentes exige confirmação explícita de descarte.
+- Restaurar o layout padrão passou a ser apenas uma prévia: não grava nem remove preferências antes de **Aplicar**. Cancelar preserva a configuração persistida.
+- As linhas padrão do teclado e a prévia usam a mesma fonte de dados, evitando divergência entre camadas e layouts.
+- Largura e altura de teclas agora aceitam sobrescritas por camada, preservando os valores globais antigos como fallback. Restaurar uma camada não remove os tamanhos das demais.
+- O controle antes chamado **Abas** estava ligado a uma faixa antiga não exibida. Agora controla o seletor de categorias e a lista real da Faixa; a prévia mostra esse componente.
+- Aplicar perfil agora substitui preferências antigas ausentes no snapshot, sem apagar o registro de perfis nem os layouts nomeados. Os snapshots de perfil deixaram de incluir recursivamente outros perfis.
+- Restaurar backup de arquivo também remove preferências obsoletas ausentes no arquivo, preservando credenciais sensíveis e o ponto de recuperação automático.
+- A gravação de restaurações passou a confirmar persistência antes de atualizar a interface.
+
+### Verificação automatizada
+
+- GitHub Actions, run **455**: testes unitários aprovados (**42 testes**).
+- Build **Release** aprovado; artefato `teclado-barra-pro-release` gerado.
+- Verificação de integridade das **100 fontes TTF** aprovada.
+- Branch de trabalho: `main`; sem exclusão de branches, merge ou publicação de release.
+
+### Limitações e pendências reais
+
+- Não foi possível executar teste manual em aparelho Android físico nesta sessão. A digitação real, troca de aplicativo, comportamento do IME e gestos precisam de smoke test no dispositivo.
+- A interface do Modo Oficina continua hospedada no `SuperKeyboardService`; a extração completa para um módulo Gradle independente não foi feita nesta rodada.
+- Permanecem como evolução P1: edição individual da linha de acesso e dos botões da barra horizontal, além de teclas personalizadas com ações configuráveis. Os itens não foram marcados como concluídos.
+
+**Status desta rodada:** os problemas P0 de persistência, restauração, retomada do editor, isolamento de tamanhos por camada e alvo de dimensionamento foram corrigidos e passaram pelos testes unitários e build Release. Isso não substitui o teste manual do APK no aparelho.
