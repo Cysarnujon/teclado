@@ -4589,32 +4589,124 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun openWorkshopDiagnostics() {
-        val page = workshopPage("Diagnóstico")
+        val page = workshopPage("Central de diagnóstico")
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val categories = toolbarCatalogCategories()
-        val items = categories.flatMap { it.second }
-        val duplicateCount = items.groupBy { commandDedupKey(it.label) }.count { it.value.size > 1 }
-        val extras = loadExtraToolbarRows().flatten()
-        val orphaned = extras.filter { key -> items.none { it.key == key } }
-        listOf(
-            "Categorias: " + categories.size,
-            "Comandos no catálogo: " + items.size,
-            "Nomes repetidos: " + duplicateCount,
-            "Botões extras: " + extras.size,
-            "Atalhos extras sem correspondência: " + orphaned.size,
-            "Layout: " + keyboardLayout + " · " + keyboardLanguage,
-            "Tema: " + keyboardTheme + " · letras " + keyFontScale + "% · altura " + keyHeight + "dp"
-        ).forEach { line -> page.addView(workshopButton(line)) }
-        page.addView(workshopButton("Limpar atalhos extras sem correspondência") {
-            if (orphaned.isNotEmpty()) {
-                rememberToolbarChange()
-                val rows = loadExtraToolbarRows()
-                rows.forEach { it.removeAll(orphaned.toSet()) }
-                saveExtraToolbarRows(rows.filter { it.isNotEmpty() })
-                openWorkshopDiagnostics()
-            } else Toast.makeText(this, "Nenhum botão sem ação", Toast.LENGTH_SHORT).show()
-        })
+        val commands = categories.flatMap { (category, items) ->
+            items.map { item ->
+                WorkshopDiagnosticCommand(
+                    key = item.key,
+                    label = item.label,
+                    category = category,
+                    hasAction = WorkshopActionPolicy.isActionable(item.action)
+                )
+            }
+        }
+        val macroObject = runCatching {
+            org.json.JSONObject(prefs.getString("workshop_macros_v1", "{}").orEmpty())
+        }.getOrDefault(org.json.JSONObject())
+        val macros = linkedMapOf<String, List<String>>()
+        val macroNames = macroObject.keys()
+        while (macroNames.hasNext()) {
+            val name = macroNames.next()
+            val steps = macroObject.optJSONArray(name) ?: org.json.JSONArray()
+            macros[name] = (0 until steps.length()).map { steps.optString(it) }
+        }
+
+        val sizeValues = linkedMapOf<String, Int>()
+        WorkshopCatalog.sizeComponents.forEach { component ->
+            listOf("h", "v").forEach { axis ->
+                sizeValues["${component.key}.$axis"] =
+                    prefs.getInt("workshop_size_${component.key}_${axis}_v1", 100)
+            }
+        }
+        val invalidLayouts = (0..4).filter { layer ->
+            val raw = prefs.getString(layoutProfileKey(layer), "").orEmpty()
+            raw.isNotBlank() && runCatching {
+                val rows = jsonToRows(org.json.JSONArray(raw))
+                rows.isEmpty() || rows.any { row -> row.isEmpty() || row.any { it.isBlank() } }
+            }.getOrDefault(true)
+        }
+        val paletteValues = customKeyColors.values + customPaletteComponents.values +
+            listOf(customKeyboardBackground, customKeyboardTextColor).filter { it.isNotBlank() }
+        val invalidPalette = paletteValues.count { value ->
+            runCatching { Color.parseColor(value) }.isFailure
+        }
+
+        val findings = WorkshopDiagnosticsEngine.inspect(
+            WorkshopDiagnosticInput(
+                commands = commands,
+                categories = categories.map { (name, items) ->
+                    WorkshopDiagnosticCategory(name, items.map { it.key })
+                },
+                shortcutKeys = loadExtraToolbarRows().flatten(),
+                macros = macros,
+                theme = keyboardTheme,
+                validThemes = setOf("Claro", "Escuro", "Google", "Azul", "Roxo"),
+                sizeValues = sizeValues,
+                invalidLayoutLayers = invalidLayouts,
+                invalidPaletteEntries = invalidPalette
+            )
+        )
+
+        findings.forEach { finding ->
+            val statusLabel = when (finding.status) {
+                WorkshopDiagnosticStatus.FUNCTIONING -> "FUNCIONANDO"
+                WorkshopDiagnosticStatus.ATTENTION -> "ATENÇÃO"
+                WorkshopDiagnosticStatus.ERROR -> "ERRO"
+                WorkshopDiagnosticStatus.FIXABLE -> "CORRIGÍVEL"
+            }
+            val action: (() -> Unit)? = when (finding.code) {
+                "orphan_shortcuts" -> {
+                    val known = commands.map { it.key }.toSet()
+                    val orphaned = loadExtraToolbarRows().flatten().distinct().filterNot { it in known }
+                    {
+                        android.app.AlertDialog.Builder(this).setTitle("Corrigir atalhos órfãos?")
+                            .setMessage("Somente os atalhos sem comando correspondente serão removidos.")
+                            .setNegativeButton("Cancelar", null)
+                            .setPositiveButton("Corrigir") { _, _ ->
+                                val rows = loadExtraToolbarRows()
+                                rows.forEach { it.removeAll(orphaned.toSet()) }
+                                saveExtraToolbarRows(rows.filter { it.isNotEmpty() })
+                                openWorkshopDiagnostics()
+                            }.show()
+                    }
+                }
+                "missing_macro_steps" -> ({ openWorkshopMacros() })
+                "empty_categories" -> ({ openWorkshopCategories() })
+                "invalid_dimensions" -> ({
+                    android.app.AlertDialog.Builder(this).setTitle("Restaurar dimensões seguras?")
+                        .setMessage("Os controles de largura e altura fora do intervalo serão redefinidos para 100%.")
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Restaurar") { _, _ ->
+                            sizeValues.filterValues { it !in 50..180 }.keys.forEach { key ->
+                                val parts = key.split(".")
+                                if (parts.size == 2) applyWorkshopSize(parts[0], parts[1], 100)
+                            }
+                            openWorkshopDiagnostics()
+                        }.show()
+                })
+                "invalid_layouts" -> ({ openKeyLayoutEditor() })
+                "invalid_palette" -> ({ openUniversalColorPalette() })
+                "invalid_theme" -> ({
+                    android.app.AlertDialog.Builder(this).setTitle("Restaurar tema?")
+                        .setMessage("O tema será alterado para Claro, mantendo as demais personalizações.")
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Restaurar") { _, _ ->
+                            keyboardTheme = "Claro"
+                            saveKeyboardSetting("theme", keyboardTheme)
+                            renderKeyboardKeys()
+                            openWorkshopDiagnostics()
+                        }.show()
+                })
+                "duplicate_keys", "duplicate_labels", "missing_actions" -> ({ openWorkshopCatalog() })
+                else -> null
+            }
+            page.addView(workshopButton("$statusLabel · ${finding.title}", finding.description, action))
+        }
     }
 
+    // ==================== EDITOR DE DISPOSIÇÃO DAS TECLAS ====================
     // ==================== EDITOR DE DISPOSIÇÃO DAS TECLAS ====================
 
     private fun layoutProfileKey(layer: Int): String =

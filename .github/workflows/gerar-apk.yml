@@ -57,6 +57,7 @@ jobs:
           cp TypingTextAlgorithms.kt app/src/main/java/com/meueditor/app/TypingTextAlgorithms.kt
           cp WorkshopConfigPolicy.kt app/src/main/java/com/meueditor/app/WorkshopConfigPolicy.kt
           cp WorkshopMacroEngine.kt app/src/main/java/com/meueditor/app/WorkshopMacroEngine.kt
+          cp WorkshopDiagnostics.kt app/src/main/java/com/meueditor/app/WorkshopDiagnostics.kt
           cp KeyboardLayoutRowsCodec.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCodec.kt
           cp RibbonCommandCatalog.kt app/src/main/java/com/meueditor/app/RibbonCommandCatalog.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
@@ -64,6 +65,7 @@ jobs:
           cp tests/WorkshopPaletteCatalogTest.kt app/src/test/java/com/meueditor/app/WorkshopPaletteCatalogTest.kt
           cp tests/WorkshopMacroEngineTest.kt app/src/test/java/com/meueditor/app/WorkshopMacroEngineTest.kt
           cp tests/WorkshopConfigPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopConfigPolicyTest.kt
+          cp tests/WorkshopDiagnosticsEngineTest.kt app/src/test/java/com/meueditor/app/WorkshopDiagnosticsEngineTest.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 
