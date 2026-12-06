@@ -4,7 +4,7 @@ package com.meueditor.app
 internal object KeyboardCharacterCatalog {
     val collections = listOf(
         "Emojis", "GIFs", "Figurinhas", "Símbolos", "Elementos",
-        "Vetores", "Kaomojis", "Textos", "★ Mais usados",
+"Kaomojis", "Textos", "★ Mais usados",
         "★ Favoritos", "Copiados"
     )
 

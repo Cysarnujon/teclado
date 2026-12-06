@@ -20,8 +20,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.PictureDrawable
-import com.caverock.androidsvg.SVG
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
@@ -65,7 +63,6 @@ import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
 import java.text.Normalizer
 import java.util.*
-import java.util.zip.ZipInputStream
 import kotlin.math.max
 import kotlin.math.pow
 
@@ -209,9 +206,6 @@ class SuperKeyboardService : InputMethodService() {
     private var selectedEmojiCategory = "Rostos e emoções"
     private var characterCollection = "Emojis"
     private var selectedCharacterCategory = "Rostos e emoções"
-    private var vectorGalleryLimit = 96
-    private var vectorGallerySearch = ""
-    private val vectorAssetCache = mutableMapOf<String, List<String>>()
     private val favoriteCharacters = mutableListOf<String>()
     private val recentCharacters = mutableListOf<String>()
     private val characterUsage = mutableMapOf<String, Int>()
@@ -1499,23 +1493,6 @@ class SuperKeyboardService : InputMethodService() {
             "Molduras" to "┏ ┓ ┗ ┛ ┌ ┐ └ ┘ ╔ ╗ ╚ ╝ ╭ ╮ ╰ ╯ ╒ ╕ ╘ ╛ ╓ ╖ ╙ ╜ ╱ ╲ ╳",
             "Ornamentos" to "༺ ༻ ༼ ༽ ༾ ༿ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫ ⌜ ⌝ ⌞ ⌟ ⁕ ⁂ ⁎ ⁑"
         )
-        val vectorGalleryCategories = linkedMapOf(
-            "Tabler • Outline" to listOf("Tabler outline" to "vectors/tabler-outline.zip"),
-            "Tabler • Filled" to listOf("Tabler filled" to "vectors/tabler-filled.zip"),
-            "Lucide" to listOf("Lucide" to "vectors/lucide.zip"),
-            "Material • Outlined" to listOf("Material outlined" to "vectors/material-outlined.zip"),
-            "Material • Rounded" to listOf("Material rounded" to "vectors/material-rounded.zip"),
-            "Material • Sharp" to listOf("Material sharp" to "vectors/material-sharp.zip"),
-            "Phosphor" to listOf("Phosphor • 6 pesos" to "vectors/phosphor.zip"),
-            "Fluent UI" to listOf("Fluent UI System Icons" to "vectors/fluent.zip"),
-            "Bootstrap" to listOf("Bootstrap Icons" to "vectors/bootstrap.zip"),
-            "Font Awesome" to listOf("Font Awesome Free" to "vectors/fontawesome.zip"),
-            "Heroicons" to listOf("Heroicons SVG" to "vectors/heroicons.zip"),
-            "Remix Icon" to listOf("Remix Icon" to "vectors/remixicon.zip"),
-            "Iconoir" to listOf("Iconoir" to "vectors/iconoir.zip"),
-            "Simple Icons" to listOf("Simple Icons • marcas" to "vectors/simple-icons.zip")
-        )
-        val vectorCategories = vectorGalleryCategories.mapValues { (_, items) -> items.joinToString(" ") { it.first } }
         val kaomojiCategories = linkedMapOf(
             "Carinhosos" to "(｡♥‿♥｡)|(づ｡◕‿‿◕｡)づ|(っ˘з(˘⌣˘ )|(♡˙︶˙♡)|(｡･ω･｡)",
             "Reações" to "¯\\_(ツ)_/¯|(¬‿¬)|(・_・ヾ|(⊙_⊙)|(ﾟДﾟ;)|(；￣Д￣)",
@@ -1532,7 +1509,6 @@ class SuperKeyboardService : InputMethodService() {
             "Emojis" to emojiCategories,
             "Símbolos" to symbolCategories,
             "Elementos" to elementCategories,
-            "Vetores" to vectorCategories,
             "Kaomojis" to kaomojiCategories,
             "Textos" to textCategories,
             "GIFs" to linkedMapOf("Pesquisar GIFs" to ""),
@@ -1712,116 +1688,6 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
 
-        if (characterCollection == "Vetores") {
-            val folder = vectorGalleryCategories[selectedCharacterCategory]?.firstOrNull()?.second.orEmpty()
-            val allPaths = vectorAssetCache.getOrPut(folder) { listVectorAssets(folder) }
-            val filteredPaths = if (vectorGallerySearch.isBlank()) allPaths else allPaths.filter {
-                it.substringAfterLast('/').removeSuffix(".svg").contains(vectorGallerySearch.trim(), ignoreCase = true)
-            }
-            val visiblePaths = filteredPaths.take(vectorGalleryLimit)
-
-            val searchRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(5), dp(3), dp(5), dp(3))
-            }
-            val searchInput = EditText(this).apply {
-                hint = "Buscar vetor pelo nome"
-                setSingleLine(true)
-                textSize = 13f
-                setTextColor(panelTextColor)
-                setHintTextColor(panelMutedTextColor)
-                setPadding(dp(9), 0, dp(9), 0)
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor(panelPalette.second))
-                    cornerRadius = dp(7).toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
-            }
-            searchRow.addView(searchInput)
-            searchRow.addView(makeBarBtn("Buscar", panelPalette.third, panelTextColor) {
-                vectorGallerySearch = searchInput.text?.toString().orEmpty()
-                vectorGalleryLimit = 96
-                renderKeyboardKeys()
-            })
-            keysContainer.addView(searchRow)
-
-            val countLabel = TextView(this).apply {
-                text = "Encontrados: ${filteredPaths.size} • Exibindo: ${visiblePaths.size}"
-                textSize = 10f
-                setTextColor(panelMutedTextColor)
-                setPadding(dp(8), dp(2), dp(8), dp(4))
-            }
-            keysContainer.addView(countLabel)
-
-            val vectorScroll = ScrollView(this).apply {
-                isFillViewport = true
-                isVerticalScrollBarEnabled = true
-            }
-            val vectorGrid = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(4), dp(5), dp(4), dp(8))
-            }
-            if (visiblePaths.isEmpty()) {
-                vectorGrid.addView(TextView(this).apply {
-                    text = if (allPaths.isEmpty()) "Biblioteca ainda não encontrada no APK. Gere uma nova compilação." else "Nenhum vetor encontrado com esse nome."
-                    textSize = 12f
-                    gravity = Gravity.CENTER
-                    setTextColor(panelMutedTextColor)
-                    setPadding(dp(12), dp(20), dp(12), dp(20))
-                })
-            }
-            visiblePaths.chunked(4).forEach { group ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                group.forEach { assetPath ->
-                    val iconName = assetPath.substringAfterLast('/').removeSuffix(".svg")
-                    val cell = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setPadding(dp(3), dp(5), dp(3), dp(5))
-                        background = GradientDrawable().apply {
-                            setColor(Color.parseColor(panelPalette.second))
-                            cornerRadius = dp(8).toFloat()
-                        }
-                        layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply {
-                            setMargins(dp(2), dp(2), dp(2), dp(2))
-                        }
-                        setOnClickListener {
-                            runCatching {
-                                val source = readVectorSvg(assetPath)
-                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(iconName, source))
-                                android.widget.Toast.makeText(this@SuperKeyboardService, "SVG copiado: $iconName", android.widget.Toast.LENGTH_SHORT).show()
-                            }.onFailure {
-                                android.widget.Toast.makeText(this@SuperKeyboardService, "Não foi possível copiar este vetor.", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                    cell.addView(createSvgVectorPreview(assetPath), LinearLayout.LayoutParams(dp(34), dp(34)))
-                    cell.addView(TextView(this).apply {
-                        text = iconName
-                        textSize = 8f
-                        gravity = Gravity.CENTER
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                        setTextColor(panelTextColor)
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    row.addView(cell)
-                }
-                repeat(4 - group.size) { row.addView(View(this), LinearLayout.LayoutParams(0, dp(72), 1f)) }
-                vectorGrid.addView(row)
-            }
-            if (visiblePaths.size < filteredPaths.size) {
-                vectorGrid.addView(makeBarBtn("Carregar mais vetores", panelPalette.third, panelTextColor) {
-                    vectorGalleryLimit += 96
-                    renderKeyboardKeys()
-                })
-            }
-            vectorScroll.addView(vectorGrid)
-            keysContainer.addView(vectorScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            return
-        }
-
         val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = true }
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(5), dp(2), dp(5)) }
         if (chars.isEmpty()) {
@@ -1861,51 +1727,6 @@ class SuperKeyboardService : InputMethodService() {
         }
         scroll.addView(grid)
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-    }
-
-    private fun listVectorAssets(archivePath: String): List<String> {
-        if (archivePath.isBlank()) return emptyList()
-        return runCatching {
-            val result = mutableListOf<String>()
-            ZipInputStream(assets.open(archivePath)).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    if (!entry.isDirectory && entry.name.endsWith(".svg", ignoreCase = true)) {
-                        result.add(archivePath + "::" + entry.name)
-                    }
-                    zip.closeEntry()
-                }
-            }
-            result.sorted()
-        }.getOrDefault(emptyList())
-    }
-
-    private fun readVectorSvg(assetPath: String): String {
-        val separator = assetPath.indexOf("::")
-        if (separator < 0) return assets.open(assetPath).bufferedReader().use { it.readText() }
-        val archivePath = assetPath.substring(0, separator)
-        val entryName = assetPath.substring(separator + 2)
-        ZipInputStream(assets.open(archivePath)).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory && entry.name == entryName) {
-                    return zip.bufferedReader().use { it.readText() }
-                }
-                zip.closeEntry()
-            }
-        }
-        throw IllegalStateException("Ícone não encontrado no arquivo compactado: " + entryName)
-    }
-
-    private fun createSvgVectorPreview(assetPath: String): View {
-        val image = ImageView(this)
-        image.scaleType = ImageView.ScaleType.FIT_CENTER
-        image.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        runCatching {
-            val svg = SVG.getFromString(readVectorSvg(assetPath))
-            image.setImageDrawable(PictureDrawable(svg.renderToPicture(dp(36), dp(36))))
-        }
-        return image
     }
 
     // Pré-visualizações vetoriais decorativas: não recebem toque e não executam ações.
