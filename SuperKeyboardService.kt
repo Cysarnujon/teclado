@@ -3679,23 +3679,85 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshop() {
         val page = workshopPage("Modo Oficina", false)
-        page.addView(TextView(this).apply {
-            text = "PERSONALIZE E ADMINISTRE SEU TECLADO"
-            textSize = 12f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#2563EB")); setPadding(dp(8), dp(10), dp(8), dp(8))
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#64748B") else Color.parseColor("#B8C0CC")
+
+        val intro = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = GradientDrawable().apply {
+                setColor(if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#20242D"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), if (light) Color.parseColor("#D8DEE8") else Color.parseColor("#454B57"))
+            }
+        }
+        intro.addView(TextView(this).apply {
+            text = "Modo Oficina"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ink)
         })
-        page.addView(workshopButton("Editor do teclado", "Mover, trocar e redimensionar teclas") { openKeyLayoutEditor() })
-        page.addView(workshopButton("Tamanhos", "Visualizar e ajustar largura e altura da barra, teclado, teclas de acesso e abas") { openWorkshopSizes() })
-        page.addView(workshopButton("Categorias e comandos", "Pesquisar, executar, mover e renomear comandos") { openWorkshopCatalog() })
-        page.addView(workshopButton("Barra horizontal", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() })
-        page.addView(workshopButton("Biblioteca de ícones", "Escolher ícones vetoriais monocromáticos") { openWorkshopIcons() })
-        page.addView(workshopButton("Criador de ações e macros", "Combinar comandos existentes em sequências personalizadas") { openWorkshopMacros() })
-        page.addView(workshopButton("Temas e aparência", "Cores, fontes, tamanhos e altura das teclas") { showKeyboardSettings() })
-        page.addView(workshopButton("Perfis", "Salvar e aplicar conjuntos de configurações") { openWorkshopProfiles() })
-        page.addView(workshopButton("Backup e restauração", "Exportar e importar personalizações") { openWorkshopBackup() })
-        page.addView(workshopButton("Diagnóstico", "Auditar comandos e referências da barra") { openWorkshopDiagnostics() })
+        intro.addView(TextView(this).apply {
+            text = "Personalização do Teclado Pro"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#93C5FD"))
+            setPadding(0, dp(3), 0, dp(5))
+        })
+        intro.addView(TextView(this).apply {
+            text = "Personalize, organize e administre seu teclado em um espaço separado da digitação."
+            textSize = 12f
+            setTextColor(muted)
+        })
+        page.addView(intro)
+
+        fun section(title: String, description: String) {
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(14), dp(8), dp(4))
+            }
+            header.addView(TextView(this).apply {
+                text = title.uppercase(Locale.ROOT)
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#93C5FD"))
+            })
+            header.addView(TextView(this).apply {
+                text = description
+                textSize = 10f
+                setTextColor(muted)
+                setPadding(0, dp(2), 0, dp(2))
+            })
+            page.addView(header)
+        }
+
+        fun tool(title: String, description: String, action: () -> Unit) {
+            page.addView(workshopButton(title, description, action))
+        }
+
+        section("Personalização", "Ajuste o visual e a estrutura das teclas")
+        tool("Editor do teclado", "Mover, trocar, redimensionar e salvar layouts") { openKeyLayoutEditor() }
+        tool("Aparência e temas", "Temas, tipografia, escala e altura das teclas") { showKeyboardSettings() }
+        tool("Paleta Universal", "Cores gerais e individuais, favoritos e prévia") { openUniversalColorPalette() }
+        tool("Fontes", "Explorar e aplicar as 100 famílias tipográficas") { showFontLibrary() }
+        tool("Dimensões", "Largura e altura da barra, sugestões, abas e teclado") { openWorkshopSizes() }
+
+        section("Organização", "Gerencie ferramentas, categorias e acesso rápido")
+        tool("Categorias e comandos", "Pesquisar, executar, organizar e renomear comandos") { openWorkshopCatalog() }
+        tool("Barra horizontal", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() }
+        tool("Ícones internos", "Escolher símbolos leves ou restaurar ícones automáticos") { openWorkshopIcons() }
+
+        section("Automação", "Monte sequências reutilizando comandos disponíveis")
+        tool("Criador de macros", "Criar, editar, executar e acompanhar sequências") { openWorkshopMacros() }
+
+        section("Administração", "Salve, restaure e verifique suas configurações")
+        tool("Perfis", "Salvar, aplicar, renomear e duplicar configurações") { openWorkshopProfiles() }
+        tool("Backup e restauração", "Exportar e importar personalizações com validação") { openWorkshopBackup() }
+        tool("Central de diagnóstico", "Verificar comandos, atalhos e integridade") { openWorkshopDiagnostics() }
     }
 
+    // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
     // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
 
     private fun workshopSizeValue(component: String, axis: String): Int {
@@ -4303,7 +4365,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun openWorkshopIcons() {
         val page = workshopPage("Biblioteca de ícones")
         page.addView(TextView(this).apply {
-            text = "No catálogo, toque no lápis ao lado de um comando para atribuir um ícone vetorial. A cor acompanha o tema."
+            text = "No catálogo, toque no lápis ao lado de um comando para escolher um símbolo interno leve. A cor acompanha o tema; nenhuma biblioteca vetorial externa é necessária."
             textSize = 12f; setPadding(dp(8), dp(8), dp(8), dp(8))
         })
         page.addView(workshopButton("Abrir catálogo de comandos") { openWorkshopCatalog() })
@@ -4385,32 +4447,99 @@ class SuperKeyboardService : InputMethodService() {
         val page = workshopPage("Perfis")
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val names = prefs.getStringSet("workshop_profile_names_v1", emptySet())?.toMutableSet() ?: mutableSetOf()
-        page.addView(workshopButton("＋ Salvar configuração atual") {
-            val field = EditText(this).apply { hint = "Nome do perfil"; setSingleLine(true) }
-            android.app.AlertDialog.Builder(this).setTitle("Salvar perfil").setView(field)
-                .setNegativeButton("Cancelar", null).setPositiveButton("Salvar") { _, _ ->
+
+        fun askProfileName(title: String, initial: String = "", onSave: (String) -> Unit) {
+            val field = EditText(this).apply {
+                hint = "Nome do perfil"
+                setSingleLine(true)
+                setText(initial)
+                setSelection(text.length)
+            }
+            android.app.AlertDialog.Builder(this).setTitle(title).setView(field)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar") { _, _ ->
                     val name = field.text.toString().trim()
-                    if (name.isNotBlank()) {
-                        prefs.edit().putString("workshop_profile_" + name, workshopConfigJson().toString()).apply()
-                        names.add(name); prefs.edit().putStringSet("workshop_profile_names_v1", names).apply()
-                        openWorkshopProfiles()
+                    when {
+                        name.isBlank() -> Toast.makeText(this, "Informe um nome válido.", Toast.LENGTH_SHORT).show()
+                        name != initial && names.contains(name) -> Toast.makeText(this, "Já existe um perfil com esse nome.", Toast.LENGTH_LONG).show()
+                        else -> onSave(name)
                     }
                 }.show()
+        }
+
+        page.addView(workshopButton("＋ Salvar configuração atual", "Criar um novo perfil com as preferências atuais") {
+            askProfileName("Salvar perfil") { name ->
+                if (names.contains(name)) {
+                    Toast.makeText(this, "Já existe um perfil com esse nome.", Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.edit().putString("workshop_profile_" + name, workshopConfigJson().toString()).apply()
+                    names.add(name)
+                    prefs.edit().putStringSet("workshop_profile_names_v1", names).apply()
+                    openWorkshopProfiles()
+                }
+            }
         })
+
         names.sorted().forEach { name ->
-            val button = workshopButton(name, "Toque para aplicar · mantenha pressionado para excluir") {
+            val button = workshopButton(name, "Toque para aplicar · mantenha pressionado para gerenciar") {
                 val raw = prefs.getString("workshop_profile_" + name, null)
-                if (raw != null && applyWorkshopConfigJson(raw)) {
-                    renderKeyboardKeys(); renderToolsRow(); openWorkshopProfiles()
-                    Toast.makeText(this, "Perfil aplicado", Toast.LENGTH_SHORT).show()
+                if (raw == null) {
+                    Toast.makeText(this, "O conteúdo deste perfil não foi encontrado.", Toast.LENGTH_LONG).show()
+                } else {
+                    android.app.AlertDialog.Builder(this).setTitle("Aplicar perfil: $name")
+                        .setMessage("As configurações atuais serão substituídas pelas configurações salvas neste perfil. Deseja continuar?")
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Aplicar") { _, _ ->
+                            if (applyWorkshopConfigJson(raw)) {
+                                renderKeyboardKeys()
+                                renderToolsRow()
+                                openWorkshopProfiles()
+                                Toast.makeText(this, "Perfil aplicado", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(this, "Perfil inválido ou incompatível.", Toast.LENGTH_LONG).show()
+                            }
+                        }.show()
                 }
             }
             button.setOnLongClickListener {
-                android.app.AlertDialog.Builder(this).setTitle("Excluir perfil " + name + "?")
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Excluir") { _, _ ->
-                        names.remove(name); prefs.edit().remove("workshop_profile_" + name)
-                            .putStringSet("workshop_profile_names_v1", names).apply()
-                        openWorkshopProfiles()
+                val options = arrayOf("Renomear", "Duplicar", "Excluir")
+                android.app.AlertDialog.Builder(this).setTitle("Gerenciar perfil: $name")
+                    .setItems(options) { _, choice ->
+                        when (choice) {
+                            0 -> askProfileName("Renomear perfil", name) { newName ->
+                                if (newName != name) {
+                                    val raw = prefs.getString("workshop_profile_" + name, null)
+                                    if (raw != null) {
+                                        prefs.edit()
+                                            .putString("workshop_profile_" + newName, raw)
+                                            .remove("workshop_profile_" + name)
+                                            .apply()
+                                        names.remove(name)
+                                        names.add(newName)
+                                        prefs.edit().putStringSet("workshop_profile_names_v1", names).apply()
+                                        openWorkshopProfiles()
+                                    }
+                                }
+                            }
+                            1 -> askProfileName("Duplicar perfil") { newName ->
+                                val raw = prefs.getString("workshop_profile_" + name, null)
+                                if (raw != null) {
+                                    prefs.edit().putString("workshop_profile_" + newName, raw).apply()
+                                    names.add(newName)
+                                    prefs.edit().putStringSet("workshop_profile_names_v1", names).apply()
+                                    openWorkshopProfiles()
+                                }
+                            }
+                            2 -> android.app.AlertDialog.Builder(this).setTitle("Excluir perfil $name?")
+                                .setMessage("Essa ação remove somente o perfil salvo. As configurações atuais não serão alteradas.")
+                                .setNegativeButton("Cancelar", null)
+                                .setPositiveButton("Excluir") { _, _ ->
+                                    names.remove(name)
+                                    prefs.edit().remove("workshop_profile_" + name)
+                                        .putStringSet("workshop_profile_names_v1", names).apply()
+                                    openWorkshopProfiles()
+                                }.show()
+                        }
                     }.show()
                 true
             }
@@ -4418,6 +4547,7 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    private fun openWorkshopBackup() {
     private fun openWorkshopBackup() {
         val page = workshopPage("Backup e restauração")
         page.addView(TextView(this).apply {
@@ -4767,7 +4897,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun saveNamedKeyLayout() {
-        val input = EditText(this).apply { hint = "Nome do layout" }
+        val input = EditText(this).apply { hint = "Nome do layout"; setSingleLine(true) }
         android.app.AlertDialog.Builder(this).setTitle("Salvar layout personalizado")
             .setView(input)
             .setNegativeButton("Cancelar", null)
@@ -4777,24 +4907,57 @@ class SuperKeyboardService : InputMethodService() {
                     Toast.makeText(this, "Informe um nome para o layout.", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
+
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
+                val activeLayer = keyLayer
+                val completeLayouts = linkedMapOf<Int, MutableList<MutableList<String>>>()
+                try {
+                    for (layer in 0..4) {
+                        val rows = when {
+                            pendingKeyLayouts.containsKey(layer) ->
+                                pendingKeyLayouts[layer]!!.map { it.toMutableList() }.toMutableList()
+                            layer == layoutEditorLayer ->
+                                layoutEditorRows.map { it.toMutableList() }.toMutableList()
+                            else -> {
+                                keyLayer = layer
+                                renderKeyboardKeys()
+                                captureRenderedKeyRows()
+                            }
+                        }
+                        completeLayouts[layer] = rows
+                    }
+                } finally {
+                    keyLayer = activeLayer
+                    renderKeyboardKeys()
+                }
+
                 val snapshot = org.json.JSONObject()
-                pendingKeyLayouts.forEach { (layer, rows) -> snapshot.put(layer.toString(), rowsToJson(rows)) }
+                completeLayouts.forEach { (layer, rows) -> snapshot.put(layer.toString(), rowsToJson(rows)) }
                 val savedWidths = org.json.JSONObject()
                 customKeyWidths.forEach { (key, value) -> savedWidths.put(key, value) }
                 val savedHeights = org.json.JSONObject()
                 customKeyHeights.forEach { (key, value) -> savedHeights.put(key, value) }
                 snapshot.put("_widths", savedWidths)
                 snapshot.put("_heights", savedHeights)
+
                 val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
                 val names = prefs.getStringSet("custom_layout_names", emptySet())?.toMutableSet() ?: mutableSetOf()
-                names.add(name)
-                prefs.edit().putStringSet("custom_layout_names", names)
-                    .putString("custom_named_layout_$name", snapshot.toString()).apply()
-                Toast.makeText(this, "Layout \"$name\" salvo.", Toast.LENGTH_SHORT).show()
+                val persist = {
+                    names.add(name)
+                    prefs.edit().putStringSet("custom_layout_names", names)
+                        .putString("custom_named_layout_$name", snapshot.toString()).apply()
+                    Toast.makeText(this, "Layout completo de cinco camadas salvo.", Toast.LENGTH_SHORT).show()
+                }
+                if (names.contains(name)) {
+                    android.app.AlertDialog.Builder(this).setTitle("Substituir layout?")
+                        .setMessage("Já existe um layout com esse nome. Deseja substituir suas cinco camadas?")
+                        .setNegativeButton("Cancelar", null)
+                        .setPositiveButton("Substituir") { _, _ -> persist() }.show()
+                } else persist()
             }.show()
     }
 
+    private fun showSavedKeyLayouts() {
     private fun showSavedKeyLayouts() {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val names = prefs.getStringSet("custom_layout_names", emptySet())?.sorted().orEmpty()
