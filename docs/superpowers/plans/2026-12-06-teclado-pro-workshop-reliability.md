@@ -80,7 +80,23 @@
 - [ ] Keep reset operations in memory until the user confirms Apply; cancel must leave persisted rows and sizes unchanged.
 - [ ] Run the full unit-test suite and Release build.
 
-### Task 4: Wire dimension controls to real visible components
+### Task 4: Scope key dimensions to each keyboard layer
+
+**Files:**
+- Modify: `WorkshopLayoutEditor.kt`
+- Modify: `SuperKeyboardService.kt`
+- Test: `tests/WorkshopLayoutEditorTest.kt`
+
+**Interfaces:**
+- Produces `WorkshopKeySizePolicy.key(layer, key)` and `WorkshopKeySizePolicy.resolve(layer, key, values, default)`.
+
+- [ ] Add tests proving a size override on one of the five layers does not change the same key on another layer.
+- [ ] Preserve legacy global size values as fallback for existing installations.
+- [ ] Store new width/height overrides with a layer-qualified key.
+- [ ] Make restoring one layer override its defaults without deleting sizes on other layers.
+- [ ] Run the full unit-test suite and Release build.
+
+### Task 5: Wire dimension controls to real visible components
 
 **Files:**
 - Modify: `WorkshopModels.kt`
@@ -93,7 +109,7 @@
 - [ ] Remove stale sizing code for the detached legacy tabs row.
 - [ ] Run the full unit-test suite and Release build.
 
-### Task 5: Final audit
+### Task 6: Final audit
 
 - [ ] Compare changed files with this plan and the existing Modo Oficina acceptance criteria.
 - [ ] Confirm the 100-font build guard remains unchanged.

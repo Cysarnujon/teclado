@@ -60,4 +60,22 @@ class WorkshopLayoutEditorTest {
         assertFalse(WorkshopLayoutEditor.shouldResumeSession(hasPendingChanges = false))
     }
 
+    @Test
+    fun keySizeOverridesAreScopedToTheirLayerWithLegacyFallback() {
+        val values = mapOf("a" to 120, "0|a" to 150, "1|a" to 80)
+
+        assertEquals("0|a", WorkshopKeySizePolicy.key(0, "A"))
+        assertEquals(150, WorkshopKeySizePolicy.resolve(0, "A", values, 100))
+        assertEquals(80, WorkshopKeySizePolicy.resolve(1, "a", values, 100))
+        assertEquals(120, WorkshopKeySizePolicy.resolve(2, "a", values, 100))
+    }
+
+    @Test
+    fun layerDefaultOverrideDoesNotChangeLegacySizesInOtherLayers() {
+        val values = mapOf("space" to 130, "2|space" to 100)
+
+        assertEquals(100, WorkshopKeySizePolicy.resolve(2, "SPACE", values, 100))
+        assertEquals(130, WorkshopKeySizePolicy.resolve(1, "SPACE", values, 100))
+    }
+
 }
