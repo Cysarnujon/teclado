@@ -1,0 +1,94 @@
+name: Baixar bibliotecas vetoriais adicionais
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/baixar-bibliotecas-vetoriais.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  download-vector-libraries:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Baixar os 7 pacotes completos do npm
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/packages
+          PACKAGES=(
+            "@phosphor-icons/core"
+            "bootstrap-icons"
+            "@fortawesome/fontawesome-free"
+            "@heroicons/vue"
+            "remixicon"
+            "iconoir"
+            "simple-icons"
+          )
+
+          printf '%s\n' "# Bibliotecas vetoriais adicionais — Teclado Pro" > dist/LEIA-ME.txt
+          printf '\n%s\n' "Este arquivo contém os pacotes npm completos (.tgz), incluindo os arquivos e licenças distribuídos por cada projeto." >> dist/LEIA-ME.txt
+          printf '%s\n' "Os pacotes foram baixados do registry oficial do npm durante esta execução." >> dist/LEIA-ME.txt
+          printf '\n%s\n' "Pacotes incluídos:" >> dist/LEIA-ME.txt
+
+          for package in "${PACKAGES[@]}"; do
+            echo "Baixando pacote completo: $package"
+            metadata="$(npm pack "$package" --json --pack-destination dist/packages)"
+            filename="$(node -e 'const x=JSON.parse(process.argv[1]); process.stdout.write(x[0].filename)' "$metadata")"
+            version="$(node -e 'const x=JSON.parse(process.argv[1]); process.stdout.write(x[0].version)' "$metadata")"
+            test -s "dist/packages/$filename"
+            tar -tzf "dist/packages/$filename" >/dev/null
+            printf '%s — versão %s — %s\n' "$package" "$version" "$filename" >> dist/LEIA-ME.txt
+            echo "OK: $filename ($version)"
+          done
+
+          cat > dist/MANIFEST.json <<'EOF'
+          {
+            "project": "Teclado Pro",
+            "source": "https://registry.npmjs.org",
+            "packages": [
+              "@phosphor-icons/core",
+              "bootstrap-icons",
+              "@fortawesome/fontawesome-free",
+              "@heroicons/vue",
+              "remixicon",
+              "iconoir",
+              "simple-icons"
+            ],
+            "note": "Cada arquivo .tgz contém o pacote npm completo publicado, incluindo os arquivos de licença fornecidos pelo mantenedor."
+          }
+          EOF
+
+          echo "Pacotes baixados:"
+          ls -lh dist/packages
+          test "$(find dist/packages -maxdepth 1 -type f -name '*.tgz' | wc -l)" -eq 7
+
+      - name: Criar arquivo ZIP para download
+        run: |
+          set -euo pipefail
+          cd dist
+          zip -qr ../Bibliotecas-Vetoriais-Adicionais.zip LEIA-ME.txt MANIFEST.json packages
+          cd ..
+          test -s Bibliotecas-Vetoriais-Adicionais.zip
+          unzip -t Bibliotecas-Vetoriais-Adicionais.zip
+          ls -lh Bibliotecas-Vetoriais-Adicionais.zip
+
+      - name: Disponibilizar ZIP para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: bibliotecas-vetoriais-adicionais
+          path: Bibliotecas-Vetoriais-Adicionais.zip
+          if-no-files-found: error
+          retention-days: 30
