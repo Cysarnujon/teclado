@@ -4660,7 +4660,7 @@ class SuperKeyboardService : InputMethodService() {
                 "orphan_shortcuts" -> {
                     val known = commands.map { it.key }.toSet()
                     val orphaned = loadExtraToolbarRows().flatten().distinct().filterNot { it in known }
-                    {
+                    val repair: () -> Unit = {
                         android.app.AlertDialog.Builder(this).setTitle("Corrigir atalhos órfãos?")
                             .setMessage("Somente os atalhos sem comando correspondente serão removidos.")
                             .setNegativeButton("Cancelar", null)
@@ -4671,6 +4671,7 @@ class SuperKeyboardService : InputMethodService() {
                                 openWorkshopDiagnostics()
                             }.show()
                     }
+                    repair
                 }
                 "missing_macro_steps" -> ({ openWorkshopMacros() })
                 "empty_categories" -> ({ openWorkshopCategories() })
