@@ -1,0 +1,72 @@
+package com.meueditor.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KeyboardLayoutRowsCatalogTest {
+    private fun defaults(
+        layer: Int,
+        keyboardLayout: String = "QWERTY",
+        keyboardLanguage: String = "Português",
+        showAccentKey: Boolean = false,
+        showLanguageKey: Boolean = false,
+        numberRowEnabled: Boolean = true,
+        shiftState: Int = 0
+    ) = KeyboardLayoutRowsCatalog.defaults(
+        layer = layer,
+        keyboardLayout = keyboardLayout,
+        keyboardLanguage = keyboardLanguage,
+        showAccentKey = showAccentKey,
+        showLanguageKey = showLanguageKey,
+        numberRowEnabled = numberRowEnabled,
+        shiftState = shiftState
+    )
+
+    @Test
+    fun buildsAllFiveRealKeyboardLayers() {
+        val layers = (0..4).map { defaults(it) }
+        assertTrue(layers.all { it.isNotEmpty() })
+        assertTrue(layers[4].flatten().containsAll(listOf("+", "−", "×", "÷", "0")))
+    }
+
+    @Test
+    fun usesSelectedLetterLayoutAndSpanishExtraKey() {
+        val rows = defaults(
+            layer = 0,
+            keyboardLayout = "AZERTY",
+            keyboardLanguage = "Espanhol",
+            numberRowEnabled = false
+        )
+        assertEquals(KeyboardLetterLayoutCatalog.rows("AZERTY")[0], rows[0])
+        assertTrue(rows[1].contains("ñ"))
+        assertFalse(rows[0].contains("1"))
+    }
+
+    @Test
+    fun numberRowAndBottomShortcutsFollowPreferences() {
+        val rows = defaults(
+            layer = 0,
+            showAccentKey = true,
+            showLanguageKey = true,
+            numberRowEnabled = true
+        )
+        assertEquals("1", rows.first().first())
+        assertTrue(rows.last().contains("áé"))
+        assertTrue(rows.last().contains("🌐"))
+    }
+
+    @Test
+    fun shiftStateUppercasesLettersWithoutChangingControlKeys() {
+        val rows = defaults(layer = 0, numberRowEnabled = false, shiftState = 1)
+        assertEquals("Q", rows[0][0])
+        assertEquals("⇧", rows[2][0])
+        assertEquals("⌫", rows[2].last())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnknownKeyboardLayer() {
+        defaults(layer = 5)
+    }
+}

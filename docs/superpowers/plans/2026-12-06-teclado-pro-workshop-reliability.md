@@ -64,7 +64,23 @@
 - [ ] Implement session preservation, pending-state updates, and explicit confirmation before discarding edits.
 - [ ] Run the full unit-test suite and Release build.
 
-### Task 3: Final audit
+### Task 3: Non-destructive restore preview
+
+**Files:**
+- Create: `KeyboardLayoutRowsCatalog.kt`
+- Modify: `SuperKeyboardService.kt`
+- Test: `tests/KeyboardLayoutRowsCatalogTest.kt`
+
+**Interfaces:**
+- Produces `KeyboardLayoutRowsCatalog.defaults(layer, keyboardLayout, keyboardLanguage, showAccentKey, showLanguageKey, numberRowEnabled, shiftState)`.
+
+- [ ] Add tests for all five layers, alternate layouts, Spanish extra key, number-row visibility, and shift state.
+- [ ] Run the new tests and confirm the missing catalog fails before implementation.
+- [ ] Use one shared default-row source in both keyboard rendering and the editor's restore preview.
+- [ ] Keep reset operations in memory until the user confirms Apply; cancel must leave persisted rows and sizes unchanged.
+- [ ] Run the full unit-test suite and Release build.
+
+### Task 4: Final audit
 
 - [ ] Compare changed files with this plan and the existing Modo Oficina acceptance criteria.
 - [ ] Confirm the 100-font build guard remains unchanged.
