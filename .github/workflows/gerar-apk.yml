@@ -225,6 +225,8 @@ jobs:
           cp KeyboardLayoutRowsCodec.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCodec.kt
           cp RibbonCommandCatalog.kt app/src/main/java/com/meueditor/app/RibbonCommandCatalog.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
+          mkdir -p app/src/test/java/com/meueditor/app
+          cp tests/WorkshopPaletteCatalogTest.kt app/src/test/java/com/meueditor/app/WorkshopPaletteCatalogTest.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 
@@ -285,6 +287,7 @@ jobs:
               implementation("androidx.activity:activity-ktx:1.9.3")
               implementation("com.caverock:androidsvg-aar:1.4")
               implementation(project(":wordkeyboard"))
+              testImplementation("junit:junit:4.13.2")
           }
           EOF
 
@@ -338,6 +341,9 @@ jobs:
               </application>
           </manifest>
           EOF
+
+      - name: Executar testes unitários
+        run: ./gradle-8.9/bin/gradle testDebugUnitTest --no-daemon --stacktrace
 
       - name: Compilar APK Release (com novas tentativas para falhas temporárias do Maven)
         shell: bash
