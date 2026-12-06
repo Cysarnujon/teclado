@@ -30,6 +30,28 @@ jobs:
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
 
+      - name: Baixar bibliotecas vetoriais completas para dentro do APK (offline)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/vectors/tabler/outline app/src/main/assets/vectors/tabler/filled app/src/main/assets/vectors/lucide app/src/main/assets/vectors/material-symbols
+          git clone --depth 1 https://github.com/tabler/tabler-icons.git /tmp/tabler-icons
+          git clone --depth 1 https://github.com/lucide-icons/lucide.git /tmp/lucide-icons
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/google/material-design-icons.git /tmp/material-design-icons
+          git -C /tmp/material-design-icons sparse-checkout set symbols variablefont
+          cp /tmp/tabler-icons/LICENSE app/src/main/assets/vectors/TABLER-LICENSE.txt
+          cp /tmp/lucide-icons/LICENSE app/src/main/assets/vectors/LUCIDE-LICENSE.txt
+          cp /tmp/material-design-icons/LICENSE app/src/main/assets/vectors/MATERIAL-SYMBOLS-LICENSE.txt
+          cp /tmp/tabler-icons/icons/outline/*.svg app/src/main/assets/vectors/tabler/outline/
+          cp /tmp/tabler-icons/icons/filled/*.svg app/src/main/assets/vectors/tabler/filled/
+          cp /tmp/lucide-icons/icons/*.svg app/src/main/assets/vectors/lucide/
+          find /tmp/material-design-icons/symbols -type f -name '*.svg' -exec cp --parents {} app/src/main/assets/vectors/material-symbols/ ;
+          find /tmp/material-design-icons/variablefont -type f \( -name '*.ttf' -o -name '*.woff2' \) -exec cp {} app/src/main/assets/vectors/material-symbols/ \;
+          echo "Tabler SVG: $(find app/src/main/assets/vectors/tabler -name '*.svg' | wc -l)"
+          echo "Lucide SVG: $(find app/src/main/assets/vectors/lucide -name '*.svg' | wc -l)"
+          echo "Material Symbols SVG: $(find app/src/main/assets/vectors/material-symbols -name '*.svg' | wc -l)"
+          test "$(find app/src/main/assets/vectors -name '*.svg' | wc -l)" -gt 1000
+
       - name: Restaurar as 100 fontes originais no APK
         run: |
           set -e
@@ -117,6 +139,7 @@ jobs:
               implementation("androidx.core:core-ktx:1.15.0")
               implementation("androidx.appcompat:appcompat:1.7.0")
               implementation("androidx.activity:activity-ktx:1.9.3")
+              implementation("com.caverock:androidsvg-aar:1.4")
               implementation(project(":wordkeyboard"))
           }
           EOF
