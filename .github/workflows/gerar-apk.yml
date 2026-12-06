@@ -59,6 +59,7 @@ jobs:
           cp WorkshopMacroEngine.kt app/src/main/java/com/meueditor/app/WorkshopMacroEngine.kt
           cp WorkshopDiagnostics.kt app/src/main/java/com/meueditor/app/WorkshopDiagnostics.kt
           cp WorkshopBackupIntegrity.kt app/src/main/java/com/meueditor/app/WorkshopBackupIntegrity.kt
+          cp WorkshopBackupActivity.kt app/src/main/java/com/meueditor/app/WorkshopBackupActivity.kt
           cp KeyboardLayoutRowsCodec.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCodec.kt
           cp RibbonCommandCatalog.kt app/src/main/java/com/meueditor/app/RibbonCommandCatalog.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
@@ -156,6 +157,10 @@ jobs:
                   </activity>
                   <activity
                       android:name=".ConverterActivity"
+                      android:exported="false"
+                      android:windowSoftInputMode="adjustResize" />
+                  <activity
+                      android:name=".WorkshopBackupActivity"
                       android:exported="false"
                       android:windowSoftInputMode="adjustResize" />
                   <activity
