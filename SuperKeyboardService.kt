@@ -5533,6 +5533,48 @@ class SuperKeyboardService : InputMethodService() {
                 fun c(x:Float,y:Float,rad:Float)=canvas.drawCircle(x,y,rad,p)
                 fun t(value:String,x:Float,y:Float,sz:Float=16f){fill.textSize=sz;fill.typeface=Typeface.DEFAULT_BOLD;canvas.drawText(value,x,y,fill)}
                 when(kind) {
+                    "unknown" -> { c(12f,12f,9f); t("?",7f,18f,17f) }
+                    "move_line_up" -> { l(4f,7f,20f,7f);l(4f,13f,20f,13f);l(4f,19f,15f,19f);l(12f,5f,16f,1f);l(16f,1f,20f,5f);l(16f,1f,16f,9f) }
+                    "move_line_down" -> { l(4f,5f,20f,5f);l(4f,11f,20f,11f);l(4f,17f,15f,17f);l(12f,15f,16f,19f);l(16f,19f,20f,15f);l(16f,11f,16f,19f) }
+                    "title_case" -> { t("Aa",1f,17f,15f);l(3f,20f,21f,20f) }
+                    "case_invert" -> { t("aA",1f,17f,15f);l(4f,20f,20f,20f) }
+                    "text_color" -> { t("A",3f,17f,17f);l(3f,21f,21f,21f);l(12f,18f,12f,22f) }
+                    "background_color" -> { r(3f,3f,21f,18f);canvas.drawRect(4f,15f,20f,20f,fill) }
+                    "code_inline" -> { t("<>",1f,17f,15f) }
+                    "code_block" -> { r(2f,4f,22f,20f);t("</>",4f,16f,10f) }
+                    "greeting" -> { c(8f,8f,3f);path.reset();path.moveTo(3f,20f);path.cubicTo(3f,13f,13f,13f,13f,20f);canvas.drawPath(path,p);l(16f,8f,21f,8f);l(18.5f,5.5f,18.5f,10.5f) }
+                    "task_pending" -> { r(3f,4f,20f,20f);l(7f,12f,16f,12f) }
+                    "task_done" -> { r(3f,4f,20f,20f);l(7f,12f,10f,15f);l(10f,15f,16f,8f) }
+                    "task_progress" -> { c(12f,12f,9f);path.reset();path.moveTo(12f,3f);path.lineTo(12f,12f);path.lineTo(20f,12f);canvas.drawPath(path,p) }
+                    "task_cancelled" -> { r(3f,4f,20f,20f);l(7f,8f,16f,16f);l(16f,8f,7f,16f) }
+                    "task_deferred" -> { r(3f,4f,20f,20f);c(12f,12f,5f);l(12f,12f,12f,8f);l(12f,12f,15f,14f) }
+                    "task_important" -> { r(3f,4f,20f,20f);l(12f,7f,12f,14f);c(12f,17f,0.8f) }
+                    "task_question" -> { r(3f,4f,20f,20f);t("?",8f,16f,11f) }
+                    "outdent" -> { l(10f,5f,21f,5f);l(10f,12f,21f,12f);l(10f,19f,21f,19f);l(7f,9f,3f,12f);l(3f,12f,7f,15f) }
+                    "justify" -> { for(y in 5..20 step 5) l(3f,y.toFloat(),21f,y.toFloat()) }
+                    "line_break" -> { l(3f,5f,3f,17f);l(3f,17f,18f,17f);l(14f,13f,18f,17f);l(14f,21f,18f,17f) }
+                    "toggle" -> { l(5f,5f,19f,5f);l(5f,12f,19f,12f);l(5f,19f,19f,19f);path.reset();path.moveTo(3f,9f);path.lineTo(8f,12f);path.lineTo(3f,15f);canvas.drawPath(path,p) }
+                    "columns" -> { r(3f,3f,10f,21f);r(14f,3f,21f,21f) }
+                    "callout" -> { r(3f,3f,21f,21f);t("!",9f,17f,14f) }
+                    "selection_count" -> { r(3f,3f,21f,21f);t("1",8f,17f,13f) }
+                    "spellcheck" -> { t("Ab",1f,16f,13f);l(5f,20f,9f,23f);l(9f,23f,20f,17f) }
+                    "suggestions" -> { c(12f,10f,6f);l(12f,2f,12f,4f);l(5f,17f,19f,17f);l(8f,21f,16f,21f) }
+                    "dictionary" -> { r(3f,3f,21f,21f);l(8f,3f,8f,21f);l(12f,8f,18f,8f);l(12f,13f,18f,13f) }
+                    "cursor_left" -> { l(20f,12f,4f,12f);l(10f,6f,4f,12f);l(4f,12f,10f,18f) }
+                    "cursor_right" -> { l(4f,12f,20f,12f);l(14f,6f,20f,12f);l(20f,12f,14f,18f) }
+                    "cursor_up" -> { l(12f,20f,12f,4f);l(6f,10f,12f,4f);l(12f,4f,18f,10f) }
+                    "cursor_down" -> { l(12f,4f,12f,20f);l(6f,14f,12f,20f);l(12f,20f,18f,14f) }
+                    "line_start" -> { l(5f,4f,5f,20f);l(9f,6f,21f,6f);l(9f,12f,18f,12f);l(9f,18f,21f,18f) }
+                    "line_end" -> { l(19f,4f,19f,20f);l(3f,6f,15f,6f);l(6f,12f,15f,12f);l(3f,18f,15f,18f) }
+                    "bookmark" -> { path.reset();path.moveTo(5f,3f);path.lineTo(19f,3f);path.lineTo(19f,21f);path.lineTo(12f,16f);path.lineTo(5f,21f);path.close();canvas.drawPath(path,p) }
+                    "date" -> { r(3f,5f,21f,21f);l(3f,9f,21f,9f);t("D",8f,18f,10f) }
+                    "daily_note" -> { r(3f,3f,21f,21f);t("24",5f,16f,11f) }
+                    "zettel" -> { r(3f,3f,21f,21f);t("Z",8f,17f,13f) }
+                    "meeting" -> { c(8f,8f,3f);c(17f,8f,3f);path.reset();path.moveTo(2f,20f);path.cubicTo(2f,13f,14f,13f,14f,20f);path.moveTo(11f,20f);path.cubicTo(11f,13f,22f,13f,22f,20f);canvas.drawPath(path,p) }
+                    "hidden" -> { path.reset();path.moveTo(2f,12f);path.cubicTo(7f,4f,17f,4f,22f,12f);path.cubicTo(17f,20f,7f,20f,2f,12f);canvas.drawPath(path,p);l(4f,4f,20f,20f) }
+                    "database" -> { r(3f,4f,21f,20f);l(3f,9f,21f,9f);l(3f,15f,21f,15f);l(9f,4f,9f,20f) }
+                    "embed" -> { l(8f,5f,3f,12f);l(3f,12f,8f,19f);l(16f,5f,21f,12f);l(21f,12f,16f,19f) }
+                    "block_id" -> { r(3f,4f,21f,20f);t("#",7f,16f,12f) }
                     "bold" -> t("B",5f,19f,19f)
                     "italic" -> { p.textSize=18f;p.typeface=Typeface.create(Typeface.DEFAULT,Typeface.ITALIC);canvas.drawText("I",9f,19f,p);p.textSize=0f }
                     "underline" -> { t("U",5f,17f);l(5f,20f,19f,20f) }
