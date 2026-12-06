@@ -3758,7 +3758,6 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
-    // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
 
     private fun workshopSizeValue(component: String, axis: String): Int {
         return getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
@@ -4548,7 +4547,6 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun openWorkshopBackup() {
-    private fun openWorkshopBackup() {
         val page = workshopPage("Backup e restauração")
         page.addView(TextView(this).apply {
             text = "Inclui preferências, layouts, temas, categorias, ícones e barra. Credenciais e chaves sensíveis são excluídas."
@@ -4957,7 +4955,6 @@ class SuperKeyboardService : InputMethodService() {
             }.show()
     }
 
-    private fun showSavedKeyLayouts() {
     private fun showSavedKeyLayouts() {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val names = prefs.getStringSet("custom_layout_names", emptySet())?.sorted().orEmpty()
