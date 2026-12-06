@@ -3764,6 +3764,9 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshop() {
         val page = workshopPage("Modo Oficina", false)
+        page.addView(workshopButton("‹ Voltar às configurações", "Retornar ao painel principal do teclado") {
+            showKeyboardSettings()
+        })
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         val muted = if (light) Color.parseColor("#64748B") else Color.parseColor("#B8C0CC")
@@ -3822,31 +3825,32 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         section("Personalização", "Ajuste o visual e a estrutura das teclas")
-        tool("Editor do teclado", "Mover, trocar, redimensionar e salvar layouts") { openKeyLayoutEditor() }
-        tool("Aparência e temas", "Temas, tipografia, escala e altura das teclas") { showKeyboardSettings() }
-        tool("Paleta Universal", "Cores gerais e individuais, favoritos e prévia") { openUniversalColorPalette() }
-        tool("Fontes", "Explorar e aplicar as 100 famílias tipográficas") { showFontLibrary() }
-        tool("Dimensões", "Largura e altura da barra, sugestões, abas e teclado") { openWorkshopSizes() }
+        tool("⌨️ Editor do teclado ›", "Mover, trocar, redimensionar e salvar layouts") { openKeyLayoutEditor() }
+        tool("🎨 Aparência e temas ›", "Temas, tipografia, escala e altura das teclas") { showKeyboardSettings() }
+        tool("🖌️ Paleta Universal ›", "Cores gerais e individuais, favoritos e prévia") { openUniversalColorPalette() }
+        tool("🔤 Fontes ›", "Explorar e aplicar as 100 famílias tipográficas") { showFontLibrary() }
+        tool("📐 Dimensões ›", "Largura e altura da barra, sugestões, abas e teclado") { openWorkshopSizes() }
 
         section("Organização", "Gerencie ferramentas, categorias e acesso rápido")
-        tool("Categorias e comandos", "Pesquisar, executar, organizar e renomear comandos") { openWorkshopCatalog() }
-        tool("Barra horizontal", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() }
-        tool("Ícones internos", "Escolher símbolos leves ou restaurar ícones automáticos") { openWorkshopIcons() }
+        tool("🗂️ Categorias e comandos ›", "Pesquisar, executar, organizar e renomear comandos") { openWorkshopCatalog() }
+        tool("🧰 Barra horizontal ›", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() }
+        tool("🔣 Ícones internos ›", "Escolher símbolos leves ou restaurar ícones automáticos") { openWorkshopIcons() }
 
         section("Automação", "Monte sequências reutilizando comandos disponíveis")
-        tool("Criador de macros", "Criar, editar, executar e acompanhar sequências") { openWorkshopMacros() }
+        tool("⚙️ Criador de macros ›", "Criar, editar, executar e acompanhar sequências") { openWorkshopMacros() }
 
         section("Administração", "Salve, restaure e verifique suas configurações")
-        tool("Perfis", "Salvar, aplicar, renomear e duplicar configurações") { openWorkshopProfiles() }
-        tool("Backup e restauração", "Exportar e importar personalizações com validação") { openWorkshopBackup() }
-        tool("Central de diagnóstico", "Verificar comandos, atalhos e integridade") { openWorkshopDiagnostics() }
+        tool("👤 Perfis ›", "Salvar, aplicar, renomear e duplicar configurações") { openWorkshopProfiles() }
+        tool("💾 Backup e restauração ›", "Exportar e importar personalizações com validação") { openWorkshopBackup() }
+        tool("🩺 Central de diagnóstico ›", "Verificar comandos, atalhos e integridade") { openWorkshopDiagnostics() }
     }
 
     // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
 
     private fun workshopSizeValue(component: String, axis: String): Int {
-        return getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-            .WorkshopDimensionPolicy.normalize(getInt("workshop_size_${component}_${axis}_v1", 100))
+        val stored = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .getInt("workshop_size_${component}_${axis}_v1", WorkshopDimensionPolicy.DEFAULT_PERCENT)
+        return WorkshopDimensionPolicy.normalize(stored)
     }
 
     private fun applyWorkshopSize(component: String, axis: String, value: Int) {
