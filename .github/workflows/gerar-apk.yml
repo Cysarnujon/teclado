@@ -30,61 +30,75 @@ jobs:
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
 
+      - name: Configurar Node.js para pacotes oficiais de ícones
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Restaurar cache das bibliotecas vetoriais
         id: vector-cache
         uses: actions/cache@v4
         with:
           path: app/src/main/assets/vectors
-          key: vector-libraries-v1-tabler-lucide-material-symbols
+          key: vector-libraries-v2-npm-tabler-3.55.0-lucide-1.87.0-material-0.48.0
 
-      - name: Baixar bibliotecas vetoriais completas para dentro do APK (offline)
+      - name: Obter pacotes oficiais de vetores pelo npm
         if: steps.vector-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p app/src/main/assets/vectors/tabler/outline app/src/main/assets/vectors/tabler/filled app/src/main/assets/vectors/lucide app/src/main/assets/vectors/material-symbols
+          ROOT="$GITHUB_WORKSPACE/app/src/main/assets/vectors"
+          PACKS="/tmp/vector-packs"
+          EXTRACT="/tmp/vector-packages"
+          mkdir -p "$ROOT/tabler/outline" "$ROOT/tabler/filled" "$ROOT/lucide" "$ROOT/material-symbols" "$PACKS" "$EXTRACT"
 
-          clone_with_retry() {
-            local url="$1"
-            local destination="$2"
-            local attempt
-            for attempt in 1 2 3; do
-              echo "Download ${url} — tentativa ${attempt}/3"
-              if timeout 600 git clone --depth 1 "$url" "$destination"; then
-                return 0
-              fi
-              rm -rf "$destination"
-              if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
-            done
-            echo "ERRO: não foi possível baixar ${url} após 3 tentativas."
-            return 1
+          pack_and_extract() {
+            local package="$1"
+            local version="$2"
+            local label="$3"
+            echo "Obtendo ${label} (${package}@${version}) pelo registry npm..."
+            npm pack "${package}@${version}" --pack-destination "$PACKS" --silent
+            local archive
+            archive="$(find "$PACKS" -maxdepth 1 -type f -name '*.tgz' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+            test -n "$archive"
+            mkdir -p "$EXTRACT/$label"
+            tar -xzf "$archive" -C "$EXTRACT/$label"
+            test -d "$EXTRACT/$label/package"
           }
 
-          clone_with_retry https://github.com/tabler/tabler-icons.git /tmp/tabler-icons
-          clone_with_retry https://github.com/lucide-icons/lucide.git /tmp/lucide-icons
-          echo "Baixando Material Design Icons com checkout parcial..."
-          for attempt in 1 2 3; do
-            if timeout 900 git clone --depth 1 --filter=blob:none --sparse https://github.com/google/material-design-icons.git /tmp/material-design-icons; then break; fi
-            rm -rf /tmp/material-design-icons
-            if [ "$attempt" -eq 3 ]; then echo "ERRO: download do Material Design Icons falhou após 3 tentativas."; exit 1; fi
-            sleep $((attempt * 20))
+          pack_and_extract '@tabler/icons' '3.55.0' 'tabler'
+          pack_and_extract 'lucide-static' '1.87.0' 'lucide'
+          pack_and_extract '@material-symbols/svg-400' '0.48.0' 'material'
+
+          TABLER="$EXTRACT/tabler/package"
+          LUCIDE="$EXTRACT/lucide/package"
+          MATERIAL="$EXTRACT/material/package"
+          test -d "$TABLER/icons/outline"
+          test -d "$TABLER/icons/filled"
+          cp -a "$TABLER/icons/outline/." "$ROOT/tabler/outline/"
+          cp -a "$TABLER/icons/filled/." "$ROOT/tabler/filled/"
+
+          find "$LUCIDE" -type f -name '*.svg' -print0 | while IFS= read -r -d '' file; do
+            relative="${file#"$LUCIDE"/}"
+            mkdir -p "$ROOT/lucide/$(dirname "$relative")"
+            cp "$file" "$ROOT/lucide/$relative"
           done
-          timeout 300 git -C /tmp/material-design-icons sparse-checkout set symbols variablefont
-          cp /tmp/tabler-icons/LICENSE app/src/main/assets/vectors/TABLER-LICENSE.txt
-          cp /tmp/lucide-icons/LICENSE app/src/main/assets/vectors/LUCIDE-LICENSE.txt
-          cp /tmp/material-design-icons/LICENSE app/src/main/assets/vectors/MATERIAL-SYMBOLS-LICENSE.txt
-          cp /tmp/tabler-icons/icons/outline/*.svg app/src/main/assets/vectors/tabler/outline/
-          cp /tmp/tabler-icons/icons/filled/*.svg app/src/main/assets/vectors/tabler/filled/
-          cp /tmp/lucide-icons/icons/*.svg app/src/main/assets/vectors/lucide/
-          find /tmp/material-design-icons/symbols -type f -name '*.svg' -exec cp --parents {} app/src/main/assets/vectors/material-symbols/ ;
-          find /tmp/material-design-icons/variablefont -type f \( -name '*.ttf' -o -name '*.woff2' \) -exec cp {} app/src/main/assets/vectors/material-symbols/ \;
-          echo "Tabler SVG: $(find app/src/main/assets/vectors/tabler -name '*.svg' | wc -l)"
-          echo "Lucide SVG: $(find app/src/main/assets/vectors/lucide -name '*.svg' | wc -l)"
-          echo "Material Symbols SVG: $(find app/src/main/assets/vectors/material-symbols -name '*.svg' | wc -l)"
-          total_svg="$(find app/src/main/assets/vectors -name '*.svg' | wc -l)"
+          find "$MATERIAL" -type f -name '*.svg' -print0 | while IFS= read -r -d '' file; do
+            relative="${file#"$MATERIAL"/}"
+            mkdir -p "$ROOT/material-symbols/$(dirname "$relative")"
+            cp "$file" "$ROOT/material-symbols/$relative"
+          done
+
+          cp "$TABLER/LICENSE" "$ROOT/TABLER-LICENSE.txt"
+          cp "$LUCIDE/LICENSE" "$ROOT/LUCIDE-LICENSE.txt"
+          cp "$MATERIAL/LICENSE" "$ROOT/MATERIAL-SYMBOLS-LICENSE.txt"
+
+          echo "Tabler SVG: $(find "$ROOT/tabler" -name '*.svg' | wc -l)"
+          echo "Lucide SVG: $(find "$ROOT/lucide" -name '*.svg' | wc -l)"
+          echo "Material Symbols SVG: $(find "$ROOT/material-symbols" -name '*.svg' | wc -l)"
+          total_svg="$(find "$ROOT" -name '*.svg' | wc -l)"
           echo "Total de arquivos SVG: ${total_svg}"
           test "${total_svg}" -gt 1000
-
       - name: Gerar ZIP das bibliotecas vetoriais
         run: |
           set -euo pipefail
