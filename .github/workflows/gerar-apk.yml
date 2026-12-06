@@ -57,10 +57,11 @@ jobs:
             local version="$2"
             local label="$3"
             echo "Obtendo ${label} (${package}@${version}) pelo registry npm..."
-            npm pack "${package}@${version}" --pack-destination "$PACKS" --silent
-            local archive
-            archive="$(find "$PACKS" -maxdepth 1 -type f -name '*.tgz' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
-            test -n "$archive"
+            local archive_name
+            archive_name="$(npm pack "${package}@${version}" --pack-destination "$PACKS" --silent)"
+            test -n "$archive_name"
+            local archive="$PACKS/$archive_name"
+            test -f "$archive"
             mkdir -p "$EXTRACT/$label"
             tar -xzf "$archive" -C "$EXTRACT/$label"
             test -d "$EXTRACT/$label/package"
