@@ -23,13 +23,14 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
 
-      - name: Baixar os 7 pacotes completos do npm
+      - name: Baixar os 8 pacotes completos do npm
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist/packages
           PACKAGES=(
             "@phosphor-icons/core"
+            "@fluentui/svg-icons"
             "bootstrap-icons"
             "@fortawesome/fontawesome-free"
             "@heroicons/vue"
@@ -61,6 +62,7 @@ jobs:
             "source": "https://registry.npmjs.org",
             "packages": [
               "@phosphor-icons/core",
+              "@fluentui/svg-icons",
               "bootstrap-icons",
               "@fortawesome/fontawesome-free",
               "@heroicons/vue",
@@ -74,7 +76,7 @@ jobs:
 
           echo "Pacotes baixados:"
           ls -lh dist/packages
-          test "$(find dist/packages -maxdepth 1 -type f -name '*.tgz' | wc -l)" -eq 7
+          test "$(find dist/packages -maxdepth 1 -type f -name '*.tgz' | wc -l)" -eq 8
 
       - name: Criar arquivo ZIP para download
         run: |
