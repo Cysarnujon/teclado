@@ -181,39 +181,33 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ROOT="app/src/main/assets/vectors"
+          ROOT="$GITHUB_WORKSPACE/app/src/main/assets/vectors"
           archive_folder() {
             local folder="$1"
+            local archive="$2"
             test -d "$ROOT/$folder"
-            (cd "$ROOT/$folder" && zip -q -r "../$(basename "$folder").zip" .)
-            test -s "$ROOT/$(basename "$folder").zip"
+            (cd "$ROOT/$folder" && zip -q -r "$ROOT/$archive" .)
+            test -s "$ROOT/$archive"
             rm -rf "$ROOT/$folder"
+            echo "$archive criado"
           }
-          # Cada categoria vira um único arquivo ZIP interno; os SVGs continuam
-          # pesquisáveis e são lidos diretamente pelo teclado em tempo de execução.
-          archive_folder "tabler/outline"
-          mv "$ROOT/outline.zip" "$ROOT/tabler-outline.zip"
-          archive_folder "tabler/filled"
-          mv "$ROOT/filled.zip" "$ROOT/tabler-filled.zip"
-          archive_folder "lucide"
-          mv "$ROOT/lucide.zip" "$ROOT/lucide.zip"
-          archive_folder "material-symbols/outlined"
-          mv "$ROOT/outlined.zip" "$ROOT/material-outlined.zip"
-          archive_folder "material-symbols/rounded"
-          mv "$ROOT/rounded.zip" "$ROOT/material-rounded.zip"
-          archive_folder "material-symbols/sharp"
-          mv "$ROOT/sharp.zip" "$ROOT/material-sharp.zip"
-          archive_folder "phosphor"
-          archive_folder "fluent"
-          archive_folder "bootstrap"
-          archive_folder "fontawesome"
-          archive_folder "heroicons"
-          archive_folder "remixicon"
-          archive_folder "iconoir"
-          archive_folder "simple-icons"
+          archive_folder "tabler/outline" "tabler-outline.zip"
+          archive_folder "tabler/filled" "tabler-filled.zip"
+          archive_folder "lucide" "lucide.zip"
+          archive_folder "material-symbols/outlined" "material-outlined.zip"
+          archive_folder "material-symbols/rounded" "material-rounded.zip"
+          archive_folder "material-symbols/sharp" "material-sharp.zip"
+          archive_folder "phosphor" "phosphor.zip"
+          archive_folder "fluent" "fluent.zip"
+          archive_folder "bootstrap" "bootstrap.zip"
+          archive_folder "fontawesome" "fontawesome.zip"
+          archive_folder "heroicons" "heroicons.zip"
+          archive_folder "remixicon" "remixicon.zip"
+          archive_folder "iconoir" "iconoir.zip"
+          archive_folder "simple-icons" "simple-icons.zip"
           echo "Arquivos compactados para o APK:"
           find "$ROOT" -type f | wc -l
-          test "$(find "$ROOT" -type f -name '*.zip' | wc -l)" -ge 14
+          test "$(find "$ROOT" -type f -name '*.zip' | wc -l)" -eq 14
           test "$(find "$ROOT" -type f -iname '*.svg' | wc -l)" -eq 0
 
       - name: Restaurar as 100 fontes originais no APK
