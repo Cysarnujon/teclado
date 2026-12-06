@@ -5511,6 +5511,11 @@ class SuperKeyboardService : InputMethodService() {
         return if (custom.isNotBlank()) custom else RibbonCommandCatalog.iconKind(label)
     }
 
+    // Quando não existe um desenho vetorial específico, o comando é exibido
+    // somente pelo nome para evitar ícones genéricos ou ambíguos.
+    private fun hasSpecificRibbonIcon(label: String): Boolean =
+        ribbonIconKind(label) != "unknown"
+
     private fun ribbonIconDrawable(label: String, color: Int, size: Int = dp(22)): Drawable {
         val kind = ribbonIconKind(label)
         return object : Drawable() {
@@ -5635,7 +5640,7 @@ class SuperKeyboardService : InputMethodService() {
                     "search" -> { c(10f,10f,6f);l(14f,14f,21f,21f) }
                     "palette" -> { c(12f,12f,9f);c(8f,8f,1f);c(15f,7f,1f);c(17f,13f,1f) }
                     "next" -> { path.reset();path.moveTo(8f,4f);path.lineTo(17f,12f);path.lineTo(8f,20f);canvas.drawPath(path,p) }
-                    else -> { r(3f,3f,10f,10f);r(14f,3f,21f,10f);r(3f,14f,10f,21f);r(14f,14f,21f,21f) }
+                    else -> { /* Sem ícone específico: a interface mostra apenas o nome. */ }
                 }
                 canvas.restoreToCount(save)
             }
@@ -5914,18 +5919,20 @@ class SuperKeyboardService : InputMethodService() {
                             layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f).apply {
                                 setMargins(dp(3), dp(3), dp(3), dp(3))
                             }
-                            addView(ImageView(this@SuperKeyboardService).apply {
-                                setImageDrawable(ribbonIconDrawable(label, ink, dp(22)))
-                                scaleType = ImageView.ScaleType.CENTER
-                                contentDescription = label
-                            }, LinearLayout.LayoutParams(
-                                dp(28), dp(25)
-                            ).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                            if (hasSpecificRibbonIcon(label)) {
+                                addView(ImageView(this@SuperKeyboardService).apply {
+                                    setImageDrawable(ribbonIconDrawable(label, ink, dp(22)))
+                                    scaleType = ImageView.ScaleType.CENTER
+                                    contentDescription = label
+                                }, LinearLayout.LayoutParams(
+                                    dp(28), dp(25)
+                                ).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                            }
                             addView(TextView(this@SuperKeyboardService).apply {
                                 text = label
                                 gravity = Gravity.CENTER
                                 textSize = 12f
-                                maxLines = 2
+                                maxLines = if (hasSpecificRibbonIcon(label)) 2 else 3
                                 ellipsize = TextUtils.TruncateAt.END
                                 setTextColor(ink)
                             }, LinearLayout.LayoutParams(
@@ -6133,9 +6140,20 @@ class SuperKeyboardService : InputMethodService() {
                 setTextColor(labelColor)
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(description, labelColor, dp(23)), null, null)
-                compoundDrawablePadding = 0
-                maxLines = 1
+                val hasIcon = hasSpecificRibbonIcon(description)
+                if (hasIcon) {
+                    setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(description, labelColor, dp(23)), null, null)
+                    compoundDrawablePadding = 0
+                    text = ""
+                    maxLines = 1
+                } else {
+                    setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
+                    text = description
+                    compoundDrawablePadding = 0
+                    textSize = 10f
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
                 includeFontPadding = false
                 minWidth = 0
                 minimumWidth = 0
@@ -6144,7 +6162,8 @@ class SuperKeyboardService : InputMethodService() {
                 contentDescription = description
                 tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                layoutParams = LinearLayout.LayoutParams(dp((width * workshopSizeValue("toolbar", "h") / 100f).toInt().coerceAtLeast(24)), dp((42 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(24))).apply {
+                val itemWidth = if (hasIcon) width else maxOf(width, (description.length * 5.5f + 18f).toInt().coerceIn(76, 136))
+                layoutParams = LinearLayout.LayoutParams(dp((itemWidth * workshopSizeValue("toolbar", "h") / 100f).toInt().coerceAtLeast(24)), dp((42 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(24))).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
             }
