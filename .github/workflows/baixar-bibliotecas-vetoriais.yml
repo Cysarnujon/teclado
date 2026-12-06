@@ -42,10 +42,10 @@ jobs:
             "simple-icons"
           )
 
-          printf '%s\n' "# Bibliotecas vetoriais adicionais — Teclado Pro" > dist/LEIA-ME.txt
+          printf '%s\n' "# Bibliotecas vetoriais completas — Teclado Pro" > dist/LEIA-ME.txt
           printf '\n%s\n' "Este arquivo contém os pacotes npm completos (.tgz), incluindo os arquivos e licenças distribuídos por cada projeto." >> dist/LEIA-ME.txt
           printf '%s\n' "Os pacotes foram baixados do registry oficial do npm durante esta execução." >> dist/LEIA-ME.txt
-          printf '\n%s\n' "Pacotes incluídos:" >> dist/LEIA-ME.txt
+          printf '\n%s\n' "11 bibliotecas incluídas:" >> dist/LEIA-ME.txt
 
           for package in "${PACKAGES[@]}"; do
             echo "Baixando pacote completo: $package"
@@ -67,10 +67,7 @@ jobs:
               "@tabler/icons@3.55.0",
               "lucide-static@1.87.0",
               "@material-symbols/svg-400@0.48.0",
-              "@tabler/icons@3.55.0",
-            "lucide-static@1.87.0",
-            "@material-symbols/svg-400@0.48.0",
-            "@phosphor-icons/core",
+              "@phosphor-icons/core",
               "@fluentui/svg-icons",
               "bootstrap-icons",
               "@fortawesome/fontawesome-free",
@@ -79,7 +76,7 @@ jobs:
               "iconoir",
               "simple-icons"
             ],
-            "note": "Cada arquivo .tgz contém o pacote npm completo publicado, incluindo os arquivos de licença fornecidos pelo mantenedor."
+            "note": "Este ZIP reúne as 11 bibliotecas vetoriais completas em pacotes npm .tgz, incluindo as licenças distribuídas pelos mantenedores."
           }
           EOF
 
