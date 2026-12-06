@@ -45,9 +45,10 @@ jobs:
 
           for package in "${PACKAGES[@]}"; do
             echo "Baixando pacote completo: $package"
-            metadata="$(npm pack "$package" --json --pack-destination dist/packages)"
-            filename="$(node -e 'const x=JSON.parse(process.argv[1]); process.stdout.write(x[0].filename)' "$metadata")"
-            version="$(node -e 'const x=JSON.parse(process.argv[1]); process.stdout.write(x[0].version)' "$metadata")"
+            metadata_file="/tmp/npm-pack-metadata.json"
+            npm pack "$package" --json --pack-destination dist/packages > "$metadata_file"
+            filename="$(node -e 'const fs=require("fs"); const x=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(x[0].filename)' "$metadata_file")"
+            version="$(node -e 'const fs=require("fs"); const x=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(x[0].version)' "$metadata_file")"
             test -s "dist/packages/$filename"
             tar -tzf "dist/packages/$filename" >/dev/null
             printf '%s — versão %s — %s\n' "$package" "$version" "$filename" >> dist/LEIA-ME.txt
