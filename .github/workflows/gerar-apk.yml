@@ -52,6 +52,23 @@ jobs:
           echo "Material Symbols SVG: $(find app/src/main/assets/vectors/material-symbols -name '*.svg' | wc -l)"
           test "$(find app/src/main/assets/vectors -name '*.svg' | wc -l)" -gt 1000
 
+      - name: Gerar ZIP das bibliotecas vetoriais
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          zip -qr dist/Bibliotecas-Vetoriais.zip app/src/main/assets/vectors
+          echo "ZIP criado:"
+          ls -lh dist/Bibliotecas-Vetoriais.zip
+          unzip -l dist/Bibliotecas-Vetoriais.zip | tail -n 3
+
+      - name: Disponibilizar bibliotecas vetoriais em ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: bibliotecas-vetoriais
+          path: dist/Bibliotecas-Vetoriais.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Restaurar as 100 fontes originais no APK
         run: |
           set -e
