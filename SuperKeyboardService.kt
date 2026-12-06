@@ -1493,7 +1493,15 @@ class SuperKeyboardService : InputMethodService() {
             "Lucide" to listOf("Lucide" to "vectors/lucide"),
             "Material • Outlined" to listOf("Material outlined" to "vectors/material-symbols/outlined"),
             "Material • Rounded" to listOf("Material rounded" to "vectors/material-symbols/rounded"),
-            "Material • Sharp" to listOf("Material sharp" to "vectors/material-symbols/sharp")
+            "Material • Sharp" to listOf("Material sharp" to "vectors/material-symbols/sharp"),
+            "Phosphor" to listOf("Phosphor • 6 pesos" to "vectors/phosphor"),
+            "Fluent UI" to listOf("Fluent UI System Icons" to "vectors/fluent"),
+            "Bootstrap" to listOf("Bootstrap Icons" to "vectors/bootstrap"),
+            "Font Awesome" to listOf("Font Awesome Free" to "vectors/fontawesome"),
+            "Heroicons" to listOf("Heroicons SVG" to "vectors/heroicons"),
+            "Remix Icon" to listOf("Remix Icon" to "vectors/remixicon"),
+            "Iconoir" to listOf("Iconoir" to "vectors/iconoir"),
+            "Simple Icons" to listOf("Simple Icons • marcas" to "vectors/simple-icons")
         )
         val vectorCategories = vectorGalleryCategories.mapValues { (_, items) -> items.joinToString(" ") { it.first } }
         val kaomojiCategories = linkedMapOf(
