@@ -59,3 +59,55 @@ internal object WorkshopKeySizePolicy {
         ?: values[KeyboardLayoutRowsCodec.normalizeKey(key)]
         ?: default
 }
+
+
+/** Snapshot imutável de uma edição do layout, incluindo dimensões da camada. */
+internal data class WorkshopLayoutSnapshot(
+    val layer: Int,
+    val rows: List<List<String>>,
+    val widths: Map<String, Int>,
+    val heights: Map<String, Int>
+)
+
+/** Histórico local da sessão do editor; nunca persiste alterações por conta própria. */
+internal class WorkshopLayoutHistory(private val maxEntries: Int = 100) {
+    private val undoEntries = mutableListOf<WorkshopLayoutSnapshot>()
+    private val redoEntries = mutableListOf<WorkshopLayoutSnapshot>()
+
+    init {
+        require(maxEntries > 0) { "maxEntries must be greater than zero" }
+    }
+
+    val canUndo: Boolean get() = undoEntries.isNotEmpty()
+    val canRedo: Boolean get() = redoEntries.isNotEmpty()
+
+    fun record(snapshot: WorkshopLayoutSnapshot) {
+        undoEntries.add(snapshot.copyDeep())
+        if (undoEntries.size > maxEntries) undoEntries.removeAt(0)
+        redoEntries.clear()
+    }
+
+    fun undo(current: WorkshopLayoutSnapshot): WorkshopLayoutSnapshot? {
+        if (!canUndo) return null
+        redoEntries.add(current.copyDeep())
+        return undoEntries.removeAt(undoEntries.lastIndex).copyDeep()
+    }
+
+    fun redo(current: WorkshopLayoutSnapshot): WorkshopLayoutSnapshot? {
+        if (!canRedo) return null
+        undoEntries.add(current.copyDeep())
+        if (undoEntries.size > maxEntries) undoEntries.removeAt(0)
+        return redoEntries.removeAt(redoEntries.lastIndex).copyDeep()
+    }
+
+    fun clear() {
+        undoEntries.clear()
+        redoEntries.clear()
+    }
+
+    private fun WorkshopLayoutSnapshot.copyDeep() = copy(
+        rows = rows.map { it.toList() },
+        widths = widths.toMap(),
+        heights = heights.toMap()
+    )
+}
