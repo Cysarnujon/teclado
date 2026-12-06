@@ -5516,6 +5516,20 @@ class SuperKeyboardService : InputMethodService() {
     private fun hasSpecificRibbonIcon(label: String): Boolean =
         ribbonIconKind(label) != "unknown"
 
+    // Mantém um desenho apenas quando ele identifica um único comando no conjunto visível.
+    // Se vários comandos compartilham o mesmo desenho, todos eles ficam somente com texto.
+    private fun uniqueRibbonIconKeys(labels: Collection<String>): Set<String> {
+        val counts = labels.filter { hasSpecificRibbonIcon(it) }
+            .groupingBy { ribbonIconKind(it) }
+            .eachCount()
+        return labels.filter {
+            hasSpecificRibbonIcon(it) && counts[ribbonIconKind(it)] == 1
+        }.map { commandDedupKey(it) }.toSet()
+    }
+
+    private fun hasUniqueRibbonIcon(label: String, uniqueKeys: Set<String>): Boolean =
+        hasSpecificRibbonIcon(label) && commandDedupKey(label) in uniqueKeys
+
     private fun ribbonIconDrawable(label: String, color: Int, size: Int = dp(22)): Drawable {
         val kind = ribbonIconKind(label)
         return object : Drawable() {
@@ -5893,6 +5907,7 @@ class SuperKeyboardService : InputMethodService() {
                     ))
                 }
 
+                val uniqueIconKeys = uniqueRibbonIconKeys(group.items.map { it.first })
                 group.items.chunked(4).forEach { entries ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -5919,7 +5934,7 @@ class SuperKeyboardService : InputMethodService() {
                             layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f).apply {
                                 setMargins(dp(3), dp(3), dp(3), dp(3))
                             }
-                            if (hasSpecificRibbonIcon(label)) {
+                            if (hasUniqueRibbonIcon(label, uniqueIconKeys)) {
                                 addView(ImageView(this@SuperKeyboardService).apply {
                                     setImageDrawable(ribbonIconDrawable(label, ink, dp(22)))
                                     scaleType = ImageView.ScaleType.CENTER
@@ -5932,7 +5947,7 @@ class SuperKeyboardService : InputMethodService() {
                                 text = label
                                 gravity = Gravity.CENTER
                                 textSize = 12f
-                                maxLines = if (hasSpecificRibbonIcon(label)) 2 else 3
+                                maxLines = if (hasUniqueRibbonIcon(label, uniqueIconKeys)) 2 else 3
                                 ellipsize = TextUtils.TruncateAt.END
                                 setTextColor(ink)
                             }, LinearLayout.LayoutParams(
@@ -6135,12 +6150,12 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.setPadding(dp(4), dp(4), dp(4), dp(4))
         toolsRow.removeAllViews()
 
-        fun addAction(icon: String, description: String, background: String, width: Int = 46, action: () -> Unit) {
+        fun addAction(icon: String, description: String, background: String, width: Int = 46, iconAllowed: Boolean = true, action: () -> Unit) {
             val button = makeBarBtn("", background) { action() }.apply {
                 setTextColor(labelColor)
                 textSize = 12f
                 gravity = Gravity.CENTER
-                val hasIcon = hasSpecificRibbonIcon(description)
+                val hasIcon = iconAllowed && hasSpecificRibbonIcon(description)
                 if (hasIcon) {
                     setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(description, labelColor, dp(23)), null, null)
                     compoundDrawablePadding = 0
@@ -6214,8 +6229,13 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         // Mostra os comandos da categoria ativa; a faixa continua rolável horizontalmente.
-        categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty().forEach { item ->
-            addAction(item.label, item.label, buttonBg, 48) {
+        val activeItems = categories.getOrNull(activeToolbarCategoryIndex)?.second.orEmpty()
+        val uniqueToolbarIconKeys = uniqueRibbonIconKeys(activeItems.map { it.label })
+        activeItems.forEach { item ->
+            addAction(
+                item.label, item.label, buttonBg, 48,
+                iconAllowed = hasUniqueRibbonIcon(item.label, uniqueToolbarIconKeys)
+            ) {
                 item.action()
             }
         }
@@ -6249,6 +6269,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.removeAllViews()
         dropdownGrid.setPadding(dp(6), dp(6), dp(6), dp(8))
 
+        val uniqueAllIconKeys = uniqueRibbonIconKeys(categories.flatMap { it.second }.map { it.label })
         categories.forEach { (category, items) ->
             if (items.isEmpty()) return@forEach
             dropdownGrid.addView(TextView(this).apply {
@@ -6259,15 +6280,21 @@ class SuperKeyboardService : InputMethodService() {
                 setPadding(dp(7), dp(12), dp(7), dp(5))
             })
             items.forEach { item ->
+                val showIcon = hasUniqueRibbonIcon(item.label, uniqueAllIconKeys)
                 val button = makeBarBtn(item.label, if (light) "#F1F3F4" else "#292C33", ink) {
                     item.action()
                 }.apply {
-                    setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(item.label, ink, dp(20)), null, null)
-                    compoundDrawablePadding = dp(3)
+                    if (showIcon) {
+                        setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(item.label, ink, dp(20)), null, null)
+                        compoundDrawablePadding = dp(3)
+                    } else {
+                        setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
+                        compoundDrawablePadding = 0
+                    }
                     gravity = Gravity.CENTER
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
                     textSize = 12f
-                    maxLines = 1
+                    maxLines = if (showIcon) 1 else 2
                     includeFontPadding = false
                     setPadding(dp(4), dp(4), dp(4), dp(4))
                     layoutParams = LinearLayout.LayoutParams(
