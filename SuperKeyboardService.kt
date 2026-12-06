@@ -3846,12 +3846,12 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun workshopSizeValue(component: String, axis: String): Int {
         return getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-            .getInt("workshop_size_${component}_${axis}_v1", 100).coerceIn(50, 180)
+            .WorkshopDimensionPolicy.normalize(getInt("workshop_size_${component}_${axis}_v1", 100))
     }
 
     private fun applyWorkshopSize(component: String, axis: String, value: Int) {
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-            .putInt("workshop_size_${component}_${axis}_v1", value.coerceIn(50, 180)).apply()
+            .putInt("workshop_size_${component}_${axis}_v1", WorkshopDimensionPolicy.normalize(value)).apply()
         when (component) {
             "toolbar" -> {
                 if (::toolsScroll.isInitialized) {

@@ -94,7 +94,7 @@ internal object WorkshopDiagnosticsEngine {
             "O tema salvo (${input.theme}) não pertence ao catálogo de temas disponíveis."
         )
 
-        val invalidSizes = input.sizeValues.filterValues { it !in 50..180 }.keys
+        val invalidSizes = input.sizeValues.filterValues { !WorkshopDimensionPolicy.isValid(it) }.keys
         if (invalidSizes.isNotEmpty()) findings += finding(
             "invalid_dimensions", WorkshopDiagnosticStatus.FIXABLE,
             "Dimensões fora dos limites",
