@@ -185,6 +185,7 @@ class SuperKeyboardService : InputMethodService() {
     private val customKeyWidths = mutableMapOf<String, Int>()
     private val customKeyHeights = mutableMapOf<String, Int>()
     private var layoutEditorActive = false
+    private var layoutEditorHasPendingChanges = false
     private var layoutEditorOriginalLayer = 0
     private var layoutEditorLayer = 0
     private var layoutEditorRows = mutableListOf<MutableList<String>>()
@@ -3767,6 +3768,11 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(workshopButton("‹ Voltar às configurações", "Retornar ao painel principal do teclado") {
             showKeyboardSettings()
         })
+        if (layoutEditorHasPendingChanges) {
+            page.addView(workshopButton("⚠ Alterações pendentes", "Retomar o editor para aplicar ou cancelar") {
+                openKeyLayoutEditor()
+            })
+        }
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         val muted = if (light) Color.parseColor("#64748B") else Color.parseColor("#B8C0CC")
@@ -4891,6 +4897,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openKeyLayoutEditor() {
         layoutEditorActive = true
+        layoutEditorHasPendingChanges = false
         layoutEditorOriginalLayer = keyLayer
         layoutEditorLayer = keyLayer.coerceIn(0, 4)
         pendingKeyLayouts.clear()
@@ -4911,7 +4918,7 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(8), dp(4), dp(8), dp(12))
         }
         val intro = TextView(this).apply {
-            text = "Mantenha uma tecla pressionada para arrastar. Toque em duas teclas para trocar suas posições. Tudo aqui é uma prévia: nada muda no teclado até tocar em Aplicar."
+            text = (if (layoutEditorHasPendingChanges) "⚠ Alterações pendentes. " else "") + "Mantenha uma tecla pressionada para arrastar. Toque em duas teclas para trocar suas posições. Tudo aqui é uma prévia: nada muda no teclado até confirmar Aplicar."
             setTextColor(Color.parseColor("#475569"))
             textSize = 12f
             setPadding(dp(8), dp(8), dp(8), dp(12))
@@ -5044,6 +5051,7 @@ class SuperKeyboardService : InputMethodService() {
         control("Aplicar alterações") { applyKeyLayoutChanges() }
         control("Voltar às configurações") {
             layoutEditorActive = false
+            layoutEditorHasPendingChanges = false
             pendingKeyLayouts.clear()
             selectedLayoutPosition = null
             keyLayer = layoutEditorOriginalLayer
@@ -5061,6 +5069,7 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
         layoutEditorRows = moved.map { it.toMutableList() }.toMutableList()
+        layoutEditorHasPendingChanges = true
         selectedLayoutPosition = null
         renderKeyLayoutEditor()
     }
@@ -5072,6 +5081,7 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
         layoutEditorRows = swapped.map { it.toMutableList() }.toMutableList()
+        layoutEditorHasPendingChanges = true
     }
 
     private fun moveSelectedKeyToRow() {
@@ -5103,6 +5113,7 @@ class SuperKeyboardService : InputMethodService() {
         android.app.AlertDialog.Builder(this).setTitle(if (width) "Largura de $key" else "Altura de $key")
             .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
                 if (width) customKeyWidths[key] = options[which] else customKeyHeights[key] = options[which]
+                layoutEditorHasPendingChanges = true
                 dialog.dismiss()
                 renderKeyLayoutEditor()
             }.setNegativeButton("Cancelar", null).show()
@@ -5212,6 +5223,7 @@ class SuperKeyboardService : InputMethodService() {
                     .remove(layoutProfileKey(layoutEditorLayer)).apply()
                 persistCustomKeySizes()
                 pendingKeyLayouts.remove(layoutEditorLayer)
+                layoutEditorHasPendingChanges = true
                 keyLayer = layoutEditorLayer
                 renderKeyboardKeys()
                 layoutEditorRows = captureRenderedKeyRows()
@@ -5230,6 +5242,7 @@ class SuperKeyboardService : InputMethodService() {
                 pendingKeyLayouts.forEach { (layer, rows) -> saveCustomKeyRows(layer, rows) }
                 persistCustomKeySizes()
                 layoutEditorActive = false
+                layoutEditorHasPendingChanges = false
                 pendingKeyLayouts.clear()
                 selectedLayoutPosition = null
                 keyLayer = layoutEditorOriginalLayer

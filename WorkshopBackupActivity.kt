@@ -169,7 +169,8 @@ class WorkshopBackupActivity : AppCompatActivity() {
         result.put("_format", "teclado-oficina-v1")
         result.put("_version", 1)
         result.put("_exported_at", System.currentTimeMillis())
-        result.put("_checksum", WorkshopBackupIntegrity.checksum(canonicalJson(result)))
+        val serializedPayload = JSONObject(result.toString())
+        result.put("_checksum", WorkshopBackupIntegrity.checksum(canonicalJson(serializedPayload)))
         return result
     }
 
