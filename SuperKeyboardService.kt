@@ -321,7 +321,14 @@ class SuperKeyboardService : InputMethodService() {
         }
         prefs.getStringSet("palette_component_colors", emptySet())?.forEach { entry ->
             val split = entry.indexOf('|')
-            if (split > 0) customPaletteComponents[entry.substring(0, split)] = entry.substring(split + 1)
+            if (split > 0) {
+                val savedName = entry.substring(0, split)
+                val componentName = if (savedName == "Barra superior") "Barra de ferramentas" else savedName
+                val savedColor = entry.substring(split + 1)
+                if (savedName != "Barra superior" || !customPaletteComponents.containsKey(componentName)) {
+                    customPaletteComponents[componentName] = savedColor
+                }
+            }
         }
         val savedKeyHeight = prefs.getInt("key_height", 46)
         keyHeight = (if (savedKeyHeight == 42) 46 else savedKeyHeight).coerceIn(36, 60)
@@ -1227,7 +1234,11 @@ class SuperKeyboardService : InputMethodService() {
                     else -> palette.second
                 }
                 val colorGroup = if (isSpecial) "Especiais" else "Comuns"
-                val bg = customKeyColors[key]
+                val normalizedKeyId = WorkshopPaletteCatalog.normalizeKeyId(key)
+                val legacyUppercaseKeyId = key.uppercase(Locale.ROOT)
+                val bg = customKeyColors[normalizedKeyId]
+                    ?: customKeyColors[key]
+                    ?: customKeyColors[legacyUppercaseKeyId]
                     ?: customKeyColors[colorGroup]
                     ?: defaultBg
                 val textColor = runCatching {
@@ -2337,12 +2348,23 @@ class SuperKeyboardService : InputMethodService() {
         }
         candidateScroll.visibility = View.VISIBLE
         if (isSensitiveInputField()) {
-            val shield = makeBarBtn("🔒 Campo protegido", suggestionButton, suggestionText) { }
-            shield.isClickable = false
-            shield.textSize = 10.5f
-            shield.minHeight = dp(34)
-            shield.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+            val shield = TextView(this).apply {
+                text = "🔒 Campo protegido"
+                gravity = Gravity.CENTER
+                setTextColor(suggestionText)
+                textSize = 10.5f
+                minHeight = dp(34)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(suggestionButton))
+                    cornerRadius = dp(11).toFloat()
+                    setStroke(dp(1), Color.parseColor(if (light) "#DADCE0" else "#3F3F46"))
+                }
+                isClickable = false
+                isFocusable = false
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                }
             }
             candidateRow.addView(shield)
             return
@@ -3796,7 +3818,7 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
-    private fun workshopButton(label: String, detail: String = "", action: () -> Unit = {}): View {
+    private fun workshopButton(label: String, detail: String = "", action: (() -> Unit)? = null): View {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3815,8 +3837,10 @@ class SuperKeyboardService : InputMethodService() {
                 setTextColor(if (light) Color.DKGRAY else Color.LTGRAY)
                 setPadding(0, dp(3), 0, 0)
             })
-            isClickable = true; isFocusable = true
-            setOnClickListener { runWorkshopAction(label, action) }
+            val actionable = WorkshopActionPolicy.isActionable(action)
+            isClickable = actionable
+            isFocusable = actionable
+            action?.let { callback -> setOnClickListener { runWorkshopAction(label, callback) } }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
         }
@@ -4596,11 +4620,11 @@ class SuperKeyboardService : InputMethodService() {
             "Comandos no catálogo: " + items.size,
             "Nomes repetidos: " + duplicateCount,
             "Botões extras: " + extras.size,
-            "Botões sem ação: " + orphaned.size,
+            "Atalhos extras sem correspondência: " + orphaned.size,
             "Layout: " + keyboardLayout + " · " + keyboardLanguage,
             "Tema: " + keyboardTheme + " · letras " + keyFontScale + "% · altura " + keyHeight + "dp"
         ).forEach { line -> page.addView(workshopButton(line)) }
-        page.addView(workshopButton("Limpar botões sem ação") {
+        page.addView(workshopButton("Limpar atalhos extras sem correspondência") {
             if (orphaned.isNotEmpty()) {
                 rememberToolbarChange()
                 val rows = loadExtraToolbarRows()
@@ -4827,11 +4851,12 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(selectedLabel)
 
         fun control(label: String, action: () -> Unit) {
-            val button = makeBarBtn(label, "#334155") { }
+            val button = makeBarBtn(label, "#334155") {
+                runWorkshopAction(label, action)
+            }
             button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             }
-            button.setOnClickListener { runWorkshopAction(label, action) }
             page.addView(button)
         }
         control("Mover selecionada para outra fileira") { moveSelectedKeyToRow() }
@@ -5004,14 +5029,26 @@ class SuperKeyboardService : InputMethodService() {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val favorites = prefs.getStringSet("palette_favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
         val recent = prefs.getStringSet("palette_recent", emptySet())?.toMutableList() ?: mutableListOf()
-        var selectedTarget = "Todas as teclas"
-        var selectedFamily = "Todas as cores"
-        var selectedColor = "#2563EB"
-        var selectedFormat = "HEX"
-        var selectedHarmony = "Complementares"
-        var alphaValue = 255
-        var gradientDirection = prefs.getString("palette_gradient_direction", "Horizontal") ?: "Horizontal"
         val namedPalettes = WorkshopPaletteCatalog.namedPalettes
+        val collectionNames = families + listOf("Favoritos","Recentes") + namedPalettes.map { it.first }
+        val formats = listOf("HEX","RGB","HSL","HSV")
+        val harmonies = listOf("Complementares","Análogas","Tríade","Tetrádica","Monocromática")
+        val directions = listOf("Horizontal","Vertical","Diagonal")
+        var selectedTarget = prefs.getString("palette_selected_target", "Todas as teclas")
+            ?.takeIf { it in targets } ?: "Todas as teclas"
+        var selectedFamily = prefs.getString("palette_selected_family", "Todas as cores")
+            ?.takeIf { it in collectionNames } ?: "Todas as cores"
+        val storedColor = prefs.getString("palette_selected_color", "#2563EB") ?: "#2563EB"
+        var selectedColor = storedColor.takeIf {
+            it.matches(Regex("#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})"))
+        }?.uppercase(Locale.US) ?: "#2563EB"
+        var selectedFormat = prefs.getString("palette_selected_format", "HEX")
+            ?.takeIf { it in formats } ?: "HEX"
+        var selectedHarmony = prefs.getString("palette_selected_harmony", "Complementares")
+            ?.takeIf { it in harmonies } ?: "Complementares"
+        var alphaValue = prefs.getInt("palette_alpha", 255).coerceIn(0, 255)
+        var gradientDirection = prefs.getString("palette_gradient_direction", "Horizontal")
+            ?.takeIf { it in directions } ?: "Horizontal"
 
         dropdownTitle.text = "🎨 Paleta universal completa"
         dropdownGrid.removeAllViews()
@@ -5102,9 +5139,12 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(8),dp(14),dp(8),dp(14))
         }
         dropdownGrid.addView(preview)
-        val alphaLabel = TextView(this).apply { text="Opacidade: 100%"; setTextColor(Color.LTGRAY); textSize=11f }
+        val alphaLabel = TextView(this).apply {
+            text = "Opacidade: ${(alphaValue * 100 / 255)}%"
+            setTextColor(Color.LTGRAY); textSize = 11f
+        }
         dropdownGrid.addView(alphaLabel)
-        val alphaSeek = SeekBar(this).apply { max=100; progress=100 }
+        val alphaSeek = SeekBar(this).apply { max = 100; progress = alphaValue * 100 / 255 }
         dropdownGrid.addView(alphaSeek)
         val swatchArea = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         dropdownGrid.addView(swatchArea)
@@ -5113,14 +5153,24 @@ class SuperKeyboardService : InputMethodService() {
             while(recent.size>24) recent.removeAt(recent.lastIndex)
             prefs.edit().putStringSet("palette_recent",recent.toSet()).apply()
         }
+        var refreshHarmony: (() -> Unit)? = null
+        fun updatePreview(hex: String) {
+            val base = Color.parseColor(hex)
+            preview.background = GradientDrawable().apply {
+                setColor(Color.argb(alphaValue, Color.red(base), Color.green(base), Color.blue(base)))
+                cornerRadius = dp(8).toFloat()
+            }
+            preview.alpha = 1f
+        }
         fun selectHex(hex: String) {
-            val normalized=hex.uppercase(Locale.US)
-            selectedColor=normalized
-            colorInput.setText(toFormat(normalized,selectedFormat))
-            preview.text="${normalized}   •   ${toFormat(normalized,"RGB")} RGB"
-            val base=Color.parseColor(normalized)
-            preview.background=GradientDrawable().apply { setColor(Color.argb(alphaValue,Color.red(base),Color.green(base),Color.blue(base))); cornerRadius=dp(8).toFloat() }
+            val normalized = hex.uppercase(Locale.US)
+            selectedColor = normalized
+            colorInput.setText(toFormat(normalized, selectedFormat))
+            preview.text = "${normalized}   •   ${toFormat(normalized,"RGB")} RGB"
+            updatePreview(normalized)
             rememberColor(normalized)
+            prefs.edit().putString("palette_selected_color", normalized).apply()
+            refreshHarmony?.invoke()
         }
         fun addChip(parent: LinearLayout, hex: String, caption: String = "") {
             val chip=LinearLayout(this).apply {
@@ -5170,11 +5220,6 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     if (standard.isNotEmpty()) {
                         colors.addAll(standard)
-                        standard.chunked(6).forEach { chunk ->
-                            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                            chunk.forEach { addChip(row, it) }
-                            rows.addView(row)
-                        }
                     } else {
                         val hues: List<Float> = when (family) {
                             "Todas as cores" -> (0..345 step 15).map { it.toFloat() }
@@ -5190,15 +5235,9 @@ class SuperKeyboardService : InputMethodService() {
                         }
                         if (family == "Cinzas" || family == "Pretos e brancos") {
                             val values = if (family == "Cinzas") listOf(0.18f,0.28f,0.38f,0.48f,0.58f,0.68f,0.78f,0.88f) else listOf(0.04f,0.10f,0.18f,0.30f,0.45f,0.60f,0.75f,0.90f,1f)
-                            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                            values.forEach { value ->
-                                val color = hexFromHsv(0f,0f,value)
-                                colors.add(color); addChip(row,color)
-                            }
-                            rows.addView(row)
+                            values.forEach { value -> colors.add(hexFromHsv(0f, 0f, value)) }
                         } else {
                             hues.forEach { hue ->
-                                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                                 val sats = when (family) {
                                     "Pastel" -> listOf(0.22f,0.34f,0.46f)
                                     "Neon" -> listOf(0.88f,1f)
@@ -5214,126 +5253,219 @@ class SuperKeyboardService : InputMethodService() {
                                     else -> listOf(0.35f,0.50f,0.65f,0.80f,0.95f)
                                 }
                                 sats.forEach { sat -> values.forEach { value ->
-                                    val color = hexFromHsv(hue,sat,value)
-                                    colors.add(color); addChip(row,color)
+                                    colors.add(hexFromHsv(hue, sat, value))
                                 } }
-                                rows.addView(row)
                             }
                         }
                     }
                 }
             }
-            if(colors.isEmpty()) {
-                rows.addView(TextView(this).apply { text="Nenhuma cor nesta coleção ainda. Toque longo em uma cor para favoritar."; setTextColor(Color.LTGRAY); textSize=11f })
-            } else if(family=="Favoritos" || family=="Recentes" || namedPalettes.any{it.first==family}) {
-                colors.chunked(6).forEach { chunk -> val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }; chunk.forEach{addChip(row,it)}; rows.addView(row) }
+            if (colors.isEmpty()) {
+                rows.addView(TextView(this).apply {
+                    text = "Nenhuma cor nesta coleção ainda. Toque longo em uma cor para favoritar."
+                    setTextColor(Color.LTGRAY); textSize = 11f
+                })
+            } else {
+                val availableWidth = (resources.displayMetrics.widthPixels - dp(32)).coerceAtLeast(dp(156))
+                val columns = (availableWidth / dp(52)).coerceIn(3, 6)
+                WorkshopPaletteCatalog.swatchRows(colors, columns).forEach { chunk ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    chunk.forEach { addChip(row, it) }
+                    rows.addView(row)
+                }
             }
             swatchArea.addView(rows)
         }
-        val collectionNames=families + listOf("Favoritos","Recentes") + namedPalettes.map{it.first}
-        familySpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,collectionNames)
+        familySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, collectionNames)
         val alphaText=TextView(this).apply { text="O gradiente aceita uma segunda cor; direção e harmonia podem ser escolhidas abaixo."; setTextColor(Color.LTGRAY); textSize=10f; setPadding(0,dp(4),0,dp(4)) }
         dropdownGrid.addView(alphaText)
         alphaSeek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean) { alphaValue=(progress*255/100); alphaLabel.text="Opacidade: ${progress}%"; preview.alpha=progress/100f }
+            override fun onProgressChanged(seekBar:SeekBar?, progress:Int, fromUser:Boolean) {
+                alphaValue = progress * 255 / 100
+                alphaLabel.text = "Opacidade: ${progress}%"
+                updatePreview(selectedColor)
+                if (fromUser) prefs.edit().putInt("palette_alpha", alphaValue).apply()
+            }
             override fun onStartTrackingTouch(seekBar:SeekBar?) {}
             override fun onStopTrackingTouch(seekBar:SeekBar?) {}
         })
         formatSpinner.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) {
-                selectedFormat=listOf("HEX","RGB","HSL","HSV")[position]
-                colorInput.setText(toFormat(selectedColor,selectedFormat))
+                selectedFormat = formats[position]
+                prefs.edit().putString("palette_selected_format", selectedFormat).apply()
+                colorInput.setText(toFormat(selectedColor, selectedFormat))
             }
         }
+        formatSpinner.setSelection(formats.indexOf(selectedFormat).coerceAtLeast(0))
         colorInput.addTextChangedListener(object: android.text.TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
                 val parsed=parseColorValue(s?.toString().orEmpty(),selectedFormat)
-                if(parsed!=null) {
-                    selectedColor=parsed
-                    val c=Color.parseColor(parsed)
-                    preview.text="${parsed}   •   ${toFormat(parsed,"RGB")} RGB"
-                    preview.background=GradientDrawable().apply { setColor(Color.argb(alphaValue,Color.red(c),Color.green(c),Color.blue(c))); cornerRadius=dp(8).toFloat() }
+                if (parsed != null) {
+                    colorInput.error = null
+                    selectedColor = parsed
+                    prefs.edit().putString("palette_selected_color", parsed).apply()
+                    preview.text = "${parsed}   •   ${toFormat(parsed,"RGB")} RGB"
+                    updatePreview(parsed)
+                    refreshHarmony?.invoke()
                 }
             }
             override fun afterTextChanged(s:android.text.Editable?) {}
         })
         targetSpinner.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { selectedTarget=targets[position] }
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?, view:View?, position:Int, id:Long) {
+                selectedTarget = targets[position]
+                prefs.edit().putString("palette_selected_target", selectedTarget).apply()
+            }
         }
+        targetSpinner.setSelection(targets.indexOf(selectedTarget).coerceAtLeast(0))
         familySpinner.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { selectedFamily=collectionNames[position]; renderSwatches(selectedFamily) }
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?, view:View?, position:Int, id:Long) {
+                selectedFamily = collectionNames[position]
+                prefs.edit().putString("palette_selected_family", selectedFamily).apply()
+                renderSwatches(selectedFamily)
+            }
         }
+        familySpinner.setSelection(collectionNames.indexOf(selectedFamily).coerceAtLeast(0))
         label("Gradiente e harmonias")
         val endInput=field(paletteGradientEnd); dropdownGrid.addView(endInput)
         val gradientCheck=CheckBox(this).apply { text="Ativar gradiente nas teclas"; setTextColor(Color.WHITE); isChecked=paletteGradientEnabled }
         dropdownGrid.addView(gradientCheck)
-        val harmonySpinner=Spinner(this).apply { adapter=ArrayAdapter(this@SuperKeyboardService,android.R.layout.simple_spinner_dropdown_item,listOf("Complementares","Análogas","Tríade","Tetrádica","Monocromática")) }
+        val harmonySpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@SuperKeyboardService, android.R.layout.simple_spinner_dropdown_item, harmonies)
+        }
         dropdownGrid.addView(harmonySpinner)
         val harmonyRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         dropdownGrid.addView(harmonyRow)
         fun renderHarmony() {
             harmonyRow.removeAllViews()
-            val base=hsv(selectedColor); val offsets=when(selectedHarmony) {
-                "Análogas"->listOf(-30f,0f,30f); "Tríade"->listOf(0f,120f,240f); "Tetrádica"->listOf(0f,90f,180f,270f)
-                "Monocromática"->listOf(0f).also{}; else->listOf(0f,180f)
+            val base = hsv(selectedColor)
+            val offsets = when (selectedHarmony) {
+                "Análogas" -> listOf(-30f, 0f, 30f)
+                "Tríade" -> listOf(0f, 120f, 240f)
+                "Tetrádica" -> listOf(0f, 90f, 180f, 270f)
+                "Monocromática" -> listOf(0f)
+                else -> listOf(0f, 180f)
             }
-            offsets.forEach { offset->addChip(harmonyRow,hexFromHsv(base[0]+offset,base[1],base[2])) }
-            if(selectedHarmony=="Monocromática") for(v in listOf(0.35f,0.55f,0.75f,0.95f)) addChip(harmonyRow,hexFromHsv(base[0],base[1],v))
+            offsets.forEach { offset -> addChip(harmonyRow, hexFromHsv(base[0] + offset, base[1], base[2])) }
+            if (selectedHarmony == "Monocromática") {
+                for (value in listOf(0.35f, 0.55f, 0.75f, 0.95f)) {
+                    addChip(harmonyRow, hexFromHsv(base[0], base[1], value))
+                }
+            }
         }
+        refreshHarmony = { renderHarmony() }
         harmonySpinner.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { selectedHarmony=listOf("Complementares","Análogas","Tríade","Tetrádica","Monocromática")[position]; renderHarmony() }
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?, view:View?, position:Int, id:Long) {
+                selectedHarmony = harmonies[position]
+                prefs.edit().putString("palette_selected_harmony", selectedHarmony).apply()
+                renderHarmony()
+            }
         }
-        val directionSpinner=Spinner(this).apply { adapter=ArrayAdapter(this@SuperKeyboardService,android.R.layout.simple_spinner_dropdown_item,listOf("Horizontal","Vertical","Diagonal")) }
+        harmonySpinner.setSelection(harmonies.indexOf(selectedHarmony).coerceAtLeast(0))
+        val directionSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@SuperKeyboardService, android.R.layout.simple_spinner_dropdown_item, directions)
+        }
         dropdownGrid.addView(directionSpinner)
         directionSpinner.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { gradientDirection=listOf("Horizontal","Vertical","Diagonal")[position] }
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?, view:View?, position:Int, id:Long) {
+                gradientDirection = directions[position]
+                prefs.edit().putString("palette_gradient_direction", gradientDirection).apply()
+            }
         }
-        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END; setPadding(0,dp(8),0,dp(4)) }
-        actions.addView(makeBarBtn("Restaurar"," #52525B".trim()) {
-            when(selectedTarget) {
-                "Fundo do teclado"->customKeyboardBackground=""
-                "Texto das teclas"->customKeyboardTextColor=""
-                "Barra superior","Barra de ferramentas"->customPaletteComponents.remove("Barra de ferramentas")
-                "Barra de sugestões","Teclas pressionadas","Contorno das teclas"->customPaletteComponents.remove(selectedTarget)
-                "Todas as teclas"->{ customKeyColors.clear() }
-                "Comuns"->{ customKeyColors.remove("Comuns"); WorkshopPaletteCatalog.individualKeys.filter { it !in KeyboardKeyCatalog.specialKeys }.forEach { customKeyColors.remove(it) } }
-                "Especiais"->{ customKeyColors.remove("Especiais"); WorkshopPaletteCatalog.individualKeys.filter { it in KeyboardKeyCatalog.specialKeys }.forEach { customKeyColors.remove(it) } }
-                else->if(selectedTarget.startsWith("Tecla: ")) customKeyColors.remove(selectedTarget.removePrefix("Tecla: "))
+        directionSpinner.setSelection(directions.indexOf(gradientDirection).coerceAtLeast(0))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        actions.addView(makeBarBtn("Restaurar", "#52525B") {
+            when (selectedTarget) {
+                "Fundo do teclado" -> customKeyboardBackground = ""
+                "Texto das teclas" -> customKeyboardTextColor = ""
+                "Barra de ferramentas" -> customPaletteComponents.remove("Barra de ferramentas")
+                "Barra de sugestões", "Teclas pressionadas", "Contorno das teclas" ->
+                    customPaletteComponents.remove(selectedTarget)
+                "Todas as teclas" -> {
+                    customKeyColors.clear()
+                    paletteGradientEnabled = false
+                }
+                "Comuns", "Especiais" -> {
+                    val includeSpecial = selectedTarget == "Especiais"
+                    val groupIds = WorkshopPaletteCatalog.keyIdsInGroup(
+                        KeyboardKeyCatalog.specialKeys, includeSpecial
+                    )
+                    customKeyColors.remove(selectedTarget)
+                    customKeyColors.keys
+                        .filter { WorkshopPaletteCatalog.normalizeKeyId(it) in groupIds }
+                        .toList()
+                        .forEach { customKeyColors.remove(it) }
+                }
+                else -> WorkshopPaletteCatalog.keyIdForTarget(selectedTarget)?.let { keyId ->
+                    customKeyColors.remove(keyId)
+                    if (keyId.length == 1 && keyId[0].isLetter()) {
+                        customKeyColors.remove(keyId.uppercase(Locale.ROOT))
+                    }
+                }
             }
-            persistPaletteSettings(); renderKeyboardKeys(); renderToolsRow(); updateSuggestions(); openUniversalColorPalette()
+            persistPaletteSettings()
+            renderKeyboardKeys()
+            renderToolsRow()
+            updateSuggestions()
+            openUniversalColorPalette()
         })
-        actions.addView(makeBarBtn("Aplicar e salvar","#1D4ED8") {
-            val parsed=parseColorValue(colorInput.text.toString(),selectedFormat) ?: selectedColor
-            val endRaw=endInput.text.toString().trim()
-            if(!endRaw.matches(Regex("#[0-9A-Fa-f]{6}"))) {
-                Toast.makeText(this@SuperKeyboardService,"Confira a segunda cor HEX.",Toast.LENGTH_SHORT).show(); return@makeBarBtn
+        actions.addView(makeBarBtn("Aplicar e salvar", "#1D4ED8") {
+            val parsed = parseColorValue(colorInput.text.toString(), selectedFormat) ?: run {
+                colorInput.error = "Informe uma cor válida."
+                Toast.makeText(this@SuperKeyboardService, "Confira o formato e os valores da cor.", Toast.LENGTH_SHORT).show()
+                return@makeBarBtn
             }
+            val endColor = parseColorValue(endInput.text.toString(), "HEX")
+            if (gradientCheck.isChecked && endColor == null) {
+                endInput.error = "Informe uma segunda cor HEX válida."
+                Toast.makeText(this@SuperKeyboardService, "Confira a segunda cor HEX.", Toast.LENGTH_SHORT).show()
+                return@makeBarBtn
+            }
+            endInput.error = null
             val colorInt=Color.parseColor(parsed)
             val applied=String.format(Locale.US,"#%02X%02X%02X%02X",alphaValue,Color.red(colorInt),Color.green(colorInt),Color.blue(colorInt))
             when(selectedTarget) {
                 "Fundo do teclado"->customKeyboardBackground=applied
                 "Texto das teclas"->customKeyboardTextColor=applied
-                "Barra superior","Barra de ferramentas"->customPaletteComponents["Barra de ferramentas"]=applied
-                "Barra de sugestões","Teclas pressionadas","Contorno das teclas"->customPaletteComponents[selectedTarget]=applied
+                "Barra de ferramentas" -> customPaletteComponents["Barra de ferramentas"] = applied
+                "Barra de sugestões", "Teclas pressionadas", "Contorno das teclas" ->
+                    customPaletteComponents[selectedTarget] = applied
                 "Todas as teclas"->{
                     customKeyColors.clear()
                     customKeyColors["Comuns"]=applied
                     customKeyColors["Especiais"]=applied
                 }
                 "Comuns","Especiais"->customKeyColors[selectedTarget]=applied
-                else->if(selectedTarget.startsWith("Tecla: ")) customKeyColors[selectedTarget.removePrefix("Tecla: ")]=applied
+                else -> WorkshopPaletteCatalog.keyIdForTarget(selectedTarget)?.let { keyId ->
+                    customKeyColors[keyId] = applied
+                }
             }
-            paletteGradientEnabled=gradientCheck.isChecked
-            paletteGradientEnd=endRaw
-            prefs.edit().putString("palette_gradient_direction",gradientDirection).apply()
-            persistPaletteSettings(); renderKeyboardKeys()
-            Toast.makeText(this@SuperKeyboardService,"Paleta aplicada e salva!",Toast.LENGTH_SHORT).show()
+            paletteGradientEnabled = gradientCheck.isChecked
+            paletteGradientEnd = endColor ?: paletteGradientEnd
+            prefs.edit()
+                .putString("palette_gradient_direction", gradientDirection)
+                .putString("palette_selected_target", selectedTarget)
+                .putString("palette_selected_family", selectedFamily)
+                .putString("palette_selected_color", parsed)
+                .putString("palette_selected_format", selectedFormat)
+                .putString("palette_selected_harmony", selectedHarmony)
+                .putInt("palette_alpha", alphaValue)
+                .apply()
+            persistPaletteSettings()
+            renderKeyboardKeys()
+            renderToolsRow()
+            updateSuggestions()
+            Toast.makeText(this@SuperKeyboardService, "Paleta aplicada e salva!", Toast.LENGTH_SHORT).show()
             openUniversalColorPalette()
         })
         dropdownGrid.addView(actions)
