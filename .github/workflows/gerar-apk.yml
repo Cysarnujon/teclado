@@ -30,15 +30,46 @@ jobs:
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
 
+      - name: Restaurar cache das bibliotecas vetoriais
+        id: vector-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/vectors
+          key: vector-libraries-v1-tabler-lucide-material-symbols
+
       - name: Baixar bibliotecas vetoriais completas para dentro do APK (offline)
+        if: steps.vector-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets/vectors/tabler/outline app/src/main/assets/vectors/tabler/filled app/src/main/assets/vectors/lucide app/src/main/assets/vectors/material-symbols
-          git clone --depth 1 https://github.com/tabler/tabler-icons.git /tmp/tabler-icons
-          git clone --depth 1 https://github.com/lucide-icons/lucide.git /tmp/lucide-icons
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/google/material-design-icons.git /tmp/material-design-icons
-          git -C /tmp/material-design-icons sparse-checkout set symbols variablefont
+
+          clone_with_retry() {
+            local url="$1"
+            local destination="$2"
+            local attempt
+            for attempt in 1 2 3; do
+              echo "Download ${url} — tentativa ${attempt}/3"
+              if timeout 600 git clone --depth 1 "$url" "$destination"; then
+                return 0
+              fi
+              rm -rf "$destination"
+              if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+            done
+            echo "ERRO: não foi possível baixar ${url} após 3 tentativas."
+            return 1
+          }
+
+          clone_with_retry https://github.com/tabler/tabler-icons.git /tmp/tabler-icons
+          clone_with_retry https://github.com/lucide-icons/lucide.git /tmp/lucide-icons
+          echo "Baixando Material Design Icons com checkout parcial..."
+          for attempt in 1 2 3; do
+            if timeout 900 git clone --depth 1 --filter=blob:none --sparse https://github.com/google/material-design-icons.git /tmp/material-design-icons; then break; fi
+            rm -rf /tmp/material-design-icons
+            if [ "$attempt" -eq 3 ]; then echo "ERRO: download do Material Design Icons falhou após 3 tentativas."; exit 1; fi
+            sleep $((attempt * 20))
+          done
+          timeout 300 git -C /tmp/material-design-icons sparse-checkout set symbols variablefont
           cp /tmp/tabler-icons/LICENSE app/src/main/assets/vectors/TABLER-LICENSE.txt
           cp /tmp/lucide-icons/LICENSE app/src/main/assets/vectors/LUCIDE-LICENSE.txt
           cp /tmp/material-design-icons/LICENSE app/src/main/assets/vectors/MATERIAL-SYMBOLS-LICENSE.txt
@@ -50,7 +81,9 @@ jobs:
           echo "Tabler SVG: $(find app/src/main/assets/vectors/tabler -name '*.svg' | wc -l)"
           echo "Lucide SVG: $(find app/src/main/assets/vectors/lucide -name '*.svg' | wc -l)"
           echo "Material Symbols SVG: $(find app/src/main/assets/vectors/material-symbols -name '*.svg' | wc -l)"
-          test "$(find app/src/main/assets/vectors -name '*.svg' | wc -l)" -gt 1000
+          total_svg="$(find app/src/main/assets/vectors -name '*.svg' | wc -l)"
+          echo "Total de arquivos SVG: ${total_svg}"
+          test "${total_svg}" -gt 1000
 
       - name: Gerar ZIP das bibliotecas vetoriais
         run: |
