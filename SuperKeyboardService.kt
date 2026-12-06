@@ -4688,7 +4688,6 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun openWorkshopDiagnostics() {
-    private fun openWorkshopDiagnostics() {
         val page = workshopPage("Central de diagnóstico")
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val categories = toolbarCatalogCategories()
