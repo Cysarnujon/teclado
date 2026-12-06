@@ -685,6 +685,8 @@ class SuperKeyboardService : InputMethodService() {
         renderTabs()
         renderToolsRow()
         renderExtraToolbarRows()
+        applyWorkshopSize("tabs", "h", workshopSizeValue("tabs", "h"))
+        applyWorkshopSize("tabs", "v", workshopSizeValue("tabs", "v"))
 
         // Adiciona o painel por último, diretamente no FrameLayout raiz.
         // Assim ele fica acima de todas as linhas do teclado e não participa
@@ -1530,7 +1532,6 @@ class SuperKeyboardService : InputMethodService() {
         // A biblioteca fica cerca de um dedo mais alta que a área normal das teclas.
         // As barras funcionais externas são ocultadas enquanto o painel de caracteres está aberto.
         tabsScroll.visibility = View.GONE
-        tabsScroll.layoutParams = (tabsScroll.layoutParams ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))).apply { height = dp((42 * workshopSizeValue("tabs", "v") / 100f).toInt().coerceAtLeast(24)) }
         toolsScroll.visibility = View.GONE
         keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
@@ -3870,15 +3871,18 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 candidateScroll.requestLayout()
             }
-            "tabs" -> if (::tabsScroll.isInitialized) {
-                val lp = tabsScroll.layoutParams
-                lp.height = dp((42 * workshopSizeValue("tabs", "v") / 100f).toInt().coerceAtLeast(24))
-                tabsScroll.layoutParams = lp
-                if (::tabsBar.isInitialized) {
-                    tabsBar.scaleX = workshopSizeValue("tabs", "h") / 100f
-                    tabsBar.pivotX = 0f
+            "tabs" -> if (::ribbonCategorySelector.isInitialized) {
+                val selectorParams = ribbonCategorySelector.layoutParams
+                selectorParams.width = dp((112 * workshopSizeValue("tabs", "h") / 100f).toInt().coerceAtLeast(72))
+                selectorParams.height = dp((38 * workshopSizeValue("tabs", "v") / 100f).toInt().coerceAtLeast(28))
+                ribbonCategorySelector.layoutParams = selectorParams
+                if (::ribbonCategoryScroll.isInitialized) {
+                    val railParams = ribbonCategoryScroll.layoutParams
+                    railParams.width = dp((176 * workshopSizeValue("tabs", "h") / 100f).toInt().coerceAtLeast(120))
+                    ribbonCategoryScroll.layoutParams = railParams
+                    ribbonCategoryScroll.requestLayout()
                 }
-                tabsScroll.requestLayout()
+                ribbonCategorySelector.requestLayout()
             }
         }
     }
@@ -3961,33 +3965,8 @@ class SuperKeyboardService : InputMethodService() {
             }
             parent.addView(button)
         }
-        fun currentKeyboardRows(): List<List<String>> = when (keyLayer) {
-            1 -> listOf(listOf("1","2","3","4","5","6","7","8","9","0"),
-                listOf("@","#","$","_","&","-","+","(",")","/"),
-                listOf("=","*","\"","'",":",";","!","?","⌫"),
-                listOf("ABC","😀",",","1234","ESPAÇO",".","↵"))
-            2 -> listOf(listOf("á","à","â","ã","é","ê","í","ó","ô","õ"),
-                listOf("ú","ü","Á","À","Â","Ã","É","Ê","Í","Ó"),
-                listOf("Ô","Õ","Ú","Ü","°","º","⌫"),
-                listOf("ABC","😀",",","ESPAÇO",".","↵"))
-            3 -> listOf(listOf("~","`","|","•","√","π","÷","×","¶","∆"),
-                listOf("£","¢","€","¥","^","°","=","{","}","\\"),
-                listOf("%","©","®","™","✓","[","]","⌫"),
-                listOf("123","ABC","😀",",","ESPAÇO",".","↵"))
-            4 -> listOf(listOf("+","1","2","3","%"),
-                listOf("−","4","5","6","ESPAÇO"),
-                listOf("×","7","8","9","⌫"),
-                listOf("÷","ABC",",","!?#","0","=",".","SHIFT"))
-            else -> {
-                val upper = shiftState > 0
-                val base = KeyboardLetterLayoutCatalog.rows(keyboardLayout)
-                val row1 = base[0].map { if (upper) it.uppercase() else it }
-                val row2 = (base[1] + if (keyboardLanguage == "Espanhol") listOf("ñ") else emptyList()).map { if (upper) it.uppercase() else it }
-                val row3 = listOf(if (shiftState == 2) "⇪" else "⇧") + base[2].map { if (upper) it.uppercase() else it } + "⌫"
-                val row4 = listOf("?123", if (showAccentKey) "áé" else "😀", if (showLanguageKey) "🌐" else ",", "ESPAÇO", ".", "↵")
-                (if (numberRowEnabled) listOf((1..9).map { it.toString() } + "0") else emptyList()) + listOf(row1,row2,row3,row4)
-            }
-        }
+        fun currentKeyboardRows(): List<List<String>> =
+            loadCustomKeyRows(defaultKeyRowsForLayer(keyLayer), keyLayer)
         fun renderPreview() {
             previewContent.removeAllViews()
             val header = TextView(this).apply {
@@ -3995,6 +3974,28 @@ class SuperKeyboardService : InputMethodService() {
                 setTextColor(ink); setTypeface(null, Typeface.BOLD)
             }
             previewContent.addView(header)
+            val categorySelectorPreview = TextView(this).apply {
+                text = ribbonCategoryLabel(activeRibbonCategory) + " ▾"
+                gravity = Gravity.CENTER_VERTICAL
+                textSize = 11f
+                setTextColor(ink)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                background = GradientDrawable().apply {
+                    setColor(if (light) Color.WHITE else Color.parseColor("#202127"))
+                    setStroke(dp(1), if (light) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
+                    cornerRadius = dp(6).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    dp((112 * workshopSizeValue("tabs", "h") / 100f).toInt().coerceAtLeast(72)),
+                    dp((38 * workshopSizeValue("tabs", "v") / 100f).toInt().coerceAtLeast(28))
+                ).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) }
+                setOnClickListener {
+                    selected = "tabs"
+                    refreshControls?.invoke()
+                    refreshPreview?.invoke()
+                }
+            }
+            previewContent.addView(categorySelectorPreview)
             // Clona visualmente os botões nativos já renderizados na barra real.
             val toolbarScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
             val toolbarLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

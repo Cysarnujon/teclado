@@ -16,6 +16,6 @@ internal object WorkshopCatalog {
         WorkshopSizeComponent("toolbar", "Barra horizontal", "Barra real de comandos da categoria selecionada"),
         WorkshopSizeComponent("access", "Teclas de acesso", "Linha real de sugestões e atalhos"),
         WorkshopSizeComponent("keyboard", "Teclado", "Layout atual de letras, números ou símbolos"),
-        WorkshopSizeComponent("tabs", "Abas", "Área de abas, quando estiver visível")
+        WorkshopSizeComponent("tabs", "Seletor de categorias", "Botão de categoria e lista vertical da Faixa")
     )
 }
