@@ -4403,8 +4403,9 @@ class SuperKeyboardService : InputMethodService() {
     private fun workshopConfigJson(): org.json.JSONObject {
         val result = org.json.JSONObject()
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).all.forEach { entry ->
-            val key = entry.key; val value = entry.value
-            if (WorkshopConfigPolicy.isSensitiveKey(key)) return@forEach
+            val key = entry.key
+            val value = entry.value
+            if (key == "workshop_pre_restore_backup_v1" || WorkshopConfigPolicy.isSensitiveKey(key)) return@forEach
             when (value) {
                 is String -> result.put(key, value)
                 is Boolean -> result.put(key, value)
@@ -4415,17 +4416,25 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         result.put("_format", "teclado-oficina-v1")
+        result.put("_version", 1)
+        result.put("_exported_at", System.currentTimeMillis())
         return result
     }
 
     private fun applyWorkshopConfigJson(raw: String): Boolean = runCatching {
         val data = org.json.JSONObject(raw)
         require(data.optString("_format") == "teclado-oficina-v1")
-        val editor = getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+        val version = data.optInt("_version", 0)
+        require(version in 0..1) { "Versão de backup não suportada" }
+
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val currentBackup = workshopConfigJson().toString()
+        val editor = prefs.edit()
         val keys = data.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            if (key == "_format" || WorkshopConfigPolicy.isSensitiveKey(key)) continue
+            if (key in setOf("_format", "_version", "_exported_at", "workshop_pre_restore_backup_v1") ||
+                WorkshopConfigPolicy.isSensitiveKey(key)) continue
             when (val value = data.get(key)) {
                 is String -> editor.putString(key, value)
                 is Boolean -> editor.putBoolean(key, value)
@@ -4434,12 +4443,19 @@ class SuperKeyboardService : InputMethodService() {
                 is Number -> editor.putFloat(key, value.toFloat())
                 is org.json.JSONArray -> {
                     val values = mutableSetOf<String>()
-                    for (i in 0 until value.length()) values.add(value.optString(i))
+                    for (index in 0 until value.length()) {
+                        val item = value.get(index)
+                        require(item is String) { "Coleção contém valor incompatível: $key" }
+                        values.add(item)
+                    }
                     editor.putStringSet(key, values)
                 }
             }
         }
-        editor.apply(); loadCustomKeySizesFromPrefs(); true
+        editor.putString("workshop_pre_restore_backup_v1", currentBackup)
+        editor.apply()
+        loadCustomKeySizesFromPrefs()
+        true
     }.getOrDefault(false)
 
     private fun openWorkshopProfiles() {
