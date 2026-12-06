@@ -42,3 +42,20 @@ internal object WorkshopLayoutEditor {
 
     fun shouldResumeSession(hasPendingChanges: Boolean): Boolean = hasPendingChanges
 }
+
+/** Resolve tamanhos por camada, mantendo os valores globais antigos como fallback. */
+internal object WorkshopKeySizePolicy {
+    fun key(layer: Int, key: String): String {
+        require(layer in 0..4) { "Unknown keyboard layer: $layer" }
+        return "$layer|${KeyboardLayoutRowsCodec.normalizeKey(key)}"
+    }
+
+    fun resolve(
+        layer: Int,
+        key: String,
+        values: Map<String, Int>,
+        default: Int
+    ): Int = values[key(layer, key)]
+        ?: values[KeyboardLayoutRowsCodec.normalizeKey(key)]
+        ?: default
+}

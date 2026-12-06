@@ -1270,7 +1270,10 @@ class SuperKeyboardService : InputMethodService() {
         val displayRows = loadCustomKeyRows(rows)
         val (enterLabel, enterDescription) = enterActionDisplay()
         displayRows.forEach { rowKeys ->
-            val rowHeight = ((rowKeys.maxOfOrNull { customKeyHeights[normalizeLayoutKey(it)] ?: (if (keyLayer == 4) keyHeight + 12 else keyHeight) } ?: keyHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)
+            val defaultLayerHeight = if (keyLayer == 4) keyHeight + 12 else keyHeight
+            val rowHeight = ((rowKeys.maxOfOrNull {
+                WorkshopKeySizePolicy.resolve(keyLayer, it, customKeyHeights, defaultLayerHeight)
+            } ?: defaultLayerHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
@@ -1292,7 +1295,7 @@ class SuperKeyboardService : InputMethodService() {
                     else -> 1f
                 }
                 val sizeKey = normalizeLayoutKey(key)
-                val widthPercent = (customKeyWidths[sizeKey] ?: 100).coerceIn(50, 200)
+                val widthPercent = WorkshopKeySizePolicy.resolve(keyLayer, key, customKeyWidths, 100).coerceIn(50, 200)
                 val adjustedWeight = weight * widthPercent / 100f * workshopSizeValue("keyboard", "h") / 100f
                 val isSpecial = key in KeyboardKeyCatalog.specialKeys
                 val palette = KeyboardThemeCatalog.keyPalette(keyboardTheme)
@@ -1381,7 +1384,12 @@ class SuperKeyboardService : InputMethodService() {
                         elevation = dp(1).toFloat()
                         stateListAnimator = null
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(((customKeyHeights[sizeKey] ?: rowHeight) * workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)), adjustedWeight).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        dp((WorkshopKeySizePolicy.resolve(keyLayer, key, customKeyHeights, rowHeight) *
+                            workshopSizeValue("keyboard", "v") / 100f).toInt().coerceAtLeast(24)),
+                        adjustedWeight
+                    ).apply {
                         gravity = Gravity.CENTER_VERTICAL
                         setMargins(0, 0, 0, 0)
                     }
@@ -5013,9 +5021,11 @@ class SuperKeyboardService : InputMethodService() {
                 val chip = makeBarBtn(if (key == "ESPAÇO") "Espaço" else key,
                     if (selected) "#2563EB" else "#FFFFFF",
                     Color.parseColor(if (selected) "#FFFFFF" else "#1F2937")) { }
-                val sizeKey = normalizeLayoutKey(key)
-                val width = (layoutEditorWidths[sizeKey] ?: 100).coerceIn(50, 200) / 100f
-                chip.layoutParams = LinearLayout.LayoutParams(0, dp(layoutEditorHeights[sizeKey] ?: 40), width).apply {
+                val defaultLayerHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
+                val width = WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorWidths, 100)
+                    .coerceIn(50, 200) / 100f
+                val height = WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorHeights, defaultLayerHeight)
+                chip.layoutParams = LinearLayout.LayoutParams(0, dp(height), width).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
                 chip.setOnClickListener {
@@ -5155,8 +5165,16 @@ class SuperKeyboardService : InputMethodService() {
         val key = layoutEditorRows.getOrNull(selected.first)?.getOrNull(selected.second) ?: return
         val options = if (width) listOf(60, 75, 85, 100, 115, 130, 150, 175, 200)
             else listOf(28, 32, 36, 40, 42, 46, 50, 56, 60, 64, 72)
-        val sizeKey = normalizeLayoutKey(key)
-        val current = if (width) layoutEditorWidths[sizeKey] ?: 100 else layoutEditorHeights[sizeKey] ?: keyHeight
+        val sizeKey = WorkshopKeySizePolicy.key(layoutEditorLayer, key)
+        val defaultHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
+        val current = WorkshopKeySizePolicy.resolve(
+            layoutEditorLayer,
+            key,
+            if (width) layoutEditorWidths else layoutEditorHeights,
+            if (width) 100 else defaultHeight
+        )
+        val options = if (width) listOf(50, 75, 90, 100, 110, 125, 150, 175, 200)
+            else (listOf(28, 32, 36, 40, 42, 46, 50, 56, 60, 64, 72) + defaultHeight).distinct().sorted()
         val labels = options.map { if (width) "$it%" else "$it dp" }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle(if (width) "Largura de $key" else "Altura de $key")
             .setSingleChoiceItems(labels, options.indexOf(current)) { dialog, which ->
@@ -5264,9 +5282,11 @@ class SuperKeyboardService : InputMethodService() {
                 val defaultRows = defaultKeyRowsForLayer(layoutEditorLayer)
                 val keys = (layoutEditorRows.flatten() + defaultRows.flatten())
                     .map(::normalizeLayoutKey).toSet()
+                val defaultLayerHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
                 keys.forEach { key ->
-                    layoutEditorWidths.remove(key)
-                    layoutEditorHeights.remove(key)
+                    val scopedKey = WorkshopKeySizePolicy.key(layoutEditorLayer, key)
+                    layoutEditorWidths[scopedKey] = 100
+                    layoutEditorHeights[scopedKey] = defaultLayerHeight
                 }
                 val previewRows = defaultRows.map { it.map(::normalizeLayoutKey).toMutableList() }.toMutableList()
                 pendingKeyLayouts[layoutEditorLayer] = previewRows.map { it.toMutableList() }.toMutableList()

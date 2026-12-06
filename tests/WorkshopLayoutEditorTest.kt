@@ -72,7 +72,7 @@ class WorkshopLayoutEditorTest {
 
     @Test
     fun layerDefaultOverrideDoesNotChangeLegacySizesInOtherLayers() {
-        val values = mapOf("space" to 130, "2|space" to 100)
+        val values = mapOf("SPACE" to 130, "2|SPACE" to 100)
 
         assertEquals(100, WorkshopKeySizePolicy.resolve(2, "SPACE", values, 100))
         assertEquals(130, WorkshopKeySizePolicy.resolve(1, "SPACE", values, 100))
