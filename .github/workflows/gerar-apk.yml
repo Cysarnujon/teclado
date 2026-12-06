@@ -40,9 +40,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: app/src/main/assets/vectors
-          key: vector-libraries-v2-npm-tabler-3.55.0-lucide-1.87.0-material-0.48.0
+          key: vector-libraries-v3-all-11-tabler-lucide-material-phosphor-fluent-bootstrap-fontawesome-heroicons-remix-iconoir-simple
 
-      - name: Obter pacotes oficiais de vetores pelo npm
+      - name: Baixar e integrar as 11 bibliotecas vetoriais offline
         if: steps.vector-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
@@ -50,56 +50,104 @@ jobs:
           ROOT="$GITHUB_WORKSPACE/app/src/main/assets/vectors"
           PACKS="/tmp/vector-packs"
           EXTRACT="/tmp/vector-packages"
-          mkdir -p "$ROOT/tabler/outline" "$ROOT/tabler/filled" "$ROOT/lucide" "$ROOT/material-symbols" "$PACKS" "$EXTRACT"
+          mkdir -p "$ROOT" "$PACKS" "$EXTRACT"
 
           pack_and_extract() {
             local package="$1"
             local version="$2"
             local label="$3"
-            echo "Obtendo ${label} (${package}@${version}) pelo registry npm..."
             local archive_name
+            echo "Obtendo $label: $package@$version"
             archive_name="$(npm pack "${package}@${version}" --pack-destination "$PACKS" --silent)"
             test -n "$archive_name"
             local archive="$PACKS/$archive_name"
-            test -f "$archive"
+            test -s "$archive"
             mkdir -p "$EXTRACT/$label"
             tar -xzf "$archive" -C "$EXTRACT/$label"
             test -d "$EXTRACT/$label/package"
           }
 
+          copy_svg_tree() {
+            local source="$1"
+            local destination="$2"
+            mkdir -p "$destination"
+            local copied=0
+            while IFS= read -r -d '' file; do
+              local relative="${file#"$source"/}"
+              mkdir -p "$destination/$(dirname "$relative")"
+              cp "$file" "$destination/$relative"
+              copied=$((copied + 1))
+            done < <(find "$source" -type f -iname '*.svg' -print0)
+            echo "$destination: $copied SVG"
+            test "$copied" -gt 0
+          }
+
+          copy_license() {
+            local package_root="$1"
+            local label="$2"
+            local license_file
+            license_file="$(find "$package_root" -maxdepth 2 -type f \( -iname 'LICENSE' -o -iname 'LICENSE.md' -o -iname 'LICENSE.txt' \) | head -n 1 || true)"
+            if [ -n "$license_file" ]; then
+              cp "$license_file" "$ROOT/$label-LICENSE.txt"
+            else
+              echo "AVISO: licença não encontrada automaticamente para $label"
+            fi
+          }
+
+          # Bibliotecas originais já existentes
           pack_and_extract '@tabler/icons' '3.55.0' 'tabler'
           pack_and_extract 'lucide-static' '1.87.0' 'lucide'
           pack_and_extract '@material-symbols/svg-400' '0.48.0' 'material'
+          # Sete bibliotecas adicionais + Fluent UI
+          pack_and_extract '@phosphor-icons/core' '2.1.1' 'phosphor'
+          FLUENT_VERSION="$(npm view @fluentui/svg-icons version)"
+          pack_and_extract '@fluentui/svg-icons' "$FLUENT_VERSION" 'fluent'
+          pack_and_extract 'bootstrap-icons' '1.13.2' 'bootstrap'
+          pack_and_extract '@fortawesome/fontawesome-free' '7.3.1' 'fontawesome'
+          pack_and_extract '@heroicons/vue' '2.2.0' 'heroicons-vue'
+          pack_and_extract 'heroicons' '2.2.0' 'heroicons-svg'
+          pack_and_extract 'remixicon' '4.9.1' 'remixicon'
+          pack_and_extract 'iconoir' '7.12.2' 'iconoir'
+          pack_and_extract 'simple-icons' '16.39.0' 'simple-icons'
 
           TABLER="$EXTRACT/tabler/package"
-          LUCIDE="$EXTRACT/lucide/package"
-          MATERIAL="$EXTRACT/material/package"
           test -d "$TABLER/icons/outline"
           test -d "$TABLER/icons/filled"
-          cp -a "$TABLER/icons/outline/." "$ROOT/tabler/outline/"
-          cp -a "$TABLER/icons/filled/." "$ROOT/tabler/filled/"
+          copy_svg_tree "$TABLER/icons/outline" "$ROOT/tabler/outline"
+          copy_svg_tree "$TABLER/icons/filled" "$ROOT/tabler/filled"
 
-          find "$LUCIDE" -type f -name '*.svg' -print0 | while IFS= read -r -d '' file; do
-            relative="${file#"$LUCIDE"/}"
-            mkdir -p "$ROOT/lucide/$(dirname "$relative")"
-            cp "$file" "$ROOT/lucide/$relative"
+          copy_svg_tree "$EXTRACT/lucide/package" "$ROOT/lucide"
+          copy_svg_tree "$EXTRACT/material/package" "$ROOT/material-symbols"
+          copy_svg_tree "$EXTRACT/phosphor/package/assets" "$ROOT/phosphor"
+          copy_svg_tree "$EXTRACT/fluent/package/icons" "$ROOT/fluent"
+          copy_svg_tree "$EXTRACT/bootstrap/package/icons" "$ROOT/bootstrap"
+          copy_svg_tree "$EXTRACT/fontawesome/package/svgs" "$ROOT/fontawesome"
+          copy_svg_tree "$EXTRACT/heroicons-svg/package" "$ROOT/heroicons"
+          copy_svg_tree "$EXTRACT/remixicon/package/icons" "$ROOT/remixicon"
+          copy_svg_tree "$EXTRACT/iconoir/package/icons" "$ROOT/iconoir"
+          copy_svg_tree "$EXTRACT/simple-icons/package/icons" "$ROOT/simple-icons"
+
+          for item in \
+            "tabler:$TABLER" \
+            "lucide:$EXTRACT/lucide/package" \
+            "material-symbols:$EXTRACT/material/package" \
+            "phosphor:$EXTRACT/phosphor/package" \
+            "fluent:$EXTRACT/fluent/package" \
+            "bootstrap:$EXTRACT/bootstrap/package" \
+            "fontawesome:$EXTRACT/fontawesome/package" \
+            "heroicons:$EXTRACT/heroicons-svg/package" \
+            "remixicon:$EXTRACT/remixicon/package" \
+            "iconoir:$EXTRACT/iconoir/package" \
+            "simple-icons:$EXTRACT/simple-icons/package"; do
+            label="${item%%:*}"
+            package_root="${item#*:}"
+            copy_license "$package_root" "$label"
           done
-          find "$MATERIAL" -type f -name '*.svg' -print0 | while IFS= read -r -d '' file; do
-            relative="${file#"$MATERIAL"/}"
-            mkdir -p "$ROOT/material-symbols/$(dirname "$relative")"
-            cp "$file" "$ROOT/material-symbols/$relative"
-          done
 
-          cp "$TABLER/LICENSE" "$ROOT/TABLER-LICENSE.txt"
-          cp "$LUCIDE/LICENSE" "$ROOT/LUCIDE-LICENSE.txt"
-          cp "$MATERIAL/LICENSE" "$ROOT/MATERIAL-SYMBOLS-LICENSE.txt"
-
-          echo "Tabler SVG: $(find "$ROOT/tabler" -name '*.svg' | wc -l)"
-          echo "Lucide SVG: $(find "$ROOT/lucide" -name '*.svg' | wc -l)"
-          echo "Material Symbols SVG: $(find "$ROOT/material-symbols" -name '*.svg' | wc -l)"
-          total_svg="$(find "$ROOT" -name '*.svg' | wc -l)"
-          echo "Total de arquivos SVG: ${total_svg}"
-          test "${total_svg}" -gt 1000
+          echo "Resumo de SVGs integrados:"
+          find "$ROOT" -type f -iname '*.svg' | wc -l
+          total_svg="$(find "$ROOT" -type f -iname '*.svg' | wc -l)"
+          test "$total_svg" -gt 10000
       - name: Gerar ZIP das bibliotecas vetoriais
         run: |
           set -euo pipefail
