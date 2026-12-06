@@ -1482,14 +1482,28 @@ class SuperKeyboardService : InputMethodService() {
             "Molduras" to "┏ ┓ ┗ ┛ ┌ ┐ └ ┘ ╔ ╗ ╚ ╝ ╭ ╮ ╰ ╯ ╒ ╕ ╘ ╛ ╓ ╖ ╙ ╜ ╱ ╲ ╳",
             "Ornamentos" to "༺ ༻ ༼ ༽ ༾ ༿ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫ ⌜ ⌝ ⌞ ⌟ ⁕ ⁂ ⁎ ⁑"
         )
-        val vectorCategories = linkedMapOf(
-            "Setas" to "← ↑ → ↓ ↔ ↕ ↖ ↗ ↘ ↙ ↚ ↛ ↜ ↝ ↞ ↟ ↠ ↡ ↢ ↣ ↤ ↥ ↦ ↧ ↩ ↪ ↫ ↬ ↭ ↮ ↯ ↰ ↱ ↲ ↳ ↴ ↵ ↶ ↷ ↸ ↹ ↺ ↻ ⇐ ⇑ ⇒ ⇓ ⇔ ⇕ ⇖ ⇗ ⇘ ⇙ ⇚ ⇛ ⇜ ⇝ ⇢ ⇠ ⇡ ⇣ ➔ ➜ ➝ ➞ ➟ ➠ ➤ ➥ ➦ ➧ ➨",
-            "Diagramas" to "┌ ┬ ┐ ├ ┼ ┤ └ ┴ ┘ ╔ ╦ ╗ ╠ ╬ ╣ ╚ ╩ ╝ ╭ ╮ ╯ ╰ ╱ ╲ ╳ ╴ ╵ ╶ ╷ ╸ ╹ ╺ ╻ ╼ ╽ ╾ ╿",
-            "Interface" to "☰ ☷ ☲ ☱ ⚙ ⌕ ⌂ ⌘ ⌥ ⎋ ⏻ ⏼ ⏽ ⏵ ⏴ ⏸ ⏹ ⏺ ⏏ ⌦ ⌫ ⌧ ⌨ ⌖ ⌗ ⌑ ⌬ ⌭ ⌮ ⌯ ⌰ ⌱ ⌲ ⌳",
-            "Fluxos" to "⟶ ⟵ ⟷ ⟹ ⟸ ⟺ ⟻ ⟼ ⟽ ⟾ ⤀ ⤁ ⤂ ⤃ ⤄ ⤅ ⤆ ⤇ ⤈ ⤉ ⤊ ⤋ ⤌ ⤍ ⤎ ⤏ ⤐ ⤑ ⤒ ⤓",
-            "Fluxogramas" to "◉ ◎ ◌ ○ ● ◐ ◑ ◒ ◓ ⊙ ⊚ ⊛ ⊜ ⊝ ⊕ ⊖ ⊗ ⊘ ⊞ ⊟ ⊠ ⊡",
-            "Conectores" to "┆ ┊ ┋ ╎ ╏ ┄ ┅ ┈ ┉ ╌ ╍ ═ ║ ╬ ╪ ╫ ╳"
+        val vectorGalleryCategories = linkedMapOf(
+            "Setas" to listOf("Seta direita" to "arrow", "Seta dupla" to "arrow-double", "Seta curva" to "arrow-curve", "Seta diagonal" to "arrow-diagonal", "Navegação" to "compass", "Expandir" to "expand"),
+            "Formas" to listOf("Círculo" to "circle", "Quadrado" to "square", "Retângulo" to "rectangle", "Losango" to "diamond", "Triângulo" to "triangle", "Hexágono" to "hexagon"),
+            "Estrelas" to listOf("Estrela" to "star", "Brilho" to "sparkle", "Sol" to "sun", "Flor" to "flower", "Alvo" to "target", "Roseta" to "rosette"),
+            "Marcação" to listOf("Confirmado" to "check", "Cancelar" to "cross", "Adicionar" to "plus", "Remover" to "minus", "Favorito" to "heart", "Marcador" to "bookmark"),
+            "Matemática" to listOf("Mais e menos" to "plus-minus", "Igual" to "equals", "Dividir" to "divide", "Multiplicar" to "multiply", "Infinito" to "infinity", "Raiz" to "root"),
+            "Delimitadores" to listOf("Parênteses" to "parentheses", "Colchetes" to "brackets", "Chaves" to "braces", "Aspas" to "quotes", "Moldura" to "frame", "Separador" to "separator"),
+            "Diagramas" to listOf("Nó" to "node", "Nós conectados" to "network", "Hierarquia" to "hierarchy", "Blocos" to "blocks", "Camadas" to "layers", "Conexão" to "link"),
+            "Fluxos" to listOf("Início e fim" to "terminator", "Processo" to "process", "Decisão" to "decision", "Entrada e saída" to "io", "Documento" to "document", "Conector" to "connector"),
+            "Gráficos" to listOf("Barras" to "chart-bar", "Linhas" to "chart-line", "Pizza" to "chart-pie", "Progresso" to "progress", "Tendência" to "trend", "Estatística" to "chart-dots"),
+            "Documentos" to listOf("Arquivo" to "file", "Pasta" to "folder", "PDF" to "pdf", "Texto" to "text-lines", "Planilha" to "spreadsheet", "Prancheta" to "clipboard"),
+            "Mídia" to listOf("Reproduzir" to "play", "Pausar" to "pause", "Parar" to "stop", "Imagem" to "image", "Áudio" to "audio", "Vídeo" to "video"),
+            "Mapas" to listOf("Localização" to "pin", "Mapa" to "map", "Globo" to "globe", "Bússola" to "compass", "Rota" to "route", "Montanha" to "mountain"),
+            "Comunicação" to listOf("Mensagem" to "chat", "E-mail" to "mail", "Telefone" to "phone", "Notificação" to "bell", "Compartilhar" to "share", "Megafone" to "megaphone"),
+            "Calendário" to listOf("Calendário" to "calendar", "Relógio" to "clock", "Alarme" to "alarm", "Cronômetro" to "stopwatch", "Data" to "date", "Agenda" to "agenda"),
+            "Tecnologia" to listOf("Engrenagem" to "gear", "Celular" to "phone", "Computador" to "monitor", "Wi-Fi" to "wifi", "Bateria" to "battery", "Chip" to "chip"),
+            "Alertas" to listOf("Atenção" to "warning", "Informação" to "info", "Ajuda" to "help", "Bloqueado" to "lock", "Desbloqueado" to "unlock", "Escudo" to "shield"),
+            "Natureza" to listOf("Folha" to "leaf", "Nuvem" to "cloud", "Chuva" to "rain", "Lua" to "moon", "Árvore" to "tree", "Gota" to "drop"),
+            "Desenho" to listOf("Lápis" to "pencil", "Pincel" to "brush", "Borracha" to "eraser", "Paleta" to "palette", "Régua" to "ruler", "Tesoura" to "scissors"),
+            "Organização" to listOf("Grade" to "grid", "Lista" to "list", "Tabela" to "table", "Etiqueta" to "tag", "Filtro" to "filter", "Ordenar" to "sort")
         )
+        val vectorCategories = vectorGalleryCategories.mapValues { (_, items) -> items.joinToString(" ") { it.first } }
         val kaomojiCategories = linkedMapOf(
             "Carinhosos" to "(｡♥‿♥｡)|(づ｡◕‿‿◕｡)づ|(っ˘з(˘⌣˘ )|(♡˙︶˙♡)|(｡･ω･｡)",
             "Reações" to "¯\\_(ツ)_/¯|(¬‿¬)|(・_・ヾ|(⊙_⊙)|(ﾟДﾟ;)|(；￣Д￣)",
@@ -1686,6 +1700,52 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
 
+        if (characterCollection == "Vetores") {
+            val items = vectorGalleryCategories[selectedCharacterCategory].orEmpty()
+            val vectorScroll = ScrollView(this).apply {
+                isFillViewport = true
+                isVerticalScrollBarEnabled = true
+            }
+            val vectorGrid = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4), dp(5), dp(4), dp(8))
+            }
+            items.chunked(3).forEach { group ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                group.forEach { (label, kind) ->
+                    val cell = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(dp(3), dp(5), dp(3), dp(5))
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor(panelPalette.second))
+                            cornerRadius = dp(8).toFloat()
+                        }
+                        isClickable = false
+                        isFocusable = false
+                        layoutParams = LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+                            setMargins(dp(3), dp(3), dp(3), dp(3))
+                        }
+                    }
+                    cell.addView(createVectorPreview(kind), LinearLayout.LayoutParams(dp(38), dp(38)))
+                    cell.addView(TextView(this).apply {
+                        text = label
+                        textSize = 9f
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                        setTextColor(panelTextColor)
+                        setPadding(0, dp(3), 0, 0)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    row.addView(cell)
+                }
+                repeat(3 - group.size) { row.addView(View(this), LinearLayout.LayoutParams(0, dp(82), 1f)) }
+                vectorGrid.addView(row)
+            }
+            vectorScroll.addView(vectorGrid)
+            keysContainer.addView(vectorScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            return
+        }
+
         val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = true }
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(5), dp(2), dp(5)) }
         if (chars.isEmpty()) {
@@ -1725,6 +1785,101 @@ class SuperKeyboardService : InputMethodService() {
         }
         scroll.addView(grid)
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    // Pré-visualizações vetoriais decorativas: não recebem toque e não executam ações.
+    private fun createVectorPreview(kind: String): View = object : View(this@SuperKeyboardService) {
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = stroke.color
+            style = Paint.Style.FILL
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val save = canvas.save()
+            val scale = minOf(width, height) / 100f
+            canvas.translate((width - 100f * scale) / 2f, (height - 100f * scale) / 2f)
+            canvas.scale(scale, scale)
+            val p = Path()
+            fun line(x1: Float, y1: Float, x2: Float, y2: Float) = canvas.drawLine(x1, y1, x2, y2, stroke)
+            fun circle(x: Float, y: Float, r: Float) = canvas.drawCircle(x, y, r, stroke)
+            fun rect(l: Float, t: Float, r: Float, b: Float, radius: Float = 5f) = canvas.drawRoundRect(l, t, r, b, radius, radius, stroke)
+            when (kind) {
+                "arrow", "arrow-double", "arrow-diagonal", "arrow-curve" -> {
+                    if (kind == "arrow-curve") {
+                        p.moveTo(22f, 72f); p.cubicTo(22f, 24f, 72f, 20f, 76f, 58f); canvas.drawPath(p, stroke)
+                        line(62f, 48f, 76f, 60f); line(76f, 60f, 88f, 46f)
+                    } else {
+                        val x1 = if (kind == "arrow-diagonal") 24f else 16f
+                        val y1 = if (kind == "arrow-diagonal") 76f else 50f
+                        val x2 = if (kind == "arrow-diagonal") 76f else 84f
+                        val y2 = if (kind == "arrow-diagonal") 24f else 50f
+                        line(x1, y1, x2, y2); line(x2 - 20f, y2 - 16f, x2, y2); line(x2, y2, x2 - 20f, y2 + 16f)
+                        if (kind == "arrow-double") { line(x2, y2, x1, y1); line(x1 + 20f, y1 - 16f, x1, y1); line(x1, y1, x1 + 20f, y1 + 16f) }
+                    }
+                }
+                "circle", "target", "rosette" -> { circle(50f, 50f, 34f); if (kind != "circle") { circle(50f, 50f, 19f); circle(50f, 50f, 5f) } }
+                "square", "rectangle", "frame", "process" -> rect(17f, 25f, 83f, 75f, if (kind == "square") 3f else 8f)
+                "diamond", "decision" -> { p.moveTo(50f, 12f); p.lineTo(88f, 50f); p.lineTo(50f, 88f); p.lineTo(12f, 50f); p.close(); canvas.drawPath(p, stroke) }
+                "triangle" -> { p.moveTo(50f, 14f); p.lineTo(88f, 82f); p.lineTo(12f, 82f); p.close(); canvas.drawPath(p, stroke) }
+                "hexagon" -> { p.moveTo(28f, 15f); p.lineTo(72f, 15f); p.lineTo(91f, 50f); p.lineTo(72f, 85f); p.lineTo(28f, 85f); p.lineTo(9f, 50f); p.close(); canvas.drawPath(p, stroke) }
+                "star", "sparkle" -> { p.moveTo(50f, 8f); p.lineTo(60f, 38f); p.lineTo(91f, 39f); p.lineTo(66f, 57f); p.lineTo(75f, 88f); p.lineTo(50f, 69f); p.lineTo(25f, 88f); p.lineTo(34f, 57f); p.lineTo(9f, 39f); p.lineTo(40f, 38f); p.close(); canvas.drawPath(p, stroke); if (kind == "sparkle") { line(50f, 0f, 50f, 100f); line(0f, 50f, 100f, 50f) } }
+                "sun", "flower" -> { circle(50f, 50f, 20f); for (a in 0 until 8) { val angle = Math.PI * a / 4; val x = 50f + kotlin.math.cos(angle).toFloat() * 36f; val y = 50f + kotlin.math.sin(angle).toFloat() * 36f; if (kind == "flower") circle(x, y, 10f) else { val x1 = 50f + kotlin.math.cos(angle).toFloat() * 27f; val y1 = 50f + kotlin.math.sin(angle).toFloat() * 27f; line(x1, y1, x, y) } } }
+                "check" -> { line(18f, 52f, 40f, 74f); line(40f, 74f, 84f, 25f) }
+                "cross" -> { line(24f, 24f, 76f, 76f); line(76f, 24f, 24f, 76f) }
+                "plus", "plus-minus" -> { line(50f, 18f, 50f, 82f); line(18f, 50f, 82f, 50f); if (kind == "plus-minus") line(65f, 82f, 90f, 82f) }
+                "minus" -> line(18f, 50f, 82f, 50f)
+                "heart" -> { p.moveTo(50f, 82f); p.cubicTo(5f, 52f, 12f, 18f, 36f, 24f); p.cubicTo(46f, 26f, 50f, 38f, 50f, 38f); p.cubicTo(62f, 14f, 91f, 23f, 88f, 47f); p.cubicTo(86f, 61f, 67f, 75f, 50f, 82f); canvas.drawPath(p, stroke) }
+                "bookmark" -> { p.moveTo(28f, 15f); p.lineTo(72f, 15f); p.lineTo(72f, 86f); p.lineTo(50f, 68f); p.lineTo(28f, 86f); p.close(); canvas.drawPath(p, stroke) }
+                "equals" -> { line(22f, 40f, 78f, 40f); line(22f, 60f, 78f, 60f) }
+                "divide" -> { line(20f, 50f, 80f, 50f); canvas.drawCircle(50f, 25f, 5f, fill); canvas.drawCircle(50f, 75f, 5f, fill) }
+                "multiply" -> { line(25f, 25f, 75f, 75f); line(75f, 25f, 25f, 75f) }
+                "infinity" -> { p.moveTo(50f, 50f); p.cubicTo(12f, 5f, 5f, 80f, 50f, 50f); p.cubicTo(95f, 20f, 88f, 95f, 50f, 50f); canvas.drawPath(p, stroke) }
+                "root" -> { p.moveTo(12f, 55f); p.lineTo(30f, 72f); p.lineTo(48f, 20f); p.lineTo(88f, 20f); canvas.drawPath(p, stroke) }
+                "parentheses", "brackets", "braces", "quotes" -> { p.moveTo(40f, 15f); p.quadTo(18f, 50f, 40f, 85f); p.moveTo(60f, 15f); p.quadTo(82f, 50f, 60f, 85f); canvas.drawPath(p, stroke) }
+                "node", "network", "hierarchy", "connector" -> { circle(50f, 20f, 9f); circle(20f, 78f, 9f); circle(80f, 78f, 9f); line(50f, 29f, 20f, 69f); line(50f, 29f, 80f, 69f); if (kind == "network") { circle(50f, 78f, 8f); line(29f, 78f, 42f, 78f); line(58f, 78f, 71f, 78f) } }
+                "blocks", "layers" -> { rect(15f, 15f, 65f, 55f); rect(35f, 40f, 85f, 80f) }
+                "chart-bar", "spreadsheet" -> { line(15f, 85f, 88f, 85f); rect(22f, 55f, 35f, 84f); rect(45f, 35f, 58f, 84f); rect(68f, 18f, 81f, 84f) }
+                "chart-line", "trend" -> { line(15f, 85f, 15f, 15f); line(15f, 85f, 88f, 85f); p.moveTo(20f, 70f); p.lineTo(42f, 52f); p.lineTo(58f, 61f); p.lineTo(82f, 25f); canvas.drawPath(p, stroke) }
+                "chart-pie", "progress" -> { canvas.drawArc(15f, 15f, 85f, 85f, -90f, 260f, false, stroke); line(50f, 50f, 50f, 15f); line(50f, 50f, 84f, 50f) }
+                "file", "document", "pdf", "text-lines", "clipboard" -> { rect(25f, 12f, 75f, 88f); line(36f, 35f, 64f, 35f); line(36f, 50f, 64f, 50f); line(36f, 65f, 60f, 65f) }
+                "folder" -> { p.moveTo(12f, 30f); p.lineTo(42f, 30f); p.lineTo(50f, 40f); p.lineTo(88f, 40f); p.lineTo(84f, 78f); p.lineTo(16f, 78f); p.close(); canvas.drawPath(p, stroke) }
+                "play" -> { p.moveTo(32f, 18f); p.lineTo(78f, 50f); p.lineTo(32f, 82f); p.close(); canvas.drawPath(p, stroke) }
+                "pause" -> { rect(28f, 20f, 42f, 80f); rect(58f, 20f, 72f, 80f) }
+                "stop" -> rect(22f, 22f, 78f, 78f)
+                "image" -> { rect(12f, 18f, 88f, 82f); circle(35f, 38f, 7f); p.moveTo(18f, 74f); p.lineTo(43f, 50f); p.lineTo(57f, 64f); p.lineTo(70f, 48f); p.lineTo(84f, 70f); canvas.drawPath(p, stroke) }
+                "audio" -> { line(25f, 40f, 45f, 40f); line(45f, 25f, 45f, 75f); line(45f, 25f, 78f, 15f); line(45f, 75f, 78f, 65f); line(78f, 15f, 78f, 65f) }
+                "video" -> { rect(12f, 25f, 88f, 75f); p.moveTo(43f, 38f); p.lineTo(65f, 50f); p.lineTo(43f, 62f); p.close(); canvas.drawPath(p, stroke) }
+                "pin" -> { p.moveTo(50f, 88f); p.cubicTo(18f, 50f, 22f, 20f, 50f, 20f); p.cubicTo(78f, 20f, 82f, 50f, 50f, 88f); canvas.drawPath(p, stroke); circle(50f, 45f, 10f) }
+                "map", "route" -> { rect(10f, 18f, 90f, 82f); line(37f, 18f, 37f, 82f); line(64f, 18f, 64f, 82f); p.moveTo(18f, 65f); p.lineTo(30f, 42f); p.lineTo(50f, 55f); p.lineTo(76f, 30f); canvas.drawPath(p, stroke) }
+                "globe", "compass" -> { circle(50f, 50f, 36f); canvas.drawOval(34f, 14f, 66f, 86f, stroke); line(14f, 50f, 86f, 50f); line(22f, 32f, 78f, 32f); line(22f, 68f, 78f, 68f) }
+                "chat", "mail", "bell", "megaphone", "share" -> { rect(12f, 20f, 88f, 70f); line(28f, 40f, 70f, 40f); line(28f, 53f, 58f, 53f); if (kind == "share") { circle(24f, 25f, 6f); circle(76f, 25f, 6f); circle(50f, 78f, 6f); line(30f, 29f, 45f, 70f); line(70f, 29f, 55f, 70f) } }
+                "calendar", "date", "agenda" -> { rect(15f, 20f, 85f, 84f); line(15f, 38f, 85f, 38f); line(32f, 12f, 32f, 28f); line(68f, 12f, 68f, 28f); line(32f, 52f, 42f, 52f); line(58f, 52f, 68f, 52f); line(32f, 68f, 42f, 68f) }
+                "clock", "alarm", "stopwatch" -> { circle(50f, 54f, 32f); line(50f, 54f, 50f, 32f); line(50f, 54f, 68f, 64f); line(42f, 12f, 58f, 12f) }
+                "gear" -> { circle(50f, 50f, 22f); circle(50f, 50f, 8f); for (a in 0 until 8) { val angle = Math.PI * a / 4; val x1 = 50f + kotlin.math.cos(angle).toFloat() * 27f; val y1 = 50f + kotlin.math.sin(angle).toFloat() * 27f; val x2 = 50f + kotlin.math.cos(angle).toFloat() * 39f; val y2 = 50f + kotlin.math.sin(angle).toFloat() * 39f; line(x1, y1, x2, y2) } }
+                "monitor", "phone" -> { rect(18f, 18f, 82f, 72f); line(40f, 83f, 60f, 83f); line(50f, 72f, 50f, 83f) }
+                "wifi" -> { p.moveTo(12f, 35f); p.quadTo(50f, 0f, 88f, 35f); p.moveTo(27f, 52f); p.quadTo(50f, 30f, 73f, 52f); p.moveTo(42f, 68f); p.quadTo(50f, 60f, 58f, 68f); canvas.drawPath(p, stroke); circle(50f, 82f, 3f) }
+                "battery", "chip" -> { rect(18f, 28f, 82f, 76f); rect(82f, 42f, 90f, 62f); for (x in 30..70 step 20) { line(x.toFloat(), 18f, x.toFloat(), 28f); line(x.toFloat(), 76f, x.toFloat(), 86f) } }
+                "warning", "info", "help" -> { p.moveTo(50f, 12f); p.lineTo(90f, 84f); p.lineTo(10f, 84f); p.close(); canvas.drawPath(p, stroke); line(50f, 35f, 50f, 58f); circle(50f, 70f, 2f) }
+                "lock", "unlock", "shield" -> { rect(20f, 42f, 80f, 86f); p.moveTo(32f, 42f); p.lineTo(32f, 30f); p.quadTo(50f, 5f, 68f, 30f); p.lineTo(68f, 42f); canvas.drawPath(p, stroke) }
+                "leaf", "tree", "mountain" -> { p.moveTo(18f, 78f); p.cubicTo(18f, 25f, 72f, 10f, 84f, 18f); p.cubicTo(88f, 72f, 48f, 92f, 18f, 78f); p.close(); canvas.drawPath(p, stroke); line(22f, 76f, 70f, 30f) }
+                "cloud", "rain", "moon", "drop" -> { p.moveTo(22f, 66f); p.cubicTo(4f, 42f, 24f, 25f, 40f, 34f); p.cubicTo(50f, 5f, 82f, 22f, 78f, 47f); p.cubicTo(98f, 55f, 85f, 75f, 70f, 75f); p.lineTo(28f, 75f); p.close(); canvas.drawPath(p, stroke) }
+                "pencil", "brush", "eraser", "ruler", "scissors" -> { p.moveTo(22f, 76f); p.lineTo(68f, 30f); p.lineTo(82f, 44f); p.lineTo(36f, 90f); p.close(); canvas.drawPath(p, stroke); line(18f, 88f, 35f, 85f) }
+                "palette" -> { circle(50f, 50f, 36f); canvas.drawCircle(36f, 38f, 5f, fill); canvas.drawCircle(58f, 30f, 5f, fill); canvas.drawCircle(70f, 52f, 5f, fill); }
+                "grid", "table", "blocks" -> { rect(15f, 15f, 85f, 85f); line(38f, 15f, 38f, 85f); line(62f, 15f, 62f, 85f); line(15f, 38f, 85f, 38f); line(15f, 62f, 85f, 62f) }
+                "list" -> { for (y in listOf(28f, 50f, 72f)) { circle(22f, y, 3f); line(34f, y, 82f, y) } }
+                "tag" -> { p.moveTo(12f, 28f); p.lineTo(58f, 28f); p.lineTo(88f, 58f); p.lineTo(58f, 88f); p.lineTo(12f, 88f); p.close(); canvas.drawPath(p, stroke); circle(30f, 46f, 4f) }
+                "filter", "sort" -> { line(15f, 25f, 85f, 25f); line(25f, 50f, 75f, 50f); line(38f, 75f, 62f, 75f) }
+                else -> { circle(50f, 50f, 32f); line(20f, 50f, 80f, 50f); line(50f, 20f, 50f, 80f) }
+            }
+            canvas.restoreToCount(save)
+        }
     }
 
     private fun playVibrationFeedback(view: View? = null): Boolean {
