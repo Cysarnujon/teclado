@@ -1,0 +1,72 @@
+# Teclado Pro — Modo Oficina Reliability Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make Modo Oficina profile/backup restoration deterministic and prevent users from silently losing pending keyboard-layout edits.
+
+**Architecture:** Keep deterministic rules in the pure Kotlin policy/editor helpers and make the Android service delegate to those rules. Restore must distinguish user-managed profile/layout collections from ordinary preferences, then reload the service's cached state before rendering. Layout UI must reuse the tested row-move operation and retain an uncommitted editing session when reopened.
+
+**Tech Stack:** Kotlin, Android SharedPreferences, Android InputMethodService, JUnit 4, GitHub Actions.
+
+**Spec:** `docs/MODO_OFICINA_AUDITORIA_E_PLANO.md`
+
+## Global Constraints
+
+- Work only on `main`; do not create branches or merge.
+- Preserve the 100 TTF files and the existing keyboard service/settings.
+- Do not add vector libraries or vector ZIP resources.
+- Do not change typing behavior or add controls above the letter keys.
+- Do not delete files, branches, or publish releases.
+- Verify unit tests and Release APK build through GitHub Actions.
+
+## Review Focus
+
+- Applying a profile removes stale ordinary preferences without deleting profile definitions or named layouts.
+- Full backup restoration can replace managed profile/layout collections while retaining sensitive credentials.
+- Profile snapshots do not recursively contain the profile registry or named layout archive.
+- Moving a selected key to another row uses the same validated operation as drag-and-drop and marks the edit pending.
+- Reopening the editor preserves pending rows and pending changes; explicit discard remains deliberate.
+
+---
+
+### Task 1: Deterministic preference restoration
+
+**Files:**
+- Modify: `WorkshopConfigPolicy.kt`
+- Modify: `SuperKeyboardService.kt`
+- Modify: `WorkshopBackupActivity.kt`
+- Test: `tests/WorkshopConfigPolicyTest.kt`
+
+**Interfaces:**
+- Produces `WorkshopConfigPolicy.isProfileManagedKey(key: String): Boolean`.
+- Produces `WorkshopConfigPolicy.keysToRemove(existingKeys: Set<String>, importedKeys: Set<String>, preserveProfileData: Boolean): Set<String>`.
+
+- [ ] Add tests proving stale preferences are removed, profile/layout stores are retained for profile application, full restore can replace those stores, and sensitive keys are never removed.
+- [ ] Run the policy tests and confirm the missing API fails compilation.
+- [ ] Implement the tested policy and use it in both service-level profile/clipboard restore and file backup restore.
+- [ ] Save profile snapshots without profile registry/named-layout archive data.
+- [ ] Reload keyboard, palette, toolbar, and suggestion state after applying a profile.
+- [ ] Run the full unit-test suite and Release build.
+
+### Task 2: Safe layout-editor session handling
+
+**Files:**
+- Modify: `WorkshopLayoutEditor.kt`
+- Modify: `SuperKeyboardService.kt`
+- Test: `tests/WorkshopLayoutEditorTest.kt`
+
+**Interfaces:**
+- Reuse `WorkshopLayoutEditor.move(...)` for the selected-key row-move action.
+- Add a pure `shouldResumeSession(hasPendingChanges: Boolean): Boolean` decision used by the editor entry point.
+
+- [ ] Add tests for appending a selected key to another row and resuming only a pending session.
+- [ ] Run the editor tests and confirm the new session decision fails before implementation.
+- [ ] Implement session preservation, pending-state updates, and explicit confirmation before discarding edits.
+- [ ] Run the full unit-test suite and Release build.
+
+### Task 3: Final audit
+
+- [ ] Compare changed files with this plan and the existing Modo Oficina acceptance criteria.
+- [ ] Confirm the 100-font build guard remains unchanged.
+- [ ] Inspect GitHub Actions test/build logs and the generated Release artifact.
+- [ ] Report device-only validation limits honestly; do not claim manual Android interaction was tested without a device.
