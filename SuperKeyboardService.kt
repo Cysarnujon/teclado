@@ -192,6 +192,7 @@ class SuperKeyboardService : InputMethodService() {
     private var layoutEditorLayer = 0
     private var layoutEditorRows = mutableListOf<MutableList<String>>()
     private val pendingKeyLayouts = mutableMapOf<Int, MutableList<MutableList<String>>>()
+    private val layoutEditorCustomKeyActions = mutableMapOf<String, WorkshopCustomKeyAction>()
     private val layoutEditorHistory = WorkshopLayoutHistory()
     private var selectedLayoutPosition: Pair<Int, Int>? = null
     private var keyVibrationEnabled = true
@@ -2037,6 +2038,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun onKeyTap(key: String) {
         if (key != "ESPAÇO") lastSpaceTapTime = 0L
+        if (executeCustomKeyAction(key)) return
         when (key) {
             "⇧", "⇪", "SHIFT" -> {
                 shiftState = (shiftState + 1) % 3
@@ -4940,6 +4942,18 @@ class SuperKeyboardService : InputMethodService() {
             layoutEditorOriginalLayer = keyLayer
             layoutEditorLayer = keyLayer.coerceIn(0, 4)
             pendingKeyLayouts.clear()
+            layoutEditorCustomKeyActions.clear()
+            val savedCustomActions = extraToolbarObject("workshop_custom_key_actions_v1")
+            val savedActionKeys = savedCustomActions.keys()
+            while (savedActionKeys.hasNext()) {
+                val customKey = savedActionKeys.next()
+                val entry = savedCustomActions.optJSONObject(customKey) ?: continue
+                val type = entry.optString("type")
+                val value = entry.optString("value")
+                if (type in WorkshopCustomKeyPolicy.supportedTypes) {
+                    layoutEditorCustomKeyActions[customKey] = WorkshopCustomKeyAction(type, value)
+                }
+            }
             layoutEditorWidths.clear()
             layoutEditorWidths.putAll(customKeyWidths)
             layoutEditorHeights.clear()
@@ -5094,6 +5108,7 @@ class SuperKeyboardService : InputMethodService() {
         control("Ajustar altura da tecla selecionada") { adjustSelectedKeySize(width = false) }
         control("Salvar como layout personalizado") { saveNamedKeyLayout() }
         control("Meus layouts salvos") { showSavedKeyLayouts() }
+        control("Adicionar tecla personalizada") { showAddCustomKeyDialog() }
         control("Restaurar disposição original do Gboard") { restoreOriginalKeyLayout() }
         control("Aplicar alterações") { applyKeyLayoutChanges() }
         control("Voltar às configurações") {
@@ -5120,6 +5135,126 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun showAddCustomKeyDialog() {
+        if (layoutEditorRows.isEmpty()) layoutEditorRows.add(mutableListOf())
+        val labels = listOf(
+            "Inserir texto", "Espaço", "Apagar", "Enter", "Shift",
+            "Mudar camada", "Cursor à esquerda", "Cursor à direita", "Executar macro"
+        )
+        val actionTypes = listOf(
+            "insert_text", "space", "backspace", "enter", "shift",
+            "layer", "cursor_left", "cursor_right", "macro"
+        )
+        val labelInput = EditText(this).apply {
+            hint = "Rótulo da tecla (máx. 12 caracteres)"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(12))
+            setSingleLine(true)
+        }
+        val actionSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@SuperKeyboardService,
+                android.R.layout.simple_spinner_dropdown_item,
+                labels
+            )
+        }
+        val valueInput = EditText(this).apply {
+            hint = "Texto, camada (0 a 4) ou nome da macro"
+            setSingleLine(true)
+        }
+        val rowSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@SuperKeyboardService,
+                android.R.layout.simple_spinner_dropdown_item,
+                layoutEditorRows.indices.map { "Fileira ${it + 1}" }
+            )
+            setSelection((selectedLayoutPosition?.first ?: layoutEditorRows.lastIndex)
+                .coerceIn(layoutEditorRows.indices))
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+            addView(labelInput)
+            addView(TextView(this@SuperKeyboardService).apply {
+                text = "Ação da tecla"; textSize = 12f; setPadding(0, dp(8), 0, 0)
+            })
+            addView(actionSpinner)
+            addView(valueInput)
+            addView(TextView(this@SuperKeyboardService).apply {
+                text = "Adicionar na fileira"; textSize = 12f; setPadding(0, dp(8), 0, 0)
+            })
+            addView(rowSpinner)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Criar tecla personalizada")
+            .setMessage("A tecla será adicionada à prévia e só ficará ativa depois de Aplicar alterações.")
+            .setView(form)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Adicionar", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val label = WorkshopCustomKeyPolicy.normalizeLabel(labelInput.text.toString())
+                        val action = WorkshopCustomKeyAction(
+                            actionTypes[actionSpinner.selectedItemPosition.coerceIn(actionTypes.indices)],
+                            valueInput.text.toString().trim()
+                        )
+                        val error = WorkshopCustomKeyPolicy.validationError(
+                            label,
+                            action,
+                            layoutEditorRows.flatten().toSet()
+                        )
+                        if (error != null) {
+                            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        val targetRow = rowSpinner.selectedItemPosition.coerceIn(layoutEditorRows.indices)
+                        layoutEditorHistory.record(captureLayoutEditorSnapshot())
+                        layoutEditorRows[targetRow].add(label)
+                        layoutEditorCustomKeyActions[label] = action
+                        selectedLayoutPosition = targetRow to (layoutEditorRows[targetRow].lastIndex)
+                        layoutEditorHasPendingChanges = true
+                        dialog.dismiss()
+                        renderKeyLayoutEditor()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun executeCustomKeyAction(key: String): Boolean {
+        val entry = extraToolbarObject("workshop_custom_key_actions_v1").optJSONObject(key) ?: return false
+        val value = entry.optString("value")
+        when (entry.optString("type")) {
+            "insert_text" -> {
+                if (value.isBlank()) return false
+                commitTypedText(value)
+                updateSuggestions()
+            }
+            "space" -> commitSpaceWithCorrection()
+            "backspace" -> {
+                currentInputConnection?.deleteSurroundingText(1, 0)
+                updateSuggestions()
+            }
+            "enter" -> handleEnterKey()
+            "shift" -> {
+                shiftState = (shiftState + 1) % 3
+                renderKeyboardKeys()
+            }
+            "layer" -> {
+                keyLayer = value.toIntOrNull()?.coerceIn(0, 4) ?: return false
+                renderKeyboardKeys()
+            }
+            "cursor_left" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
+            "cursor_right" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "macro" -> {
+                if (value.isBlank()) return false
+                runWorkshopMacro(value)
+            }
+            else -> return false
+        }
+        return true
     }
 
     private fun captureLayoutEditorSnapshot() = WorkshopLayoutSnapshot(
@@ -5350,6 +5485,18 @@ class SuperKeyboardService : InputMethodService() {
             .setPositiveButton("Aplicar alterações") { _, _ ->
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
                 pendingKeyLayouts.forEach { (layer, rows) -> saveCustomKeyRows(layer, rows) }
+                val usedKeys = (0..4).flatMap { layer ->
+                    (pendingKeyLayouts[layer] ?: loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)).flatten()
+                }.toSet()
+                val customActionsJson = org.json.JSONObject()
+                layoutEditorCustomKeyActions.filterKeys { it in usedKeys }.forEach { (key, action) ->
+                    customActionsJson.put(
+                        key,
+                        org.json.JSONObject().put("type", action.type).put("value", action.value)
+                    )
+                }
+                getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+                    .putString("workshop_custom_key_actions_v1", customActionsJson.toString()).apply()
                 customKeyWidths.clear()
                 customKeyWidths.putAll(layoutEditorWidths)
                 customKeyHeights.clear()
