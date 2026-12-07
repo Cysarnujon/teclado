@@ -1501,8 +1501,21 @@ class SuperKeyboardService : InputMethodService() {
                                 val distance = path.zipWithNext().sumOf { kotlin.math.hypot((it.second.x-it.first.x).toDouble(),(it.second.y-it.first.y).toDouble()) }
                                 val swiped = letterKey && keyLayer == 0 && path.size >= 4 &&
                                     distance > dp(workshopGestureValue("swipe_distance_dp"))
+                                val directionalAlternative = if (letterKey && keyLayer == 0 && path.size >= 2 && !swiped) {
+                                    val first = path.first()
+                                    val last = path.last()
+                                    UnexpectedGestureEngine.resolve(
+                                        key, first.x, first.y, last.x, last.y, dp(24).toFloat()
+                                    )
+                                } else null
                                 v.isPressed = false
-                                if (swiped) {
+                                if (directionalAlternative != null) {
+                                    val value = if (shiftState > 0) directionalAlternative.replaceFirstChar { it.uppercase() } else directionalAlternative
+                                    commitTypedText(value)
+                                    shiftState = 0
+                                    renderKeyboardKeys()
+                                    updateSuggestions()
+                                } else if (swiped) {
                                     val word = decodeSwipePath(path)
                                     if (word.length >= 2) {
                                         commitTypedText(if (shiftState > 0) word.replaceFirstChar { it.uppercase() } else word)
