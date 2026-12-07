@@ -57,7 +57,7 @@ internal object WorkshopAccessoryLayoutCodec {
                 }
                 val actionJson = itemJson.optJSONObject("action") ?: error("O item '${itemId}' não possui uma ação.")
                 val action = WorkshopAccessoryAction(actionJson.optString("type").trim(), actionJson.optString("value"))
-                val actionError = WorkshopCustomKeyPolicy.validationError(label, action, emptySet())
+                val actionError = WorkshopCustomKeyPolicy.validationError(label, WorkshopCustomKeyAction(action.type, action.value), emptySet())
                 require(actionError == null) { actionError ?: "Ação inválida." }
                 val width = itemJson.optDouble("width", 1.0).toFloat()
                 require(width.isFinite() && width in 0.5f..3f) {
