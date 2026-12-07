@@ -23,7 +23,7 @@ internal object WorkshopCustomKeyPolicy {
         val normalized = normalizeLabel(label)
         if (normalized.isBlank()) return "Informe um rótulo para a tecla."
         if (normalized.length > 12) return "O rótulo pode ter no máximo 12 caracteres."
-        if (normalized.any { it.isWhitespace() || it == '\\n' || it == '\\r' }) {
+        if (normalized.any { it.isWhitespace() }) {
             return "O rótulo não pode conter espaços ou quebras de linha."
         }
         if (existingKeys.any { it.equals(normalized, ignoreCase = true) }) {
