@@ -103,9 +103,11 @@ internal object WorkshopLayoutPackageCodec {
         val actions = linkedMapOf<String, WorkshopCustomKeyAction>()
         val actionKeys = actionsObject.keys()
         while (actionKeys.hasNext()) {
-            val key = KeyboardLayoutRowsCodec.normalizeKey(actionKeys.next().trim())
+            val rawKey = actionKeys.next().trim()
+            val key = KeyboardLayoutRowsCodec.normalizeKey(rawKey)
             require(key in allKeys) { "A ação personalizada '$key' não corresponde a nenhuma tecla do pacote." }
-            val item = actionsObject.optJSONObject(key)
+            require(key !in actions) { "Há ações duplicadas para a tecla '$key' após normalização." }
+            val item = actionsObject.optJSONObject(rawKey)
                 ?: throw IllegalArgumentException("Ação personalizada inválida para '$key'.")
             val action = WorkshopCustomKeyAction(item.optString("type"), item.optString("value"))
             val error = WorkshopCustomKeyPolicy.validationError(key, action, emptySet())
