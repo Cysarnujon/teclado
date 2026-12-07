@@ -69,7 +69,9 @@ jobs:
           cp KeyboardLayoutRowsCatalog.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCatalog.kt
           cp RibbonCommandCatalog.kt app/src/main/java/com/meueditor/app/RibbonCommandCatalog.kt
           cp SuperKeyboardService.kt app/src/main/java/com/meueditor/app/SuperKeyboardService.kt
+          cp UnexpectedGestureEngine.kt app/src/main/java/com/meueditor/app/UnexpectedGestureEngine.kt
           mkdir -p app/src/test/java/com/meueditor/app
+          cp tests/UnexpectedGestureEngineTest.kt app/src/test/java/com/meueditor/app/UnexpectedGestureEngineTest.kt
           cp tests/WorkshopPaletteCatalogTest.kt app/src/test/java/com/meueditor/app/WorkshopPaletteCatalogTest.kt
           cp tests/WorkshopMacroEngineTest.kt app/src/test/java/com/meueditor/app/WorkshopMacroEngineTest.kt
           cp tests/WorkshopConfigPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopConfigPolicyTest.kt
