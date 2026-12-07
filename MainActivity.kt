@@ -91,7 +91,11 @@ class MainActivity : AppCompatActivity() {
             imm.showInputMethodPicker()
         })
 
-        body.addView(makeActionBtn("3. Abrir Conversor Universal de Arquivos (⇄)", "#1E3A5F") {
+        body.addView(makeActionBtn("3. Modo Oficina — Personalizar teclado", "#2563EB") {
+            startActivity(Intent(this, WorkshopActivity::class.java))
+        })
+
+        body.addView(makeActionBtn("4. Abrir Conversor Universal de Arquivos (⇄)", "#1E3A5F") {
             startActivity(Intent(this, ConverterActivity::class.java))
         })
 
