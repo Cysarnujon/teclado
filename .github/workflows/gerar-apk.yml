@@ -65,6 +65,7 @@ jobs:
           cp WorkshopDiagnostics.kt app/src/main/java/com/meueditor/app/WorkshopDiagnostics.kt
           cp WorkshopBackupIntegrity.kt app/src/main/java/com/meueditor/app/WorkshopBackupIntegrity.kt
           cp WorkshopBackupActivity.kt app/src/main/java/com/meueditor/app/WorkshopBackupActivity.kt
+          cp WorkshopActivity.kt app/src/main/java/com/meueditor/app/WorkshopActivity.kt
           cp WorkshopLayoutEditor.kt app/src/main/java/com/meueditor/app/WorkshopLayoutEditor.kt
           cp WorkshopLayoutPackage.kt app/src/main/java/com/meueditor/app/WorkshopLayoutPackage.kt
           cp WorkshopCustomKeyPolicy.kt app/src/main/java/com/meueditor/app/WorkshopCustomKeyPolicy.kt
@@ -180,6 +181,10 @@ jobs:
                   </activity>
                   <activity
                       android:name=".ConverterActivity"
+                      android:exported="false"
+                      android:windowSoftInputMode="adjustResize" />
+                  <activity
+                      android:name=".WorkshopActivity"
                       android:exported="false"
                       android:windowSoftInputMode="adjustResize" />
                   <activity
