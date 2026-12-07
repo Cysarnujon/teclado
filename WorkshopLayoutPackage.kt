@@ -137,7 +137,7 @@ internal object WorkshopLayoutPackageCodec {
             val number = value.toInt()
             require(number in min..max) { "$label de '$key' deve ficar entre $min e $max." }
             val layerPrefix = key.substringBefore('|', "")
-            require(layerPrefix.isEmpty() || layerPrefix.toIntOrNull() in 0..4) {
+            require(layerPrefix.isEmpty() || layerPrefix.toIntOrNull()?.let { it in 0..4 } == true) {
                 "Camada inválida na dimensão '$key'."
             }
             result[key] = number
