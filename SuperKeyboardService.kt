@@ -5438,6 +5438,8 @@ class SuperKeyboardService : InputMethodService() {
         control("Ajustar altura da tecla selecionada") { adjustSelectedKeySize(width = false) }
         control("Salvar como layout personalizado") { saveNamedKeyLayout() }
         control("Meus layouts salvos") { showSavedKeyLayouts() }
+        control("Exportar pacote JSON") { exportWorkshopLayoutPackage() }
+        control("Importar pacote JSON") { importWorkshopLayoutPackage() }
         control("Adicionar tecla personalizada") { showAddCustomKeyDialog() }
         control("Editar ação da tecla personalizada") { editSelectedCustomKeyAction() }
         control("Remover tecla personalizada") { removeSelectedCustomKey() }
@@ -5843,6 +5845,80 @@ class SuperKeyboardService : InputMethodService() {
                         .setPositiveButton("Substituir") { _, _ -> persist() }.show()
                 } else persist()
             }.show()
+    }
+
+    /** Exporta as cinco camadas e suas dimensões/ações em um pacote JSON portátil. */
+    private fun exportWorkshopLayoutPackage() {
+        pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
+        val layers = (0..4).associateWith { layer ->
+            (pendingKeyLayouts[layer] ?: loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer))
+                .map { it.toList() }
+        }
+        val json = WorkshopLayoutPackageCodec.encode(
+            "Teclado Pro · ${keyboardLayout}",
+            layers,
+            layoutEditorWidths.toMap(),
+            layoutEditorHeights.toMap(),
+            layoutEditorCustomKeyActions.toMap()
+        )
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Layout Teclado Pro", json))
+        Toast.makeText(this, "Pacote JSON copiado. Você pode compartilhar ou guardar o texto.", Toast.LENGTH_LONG).show()
+    }
+
+    /** Importa somente após validar o pacote; os dados entram como prévia pendente. */
+    private fun importWorkshopLayoutPackage() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clipboardText = runCatching {
+            clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        }.getOrDefault("")
+        val input = EditText(this).apply {
+            hint = "Cole aqui o pacote JSON exportado..."
+            setText(clipboardText.takeIf { it.contains(WorkshopLayoutPackageCodec.FORMAT) }.orEmpty())
+            minLines = 6
+            gravity = Gravity.TOP
+            textSize = 12f
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Importar layout JSON")
+            .setMessage("O pacote será validado antes de entrar na prévia. Nada será aplicado ao teclado até você confirmar em Aplicar alterações.")
+            .setView(input)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Validar e pré-visualizar") { _, _ ->
+                val imported = runCatching { WorkshopLayoutPackageCodec.decode(input.text?.toString().orEmpty()) }
+                if (imported.isFailure) {
+                    Toast.makeText(this, imported.exceptionOrNull()?.message ?: "Pacote inválido.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val pack = imported.getOrThrow()
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Pré-visualizar pacote")
+                    .setMessage("${pack.name}\nCamadas recebidas: ${pack.layers.size}/5\nAções personalizadas: ${pack.customActions.size}\n\nAs camadas ausentes serão preenchidas com o layout atual.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Carregar na oficina") { _, _ ->
+                        layoutEditorHistory.record(captureLayoutEditorSnapshot())
+                        pendingKeyLayouts.clear()
+                        (0..4).forEach { layer ->
+                            val rows = pack.layers[layer]
+                                ?: loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
+                            pendingKeyLayouts[layer] = rows.map { it.toMutableList() }.toMutableList()
+                        }
+                        layoutEditorWidths.clear()
+                        layoutEditorWidths.putAll(pack.widths)
+                        layoutEditorHeights.clear()
+                        layoutEditorHeights.putAll(pack.heights)
+                        layoutEditorCustomKeyActions.clear()
+                        layoutEditorCustomKeyActions.putAll(pack.customActions)
+                        layoutEditorRows = pendingKeyLayouts[layoutEditorLayer]
+                            ?.map { it.toMutableList() }?.toMutableList() ?: layoutEditorRows
+                        layoutEditorHasPendingChanges = true
+                        selectedLayoutPosition = null
+                        renderKeyLayoutEditor()
+                        Toast.makeText(this, "Layout carregado na prévia. Toque em Aplicar alterações para concluir.", Toast.LENGTH_LONG).show()
+                    }
+                    .show()
+            }
+            .show()
     }
 
     private fun showSavedKeyLayouts() {
