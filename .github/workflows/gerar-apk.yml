@@ -63,6 +63,7 @@ jobs:
           cp WorkshopLayoutEditor.kt app/src/main/java/com/meueditor/app/WorkshopLayoutEditor.kt
           cp WorkshopCustomKeyPolicy.kt app/src/main/java/com/meueditor/app/WorkshopCustomKeyPolicy.kt
           cp WorkshopGesturePolicy.kt app/src/main/java/com/meueditor/app/WorkshopGesturePolicy.kt
+          cp WorkshopDictionaryPolicy.kt app/src/main/java/com/meueditor/app/WorkshopDictionaryPolicy.kt
           cp WorkshopDimensionPolicy.kt app/src/main/java/com/meueditor/app/WorkshopDimensionPolicy.kt
           cp KeyboardLayoutRowsCodec.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCodec.kt
           cp KeyboardLayoutRowsCatalog.kt app/src/main/java/com/meueditor/app/KeyboardLayoutRowsCatalog.kt
@@ -77,6 +78,7 @@ jobs:
           cp tests/WorkshopLayoutEditorTest.kt app/src/test/java/com/meueditor/app/WorkshopLayoutEditorTest.kt
           cp tests/WorkshopCustomKeyPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopCustomKeyPolicyTest.kt
           cp tests/WorkshopGesturePolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopGesturePolicyTest.kt
+          cp tests/WorkshopDictionaryPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDictionaryPolicyTest.kt
           cp tests/WorkshopDimensionPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDimensionPolicyTest.kt
           cp tests/KeyboardLayoutRowsCatalogTest.kt app/src/test/java/com/meueditor/app/KeyboardLayoutRowsCatalogTest.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
