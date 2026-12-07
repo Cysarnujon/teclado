@@ -7818,9 +7818,19 @@ class SuperKeyboardService : InputMethodService() {
                 val label = labels.optString(key, action.label)
                 val display = if (group.isBlank()) label else group + " · " + label
                 val scale = getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getFloat("toolbar_extra_button_scale_v1", 11.5f)
+                val itemDimensions = extraToolbarObject("toolbar_item_dimensions_v1").optJSONObject(key)
+                val widthScale = WorkshopToolbarItemSizePolicy.widthPercent(itemDimensions?.optInt("width", 100) ?: 100)
+                val heightScale = WorkshopToolbarItemSizePolicy.heightPercent(itemDimensions?.optInt("height", 100) ?: 100)
+                val baseWidth = (display.length * scale * 0.62f + 28f).toInt().coerceIn(64, 160)
+                val baseHeight = (34f * scale / 11.5f).toInt().coerceIn(28, 52)
+                val buttonWidth = (baseWidth * widthScale / 100f).toInt().coerceIn(32, 240)
+                val buttonHeight = (baseHeight * heightScale / 100f).toInt().coerceIn(24, 80)
                 val button = makeBarBtn(display, idle, ink) { action.action(); renderExtraToolbarRows() }.apply {
                     textSize = scale
-                    minHeight = dp((34f * scale / 11.5f).toInt().coerceIn(28, 52))
+                    minHeight = dp(buttonHeight)
+                    layoutParams = LinearLayout.LayoutParams(dp(buttonWidth), dp(buttonHeight)).apply {
+                        setMargins(dp(2), 0, dp(2), 0)
+                    }
                     setOnLongClickListener {
                         val clip = android.content.ClipData.newPlainText("toolbar_key", key)
                         startDragAndDrop(clip, View.DragShadowBuilder(this), key, 0)
