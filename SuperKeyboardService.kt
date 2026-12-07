@@ -3898,6 +3898,7 @@ class SuperKeyboardService : InputMethodService() {
             invalidateDictionaryCache()
             updateSuggestions()
         }
+        lateinit var render: (String) -> Unit
         fun editWord(existing: String? = null) {
             val field = EditText(this).apply {
                 hint = "Uma palavra, sem espaços"
@@ -3920,7 +3921,7 @@ class SuperKeyboardService : InputMethodService() {
                     render(search.text.toString())
                 }.show()
         }
-        fun render(filter: String) {
+        render = { filter: String ->
             list.removeAllViews()
             val matches = personalWords.sorted().filter { it.contains(filter.trim(), ignoreCase = true) }
             summary.text = "${matches.size} palavra(s) encontrada(s) · ${personalWords.size} cadastrada(s)"
