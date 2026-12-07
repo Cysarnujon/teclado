@@ -100,3 +100,5 @@ jobs:
           fi
           git commit -m "Incorpora código-fonte completo do Unexpected Keyboard"
           git push origin HEAD:main
+
+# Fonte upstream fixada: 561e06208b0e1a04a3a13906aa0e00a4d28edf2a
