@@ -54,7 +54,7 @@ internal object WorkshopLayoutPackageCodec {
         })
         root.put("_customActions", JSONObject().also { target ->
             customActions.forEach { (key, action) ->
-                target.put(key, JSONObject().put("type", action.type).put("value", action.value))
+                target.put(KeyboardLayoutRowsCodec.normalizeKey(key), JSONObject().put("type", action.type).put("value", action.value))
             }
         })
         return root.toString(2)
@@ -103,7 +103,7 @@ internal object WorkshopLayoutPackageCodec {
         val actions = linkedMapOf<String, WorkshopCustomKeyAction>()
         val actionKeys = actionsObject.keys()
         while (actionKeys.hasNext()) {
-            val key = actionKeys.next().trim()
+            val key = KeyboardLayoutRowsCodec.normalizeKey(actionKeys.next().trim())
             require(key in allKeys) { "A ação personalizada '$key' não corresponde a nenhuma tecla do pacote." }
             val item = actionsObject.optJSONObject(key)
                 ?: throw IllegalArgumentException("Ação personalizada inválida para '$key'.")
@@ -140,7 +140,11 @@ internal object WorkshopLayoutPackageCodec {
             require(layerPrefix.isEmpty() || layerPrefix.toIntOrNull()?.let { it in 0..4 } == true) {
                 "Camada inválida na dimensão '$key'."
             }
-            result[key] = number
+            val separator = key.indexOf('|')
+            val normalizedKey = if (separator >= 0) {
+                key.substring(0, separator + 1) + KeyboardLayoutRowsCodec.normalizeKey(key.substring(separator + 1))
+            } else KeyboardLayoutRowsCodec.normalizeKey(key)
+            result[normalizedKey] = number
         }
         return result
     }
