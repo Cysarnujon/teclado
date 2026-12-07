@@ -1,6 +1,6 @@
 package com.meueditor.app
 
-/** Operações puras de movimentação e troca usadas pelo editor visual de teclas. */
+/** Operações puras de movimentação, troca, inserção e remoção usadas pelo editor visual de teclas. */
 internal object WorkshopLayoutEditor {
     fun move(
         rows: List<List<String>>,
@@ -9,9 +9,8 @@ internal object WorkshopLayoutEditor {
         toRow: Int,
         toIndex: Int
     ): List<List<String>>? {
-        if (fromRow !in rows.indices || toRow !in rows.indices) return null
-        if (fromIndex !in rows[fromRow].indices) return null
-        if (toIndex !in 0..rows[toRow].size) return null
+        if (!isValidPosition(rows, fromRow, fromIndex)) return null
+        if (!isValidInsertPosition(rows, toRow, toIndex)) return null
 
         val result = rows.map { it.toMutableList() }.toMutableList()
         val moving = result[fromRow].removeAt(fromIndex)
@@ -27,13 +26,60 @@ internal object WorkshopLayoutEditor {
         rowB: Int,
         indexB: Int
     ): List<List<String>>? {
-        if (rowA !in rows.indices || rowB !in rows.indices) return null
-        if (indexA !in rows[rowA].indices || indexB !in rows[rowB].indices) return null
+        if (!isValidPosition(rows, rowA, indexA)) return null
+        if (!isValidPosition(rows, rowB, indexB)) return null
         val result = rows.map { it.toMutableList() }.toMutableList()
         val value = result[rowA][indexA]
         result[rowA][indexA] = result[rowB][indexB]
         result[rowB][indexB] = value
         return result
+    }
+
+    /** Insere uma tecla em uma posição específica. */
+    fun insert(
+        rows: List<List<String>>,
+        key: String,
+        row: Int,
+        index: Int
+    ): List<List<String>>? {
+        if (!isValidInsertPosition(rows, row, index)) return null
+        val result = rows.map { it.toMutableList() }.toMutableList()
+        result[row].add(index.coerceIn(0, result[row].size), key)
+        return result
+    }
+
+    /** Remove uma tecla de uma posição específica. Retorna null se a linha ficar vazia. */
+    fun remove(
+        rows: List<List<String>>,
+        row: Int,
+        index: Int
+    ): List<List<String>>? {
+        if (!isValidPosition(rows, row, index)) return null
+        val result = rows.map { it.toMutableList() }.toMutableList()
+        result[row].removeAt(index)
+        if (result[row].isEmpty()) return null
+        return result
+    }
+
+    /** Duplica uma tecla, inserindo a cópia na posição imediatamente após a original. */
+    fun duplicate(
+        rows: List<List<String>>,
+        row: Int,
+        index: Int
+    ): List<List<String>>? {
+        if (!isValidPosition(rows, row, index)) return null
+        val key = rows[row][index]
+        return insert(rows, key, row, index + 1)
+    }
+
+    /** Verifica se uma posição de leitura é válida. */
+    fun isValidPosition(rows: List<List<String>>, row: Int, index: Int): Boolean {
+        return row in rows.indices && index in rows[row].indices
+    }
+
+    /** Verifica se uma posição de inserção é válida (índice pode estar no final da linha). */
+    fun isValidInsertPosition(rows: List<List<String>>, row: Int, index: Int): Boolean {
+        return row in rows.indices && index in 0..rows[row].size
     }
 
     fun preservesKeys(original: List<List<String>>, updated: List<List<String>>): Boolean =
@@ -43,8 +89,13 @@ internal object WorkshopLayoutEditor {
     fun shouldResumeSession(hasPendingChanges: Boolean): Boolean = hasPendingChanges
 }
 
-/** Resolve tamanhos por camada, mantendo os valores globais antigos como fallback. */
+/** Limites de dimensão por eixo para teclas do editor. */
 internal object WorkshopKeySizePolicy {
+    const val MIN_WIDTH_PERCENT = 50
+    const val MAX_WIDTH_PERCENT = 300
+    const val MIN_HEIGHT_PERCENT = 24
+    const val MAX_HEIGHT_PERCENT = 200
+
     fun key(layer: Int, key: String): String {
         require(layer in 0..4) { "Unknown keyboard layer: $layer" }
         return "$layer|${KeyboardLayoutRowsCodec.normalizeKey(key)}"
@@ -58,6 +109,18 @@ internal object WorkshopKeySizePolicy {
     ): Int = values[key(layer, key)]
         ?: values[KeyboardLayoutRowsCodec.normalizeKey(key)]
         ?: default
+
+    /** Valida se um percentual de largura está dentro dos limites permitidos. */
+    fun isValidWidthPercent(value: Int): Boolean = value in MIN_WIDTH_PERCENT..MAX_WIDTH_PERCENT
+
+    /** Valida se um percentual de altura está dentro dos limites permitidos. */
+    fun isValidHeightPercent(value: Int): Boolean = value in MIN_HEIGHT_PERCENT..MAX_HEIGHT_PERCENT
+
+    /** Ajusta um valor de largura para os limites permitidos. */
+    fun clampWidthPercent(value: Int): Int = value.coerceIn(MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT)
+
+    /** Ajusta um valor de altura para os limites permitidos. */
+    fun clampHeightPercent(value: Int): Int = value.coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
 }
 
 

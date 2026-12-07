@@ -10,7 +10,20 @@ internal data class WorkshopCustomKeyAction(
 internal object WorkshopCustomKeyPolicy {
     val supportedTypes = setOf(
         "insert_text", "space", "backspace", "enter", "shift",
-        "layer", "cursor_left", "cursor_right", "macro"
+        "layer", "cursor_left", "cursor_right", "macro",
+        "key_ctrl", "key_alt", "key_tab", "key_esc",
+        "key_arrow_up", "key_arrow_down", "key_arrow_left", "key_arrow_right",
+        "key_home", "key_end", "key_delete", "key_insert",
+        "key_page_up", "key_page_down"
+    )
+
+    /** Tipos que não utilizam valor adicional. */
+    val noValueTypes = setOf(
+        "space", "backspace", "enter", "shift", "cursor_left", "cursor_right",
+        "key_ctrl", "key_alt", "key_tab", "key_esc",
+        "key_arrow_up", "key_arrow_down", "key_arrow_left", "key_arrow_right",
+        "key_home", "key_end", "key_delete", "key_insert",
+        "key_page_up", "key_page_down"
     )
 
     fun normalizeLabel(label: String): String = label.trim()
@@ -38,8 +51,9 @@ internal object WorkshopCustomKeyPolicy {
                 return "Escolha uma camada entre 0 e 4."
             "macro" -> if (action.value.isBlank() || action.value.length > 64)
                 return "Informe o nome de uma macro válida."
-            else -> if (action.value.isNotEmpty())
+            else -> if (action.type !in noValueTypes && action.value.isNotEmpty()) {
                 return "Esta ação não utiliza um valor adicional."
+            }
         }
         return null
     }

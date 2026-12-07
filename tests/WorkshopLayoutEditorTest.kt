@@ -71,6 +71,103 @@ class WorkshopLayoutEditorTest {
     }
 
     @Test
+    fun validatesWidthPercentBounds() {
+        assertTrue(WorkshopKeySizePolicy.isValidWidthPercent(50))
+        assertTrue(WorkshopKeySizePolicy.isValidWidthPercent(100))
+        assertTrue(WorkshopKeySizePolicy.isValidWidthPercent(300))
+        assertFalse(WorkshopKeySizePolicy.isValidWidthPercent(49))
+        assertFalse(WorkshopKeySizePolicy.isValidWidthPercent(301))
+    }
+
+    @Test
+    fun validatesHeightPercentBounds() {
+        assertTrue(WorkshopKeySizePolicy.isValidHeightPercent(24))
+        assertTrue(WorkshopKeySizePolicy.isValidHeightPercent(100))
+        assertTrue(WorkshopKeySizePolicy.isValidHeightPercent(200))
+        assertFalse(WorkshopKeySizePolicy.isValidHeightPercent(23))
+        assertFalse(WorkshopKeySizePolicy.isValidHeightPercent(201))
+    }
+
+    @Test
+    fun clampsWidthPercentToBounds() {
+        assertEquals(50, WorkshopKeySizePolicy.clampWidthPercent(10))
+        assertEquals(100, WorkshopKeySizePolicy.clampWidthPercent(100))
+        assertEquals(300, WorkshopKeySizePolicy.clampWidthPercent(500))
+    }
+
+    @Test
+    fun clampsHeightPercentToBounds() {
+        assertEquals(24, WorkshopKeySizePolicy.clampHeightPercent(5))
+        assertEquals(100, WorkshopKeySizePolicy.clampHeightPercent(100))
+        assertEquals(200, WorkshopKeySizePolicy.clampHeightPercent(300))
+    }
+
+    @Test
+    fun insertsKeyAtValidPosition() {
+        val result = WorkshopLayoutEditor.insert(rows, "Z", 0, 1)
+        assertEquals(listOf(listOf("Q", "Z", "W", "E"), listOf("A", "S", "D")), result)
+    }
+
+    @Test
+    fun insertsKeyAtEndOfRow() {
+        val result = WorkshopLayoutEditor.insert(rows, "Z", 0, rows[0].size)
+        assertEquals(listOf(listOf("Q", "W", "E", "Z"), listOf("A", "S", "D")), result)
+    }
+
+    @Test
+    fun rejectsInsertAtInvalidPosition() {
+        assertNull(WorkshopLayoutEditor.insert(rows, "Z", 9, 0))
+        assertNull(WorkshopLayoutEditor.insert(rows, "Z", 0, -1))
+        assertEquals(listOf(listOf("Q", "W", "E"), listOf("A", "S", "D")), rows)
+    }
+
+    @Test
+    fun removesKeyAndKeepsRowWhenNotEmpty() {
+        val result = WorkshopLayoutEditor.remove(rows, 0, 1)
+        assertEquals(listOf(listOf("Q", "E"), listOf("A", "S", "D")), result)
+    }
+
+    @Test
+    fun rejectsRemoveWhenRowWouldBecomeEmpty() {
+        val singleRow = listOf(listOf("X"))
+        assertNull(WorkshopLayoutEditor.remove(singleRow, 0, 0))
+    }
+
+    @Test
+    fun rejectsRemoveAtInvalidPosition() {
+        assertNull(WorkshopLayoutEditor.remove(rows, 9, 0))
+        assertEquals(listOf(listOf("Q", "W", "E"), listOf("A", "S", "D")), rows)
+    }
+
+    @Test
+    fun duplicatesKeyAndInsertsCopyAfterOriginal() {
+        val result = WorkshopLayoutEditor.duplicate(rows, 0, 0)
+        assertEquals(listOf(listOf("Q", "Q", "W", "E"), listOf("A", "S", "D")), result)
+    }
+
+    @Test
+    fun rejectsDuplicateAtInvalidPosition() {
+        assertNull(WorkshopLayoutEditor.duplicate(rows, 9, 0))
+        assertEquals(listOf(listOf("Q", "W", "E"), listOf("A", "S", "D")), rows)
+    }
+
+    @Test
+    fun validatesPositionBounds() {
+        assertTrue(WorkshopLayoutEditor.isValidPosition(rows, 0, 0))
+        assertTrue(WorkshopLayoutEditor.isValidPosition(rows, 1, 2))
+        assertFalse(WorkshopLayoutEditor.isValidPosition(rows, 9, 0))
+        assertFalse(WorkshopLayoutEditor.isValidPosition(rows, 0, 9))
+    }
+
+    @Test
+    fun validatesInsertPositionBounds() {
+        assertTrue(WorkshopLayoutEditor.isValidInsertPosition(rows, 0, 0))
+        assertTrue(WorkshopLayoutEditor.isValidInsertPosition(rows, 0, rows[0].size))
+        assertFalse(WorkshopLayoutEditor.isValidInsertPosition(rows, 9, 0))
+        assertFalse(WorkshopLayoutEditor.isValidInsertPosition(rows, 0, -1))
+    }
+
+    @Test
     fun layerDefaultOverrideDoesNotChangeLegacySizesInOtherLayers() {
         val values = mapOf("SPACE" to 130, "2|SPACE" to 100)
 

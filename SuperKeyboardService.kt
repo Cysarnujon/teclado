@@ -5363,9 +5363,18 @@ class SuperKeyboardService : InputMethodService() {
             }
             rowKeys.forEachIndexed { keyIndex, key ->
                 val selected = selectedLayoutPosition == (rowIndex to keyIndex)
-                val chip = makeBarBtn(if (key == "ESPAÇO") "Espaço" else key,
+                val isCustom = layoutEditorCustomKeyActions.containsKey(key)
+                val chipLabel = when {
+                    key == "ESPAÇO" -> "Espaço"
+                    selected -> "$key  [${WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorWidths, 100)}%w × ${WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorHeights, defaultLayerHeight)}%h]"
+                    else -> key
+                }
+                val chipLabelColor = if (isCustom) "#DC2626" else if (selected) "#FFFFFF" else "#1F2937"
+                val chip = makeBarBtn(
+                    chipLabel,
                     if (selected) "#2563EB" else "#FFFFFF",
-                    Color.parseColor(if (selected) "#FFFFFF" else "#1F2937")) { }
+                    chipLabelColor
+                ) { }
                 val defaultLayerHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
                 val width = WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorWidths, 100)
                     .coerceIn(50, 200) / 100f
@@ -5434,6 +5443,9 @@ class SuperKeyboardService : InputMethodService() {
         control("Desfazer última alteração") { undoLayoutEditorChange() }
         control("Refazer alteração") { redoLayoutEditorChange() }
         control("Mover selecionada para outra fileira") { moveSelectedKeyToRow() }
+        control("Inserir tecla nesta fileira") { showInsertKeyDialog() }
+        control("Duplicar tecla selecionada") { duplicateSelectedKey() }
+        control("Remover tecla selecionada") { removeSelectedKey() }
         control("Ajustar largura da tecla selecionada") { adjustSelectedKeySize(width = true) }
         control("Ajustar altura da tecla selecionada") { adjustSelectedKeySize(width = false) }
         control("Salvar como layout personalizado") { saveNamedKeyLayout() }
@@ -5564,6 +5576,114 @@ class SuperKeyboardService : InputMethodService() {
         renderKeyLayoutEditor()
     }
 
+    private fun showInsertKeyDialog() {
+        if (layoutEditorRows.isEmpty()) layoutEditorRows.add(mutableListOf())
+        val labelInput = EditText(this).apply {
+            hint = "Rótulo da tecla (máx. 12 caracteres)"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(12))
+            setSingleLine(true)
+        }
+        val rowSpinner = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@SuperKeyboardService,
+                android.R.layout.simple_spinner_dropdown_item,
+                layoutEditorRows.indices.map { "Fileira ${it + 1}" }
+            )
+            setSelection((selectedLayoutPosition?.first ?: layoutEditorRows.lastIndex)
+                .coerceIn(layoutEditorRows.indices))
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+            addView(labelInput)
+            addView(TextView(this@SuperKeyboardService).apply {
+                text = "Adicionar na fileira"; textSize = 12f; setPadding(0, dp(8), 0, 0)
+            })
+            addView(rowSpinner)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Inserir tecla")
+            .setMessage("A tecla será adicionada à prévia e só ficará ativa depois de Aplicar alterações.")
+            .setView(form)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Inserir", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val label = WorkshopCustomKeyPolicy.normalizeLabel(labelInput.text.toString())
+                        if (label.isBlank()) {
+                            Toast.makeText(this, "Informe um rótulo para a tecla.", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        if (label.length > 12) {
+                            Toast.makeText(this, "O rótulo pode ter no máximo 12 caracteres.", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val allKeys = layoutEditorRows.flatten().toSet() + layoutEditorCustomKeyActions.keys
+                        if (allKeys.any { it.equals(label, ignoreCase = true) }) {
+                            Toast.makeText(this, "Já existe uma tecla com esse rótulo.", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val targetRow = rowSpinner.selectedItemPosition.coerceIn(layoutEditorRows.indices)
+                        layoutEditorHistory.record(captureLayoutEditorSnapshot())
+                        layoutEditorRows[targetRow].add(label)
+                        selectedLayoutPosition = targetRow to (layoutEditorRows[targetRow].lastIndex)
+                        layoutEditorHasPendingChanges = true
+                        dialog.dismiss()
+                        renderKeyLayoutEditor()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun duplicateSelectedKey() {
+        val selected = selectedLayoutPosition ?: run {
+            Toast.makeText(this, "Selecione uma tecla primeiro.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val key = layoutEditorRows.getOrNull(selected.first)?.getOrNull(selected.second) ?: return
+        val allKeys = layoutEditorRows.flatten().toSet() + layoutEditorCustomKeyActions.keys
+        if (allKeys.any { it.equals(key, ignoreCase = true) && it != key }) {
+            Toast.makeText(this, "Já existe uma tecla com esse rótulo.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        layoutEditorHistory.record(captureLayoutEditorSnapshot())
+        val moved = WorkshopLayoutEditor.duplicate(layoutEditorRows, selected.first, selected.second)
+        if (moved == null) {
+            Toast.makeText(this, "Não foi possível duplicar a tecla.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        layoutEditorRows = moved.map { it.toMutableList() }.toMutableList()
+        selectedLayoutPosition = selected.first to (selected.second + 1)
+        layoutEditorHasPendingChanges = true
+        renderKeyLayoutEditor()
+    }
+
+    private fun removeSelectedKey() {
+        val selected = selectedLayoutPosition ?: run {
+            Toast.makeText(this, "Selecione uma tecla primeiro.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val row = layoutEditorRows.getOrNull(selected.first) ?: return
+        val key = row.getOrNull(selected.second) ?: return
+        if (row.size <= 1) {
+            Toast.makeText(this, "Não é possível remover a última tecla de uma fileira.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        layoutEditorHistory.record(captureLayoutEditorSnapshot())
+        val removed = WorkshopLayoutEditor.remove(layoutEditorRows, selected.first, selected.second)
+        if (removed == null) {
+            Toast.makeText(this, "Não foi possível remover a tecla.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        layoutEditorRows = removed.map { it.toMutableList() }.toMutableList()
+        layoutEditorCustomKeyActions.remove(key)
+        selectedLayoutPosition = null
+        layoutEditorHasPendingChanges = true
+        renderKeyLayoutEditor()
+    }
+
     private fun showAddCustomKeyDialog() {
         if (layoutEditorRows.isEmpty()) layoutEditorRows.add(mutableListOf())
         val labels = listOf(
@@ -5679,6 +5799,20 @@ class SuperKeyboardService : InputMethodService() {
                 if (value.isBlank()) return false
                 runWorkshopMacro(value)
             }
+            "key_ctrl" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_CTRL_LEFT)
+            "key_alt" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ALT_LEFT)
+            "key_tab" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_TAB)
+            "key_esc" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ESCAPE)
+            "key_arrow_up" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP)
+            "key_arrow_down" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN)
+            "key_arrow_left" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
+            "key_arrow_right" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "key_home" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME)
+            "key_end" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END)
+            "key_delete" -> currentInputConnection?.deleteSurroundingText(0, 1)
+            "key_insert" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_INSERT)
+            "key_page_up" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_PAGE_UP)
+            "key_page_down" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_PAGE_DOWN)
             else -> return false
         }
         return true
@@ -5852,53 +5986,153 @@ class SuperKeyboardService : InputMethodService() {
             Toast.makeText(this, "Você ainda não salvou layouts.", Toast.LENGTH_SHORT).show()
             return
         }
+        val items = names.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle("Meus layouts")
-            .setItems(names.toTypedArray()) { _, which ->
-                runCatching {
-                    layoutEditorHistory.record(captureLayoutEditorSnapshot())
-                    val snapshot = org.json.JSONObject(prefs.getString("custom_named_layout_${names[which]}", "{}") ?: "{}")
-                    pendingKeyLayouts.clear()
-                    for (layer in 0..4) {
-                        val rows = if (snapshot.has(layer.toString())) {
-                            jsonToRows(snapshot.getJSONArray(layer.toString()))
-                        } else {
-                            loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
-                                .map { it.toMutableList() }.toMutableList()
-                        }
-                        pendingKeyLayouts[layer] = rows
-                    }
-                    layoutEditorWidths.clear()
-                    val savedWidths = snapshot.optJSONObject("_widths")
-                    savedWidths?.keys()?.forEach { key ->
-                        layoutEditorWidths[normalizeLayoutKey(key)] = savedWidths.optInt(key, 100).coerceIn(50, 200)
-                    }
-                    layoutEditorHeights.clear()
-                    val savedHeights = snapshot.optJSONObject("_heights")
-                    savedHeights?.keys()?.forEach { key ->
-                        layoutEditorHeights[normalizeLayoutKey(key)] = savedHeights.optInt(key, keyHeight).coerceIn(24, 72)
-                    }
-                    if (snapshot.has("_customActions")) {
-                        layoutEditorCustomKeyActions.clear()
-                        val savedActions = snapshot.optJSONObject("_customActions") ?: org.json.JSONObject()
-                        val actionKeys = savedActions.keys()
-                        while (actionKeys.hasNext()) {
-                            val key = actionKeys.next()
-                            val action = savedActions.optJSONObject(key) ?: continue
-                            val type = action.optString("type")
-                            if (type in WorkshopCustomKeyPolicy.supportedTypes) {
-                                layoutEditorCustomKeyActions[key] = WorkshopCustomKeyAction(type, action.optString("value"))
-                            }
+            .setItems(items) { _, which ->
+                val selectedName = items[which]
+                val actionLabels = arrayOf("Abrir", "Duplicar", "Renomear", "Excluir")
+                android.app.AlertDialog.Builder(this).setTitle(selectedName)
+                    .setItems(actionLabels) { _, action ->
+                        when (action) {
+                            0 -> openNamedLayout(selectedName)
+                            1 -> duplicateNamedLayout(selectedName)
+                            2 -> renameNamedLayout(selectedName)
+                            3 -> deleteNamedLayout(selectedName)
                         }
                     }
-                    layoutEditorRows = pendingKeyLayouts[layoutEditorLayer]?.map { it.toMutableList() }?.toMutableList()
-                        ?: layoutEditorRows
-                    layoutEditorHasPendingChanges = true
-                    selectedLayoutPosition = null
-                    renderKeyLayoutEditor()
-                }.onFailure {
-                    Toast.makeText(this, "Não foi possível abrir esse layout.", Toast.LENGTH_SHORT).show()
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun openNamedLayout(name: String) {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        runCatching {
+            layoutEditorHistory.record(captureLayoutEditorSnapshot())
+            val snapshot = org.json.JSONObject(prefs.getString("custom_named_layout_$name", "{}") ?: "{}")
+            pendingKeyLayouts.clear()
+            for (layer in 0..4) {
+                val rows = if (snapshot.has(layer.toString())) {
+                    jsonToRows(snapshot.getJSONArray(layer.toString()))
+                } else {
+                    loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
+                        .map { it.toMutableList() }.toMutableList()
                 }
-            }.setNegativeButton("Cancelar", null).show()
+                pendingKeyLayouts[layer] = rows
+            }
+            layoutEditorWidths.clear()
+            val savedWidths = snapshot.optJSONObject("_widths")
+            savedWidths?.keys()?.forEach { key ->
+                layoutEditorWidths[normalizeLayoutKey(key)] = savedWidths.optInt(key, 100).coerceIn(50, 200)
+            }
+            layoutEditorHeights.clear()
+            val savedHeights = snapshot.optJSONObject("_heights")
+            savedHeights?.keys()?.forEach { key ->
+                layoutEditorHeights[normalizeLayoutKey(key)] = savedHeights.optInt(key, keyHeight).coerceIn(24, 72)
+            }
+            if (snapshot.has("_customActions")) {
+                layoutEditorCustomKeyActions.clear()
+                val savedActions = snapshot.optJSONObject("_customActions") ?: org.json.JSONObject()
+                val actionKeys = savedActions.keys()
+                while (actionKeys.hasNext()) {
+                    val key = actionKeys.next()
+                    val action = savedActions.optJSONObject(key) ?: continue
+                    val type = action.optString("type")
+                    if (type in WorkshopCustomKeyPolicy.supportedTypes) {
+                        layoutEditorCustomKeyActions[key] = WorkshopCustomKeyAction(type, action.optString("value"))
+                    }
+                }
+            }
+            layoutEditorRows = pendingKeyLayouts[layoutEditorLayer]?.map { it.toMutableList() }?.toMutableList()
+                ?: layoutEditorRows
+            layoutEditorHasPendingChanges = true
+            selectedLayoutPosition = null
+            renderKeyLayoutEditor()
+        }.onFailure {
+            Toast.makeText(this, "Não foi possível abrir esse layout.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun duplicateNamedLayout(originalName: String) {
+        val input = EditText(this).apply { hint = "Nome da cópia"; setSingleLine(true) }
+        android.app.AlertDialog.Builder(this).setTitle("Duplicar layout")
+            .setView(input)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Duplicar") { _, _ ->
+                val newName = input.text.toString().trim()
+                if (newName.isBlank()) {
+                    Toast.makeText(this, "Informe um nome para a cópia.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                val names = prefs.getStringSet("custom_layout_names", emptySet())?.toMutableSet() ?: mutableSetOf()
+                if (names.contains(newName)) {
+                    Toast.makeText(this, "Já existe um layout com esse nome.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val json = prefs.getString("custom_named_layout_$originalName", null)
+                if (json.isNullOrBlank()) {
+                    Toast.makeText(this, "Layout original não encontrado.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                prefs.edit()
+                    .putStringSet("custom_layout_names", names + newName)
+                    .putString("custom_named_layout_$newName", json)
+                    .apply()
+                Toast.makeText(this, "Layout duplicado como '$newName'.", Toast.LENGTH_SHORT).show()
+                showSavedKeyLayouts()
+            }.show()
+    }
+
+    private fun renameNamedLayout(oldName: String) {
+        val input = EditText(this).apply { hint = "Novo nome"; setText(oldName); setSingleLine(true) }
+        android.app.AlertDialog.Builder(this).setTitle("Renomear layout")
+            .setView(input)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Renomear") { _, _ ->
+                val newName = input.text.toString().trim()
+                if (newName.isBlank()) {
+                    Toast.makeText(this, "Informe um nome para o layout.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (newName == oldName) return@setPositiveButton
+                val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                val names = prefs.getStringSet("custom_layout_names", emptySet())?.toMutableSet() ?: mutableSetOf()
+                if (names.contains(newName)) {
+                    Toast.makeText(this, "Já existe um layout com esse nome.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val json = prefs.getString("custom_named_layout_$oldName", null)
+                if (json.isNullOrBlank()) {
+                    Toast.makeText(this, "Layout original não encontrado.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                prefs.edit()
+                    .putStringSet("custom_layout_names", names - oldName + newName)
+                    .putString("custom_named_layout_$newName", json)
+                    .remove("custom_named_layout_$oldName")
+                    .apply()
+                Toast.makeText(this, "Layout renomeado para '$newName'.", Toast.LENGTH_SHORT).show()
+                showSavedKeyLayouts()
+            }.show()
+    }
+
+    private fun deleteNamedLayout(name: String) {
+        android.app.AlertDialog.Builder(this).setTitle("Excluir layout")
+            .setMessage("Tem certeza que deseja excluir '$name'? Esta ação não pode ser desfeita.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Excluir") { _, _ ->
+                val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                val names = prefs.getStringSet("custom_layout_names", emptySet())?.toMutableSet() ?: mutableSetOf()
+                prefs.edit()
+                    .putStringSet("custom_layout_names", names - name)
+                    .remove("custom_named_layout_$name")
+                    .apply()
+                Toast.makeText(this, "Layout '$name' excluído.", Toast.LENGTH_SHORT).show()
+                showSavedKeyLayouts()
+            }.show()
     }
 
     private fun restoreOriginalKeyLayout() {

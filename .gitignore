@@ -1,0 +1,10 @@
+.aether/
+.tmp/
+local.properties
+.gradle-home/
+**/ .gradle-home/
+**/ .gradle/
+**/ build/
+modules/unexpected-keyboard/.gradle-home/
+modules/unexpected-keyboard/.tmp/
+modules/unexpected-keyboard/build/
