@@ -9,8 +9,10 @@ internal data class WorkshopCustomKeyAction(
 /** Validação pura das teclas personalizadas; não executa código arbitrário. */
 internal object WorkshopCustomKeyPolicy {
     val supportedTypes = setOf(
-        "insert_text", "space", "backspace", "enter", "shift",
-        "layer", "cursor_left", "cursor_right", "macro"
+        "insert_text", "space", "backspace", "delete_forward", "enter", "shift",
+        "layer", "cursor_left", "cursor_right", "cursor_up", "cursor_down",
+        "home", "end", "tab", "escape", "select_all", "copy", "cut", "paste",
+        "undo", "redo", "function_key", "macro"
     )
 
     fun normalizeLabel(label: String): String = label.trim()
@@ -38,6 +40,8 @@ internal object WorkshopCustomKeyPolicy {
                 return "Escolha uma camada entre 0 e 4."
             "macro" -> if (action.value.isBlank() || action.value.length > 64)
                 return "Informe o nome de uma macro válida."
+            "function_key" -> if (action.value !in (1..12).map { "F$it" })
+                return "Escolha uma tecla de função entre F1 e F12."
             else -> if (action.value.isNotEmpty())
                 return "Esta ação não utiliza um valor adicional."
         }
