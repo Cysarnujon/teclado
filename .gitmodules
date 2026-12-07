@@ -4,3 +4,15 @@
 [submodule "modules/unexpected-keyboard-swipe"]
 	path = modules/unexpected-keyboard-swipe
 	url = https://github.com/tribixbite/Unexpected-Keyboard.git
+[submodule "modules/oficina-sources/plektra"]
+	path = modules/oficina-sources/plektra
+	url = https://github.com/pkb-rocks/plektra.git
+[submodule "modules/oficina-sources/infinikey-ime"]
+	path = modules/oficina-sources/infinikey-ime
+	url = https://github.com/infiniforge/infinikey-ime.git
+[submodule "modules/oficina-sources/cleverkeys"]
+	path = modules/oficina-sources/cleverkeys
+	url = https://github.com/tribixbite/CleverKeys.git
+[submodule "modules/oficina-sources/layouteditor"]
+	path = modules/oficina-sources/layouteditor
+	url = https://github.com/VoidSpaceProject/layouteditor.git

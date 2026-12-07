@@ -1,39 +1,42 @@
-# Teclados independentes
+# Módulos e fontes externas
 
-Este repositório mantém o Teclado Barra Pro e projetos externos. O código-fonte completo do Unexpected Keyboard está versionado diretamente em `modules/unexpected-keyboard`; FlorisBoard e Swipe Neural continuam como submódulos independentes. Nenhum deles substitui o serviço de digitação existente do teclado principal. Para clonar o código completo, use `git clone --recurse-submodules https://github.com/Cysarnujon/teclado.git` ou, após clonar, `git submodule update --init --recursive`.
+O Teclado Pro mantém um único aplicativo principal e um único serviço IME. Projetos externos são mantidos isolados para auditoria, comparação e portabilidade seletiva; nenhum IME independente deve substituir o serviço principal.
 
-## Módulos acompanhados
+## Fontes do Modo Oficina
 
-| Módulo | Projeto de origem | Revisão fixada | Licença de origem | Objetivo |
-| --- | --- | --- | --- | --- |
-| FlorisBoard | https://github.com/florisboard/florisboard | `5e84280e09eae7156f20bca74e5c7e84c5b34053` | Apache-2.0 | Teclado completo, temas, clipboard e extensões |
-| Unexpected Keyboard | https://github.com/Julow/Unexpected-Keyboard | `561e06208b0e1a04a3a13906aa0e00a4d28edf2a` | GPL-3.0 | Teclado leve e entrada de símbolos por gestos |
-| Swipe Neural | https://github.com/tribixbite/Unexpected-Keyboard | `30dbe1a7f011a9dbe816c176aaf764b19ca89ddd` | GPL-3.0 (fork) | Variante com previsão por deslize e dicionário neural |
+| Módulo | Origem | Revisão | Licença declarada | Área de estudo |
+|---|---|---|---|---|
+| Plektra | https://github.com/pkb-rocks/plektra | `7bf546c327713aa893a33237b124476ced5c85fe` | GPL-3.0 | Barra, botões e controles |
+| Infinikey IME | https://github.com/infiniforge/infinikey-ime | `7a3d234b8c542e1f3da346a09d811f418fa5510d` | MIT no código original do autor; verificar terceiros | Widgets, painéis, macros e layouts |
+| CleverKeys | https://github.com/tribixbite/CleverKeys | `d173b2ca2aafc6dfa694502287d1314519276f64` | GPL-3.0 e avisos adicionais | Gestos, layouts e menus |
+| Layout Editor | https://github.com/VoidSpaceProject/layouteditor | `530cb71d7801367203e91b4822c263a87762011f` | GPL-3.0 | Editor visual de interface |
 
-## Como funciona a separação
+CleverKeys e `adiom/keyboard` são a mesma linha de projeto (fork); apenas a origem CleverKeys é mantida para não duplicar código.
 
-- Unexpected Keyboard: código-fonte completo incorporado em `modules/unexpected-keyboard/`, incluindo recursos, manifesto, Gradle Wrapper, licença e dependências vendorizadas na revisão fixada.
-- FlorisBoard e Swipe Neural permanecem como submódulos Git independentes.
-- O workflow de módulos ainda compila cada origem isoladamente; a integração do mecanismo Unexpected Keyboard no serviço principal é uma etapa separada e será validada sem substituir o serviço atual.
-- Cada projeto usa seu próprio Gradle Wrapper, dependências, manifesto, serviço IME, identificador de pacote e configuração.
-- Cada APK é compilado e testado separadamente.
-- Os artefatos são publicados individualmente no mesmo workflow, sem modificar o APK original do Teclado Barra Pro.
-- As revisões estão fixadas para builds reproduzíveis. Atualizações das fontes devem ser auditadas e fixadas deliberadamente.
+Droppy foi avaliado, mas não foi copiado porque o repositório consultado não declara uma licença de software. Recursos semelhantes serão reimplementados independentemente, salvo autorização do titular.
 
-## Workflow
+## Clonagem
 
-Arquivo: `.github/workflows/build-keyboard-modules.yml`
+Use clone recursivo para obter os submódulos:
 
-- Execução automática quando a definição dos módulos ou esta documentação mudar na branch `main`.
-- Também pode ser iniciado manualmente em Actions.
-- Os três jobs rodam isoladamente; a falha de um não apaga o resultado dos outros.
-- Cada job executa testes unitários e gera um APK debug independente.
-- O workflow existente `gerar-apk.yml` continua responsável pelo Teclado Barra Pro e não é substituído.
+```bash
+git clone --recurse-submodules https://github.com/Cysarnujon/teclado.git
+```
 
-## Licenças e distribuição
+Ou, em um clone existente:
 
-O FlorisBoard está sob Apache-2.0. Unexpected Keyboard e seu fork declaram GPL-3.0. Antes de redistribuir ou modificar os APKs GPL, é necessário cumprir os termos da GPL, incluindo disponibilizar o código-fonte correspondente e os avisos/licenças aplicáveis. Os artefatos de CI são para validação e teste; não representam uma publicação comercial nem uma integração de código no aplicativo principal.
+```bash
+git submodule update --init --recursive
+```
 
-## Limites desta etapa
+## Regras de integração
 
-Compilar APKs independentes não os instala automaticamente no celular nem cria ainda um seletor dentro do Teclado Barra Pro. O Android trata cada IME como um método de entrada separado; a seleção/ativação é feita nas configurações do sistema. Uma central dentro do app principal pode ser adicionada depois, sem fundir os serviços.
+- Não adicionar um segundo serviço IME ao APK principal.
+- Não incluir o aplicativo inteiro de um projeto como dependência do APK.
+- Portar componentes por função para Kotlin/Android nativo, isolando pacotes e recursos.
+- Preservar o código, as telas, as preferências e o fluxo de digitação existentes.
+- Manter cada origem fixada em commit para builds reproduzíveis.
+- Auditar dependências, ativos e licenças antes de cada port.
+- Rodar testes e compilar após cada etapa funcional.
+
+A inclusão dos submódulos disponibiliza o código-fonte para desenvolvimento; a integração funcional com o Teclado Pro é feita em etapas separadas e só será considerada concluída após testes e validação do APK.
