@@ -61,6 +61,7 @@ jobs:
           cp WorkshopBackupIntegrity.kt app/src/main/java/com/meueditor/app/WorkshopBackupIntegrity.kt
           cp WorkshopBackupActivity.kt app/src/main/java/com/meueditor/app/WorkshopBackupActivity.kt
           cp WorkshopLayoutEditor.kt app/src/main/java/com/meueditor/app/WorkshopLayoutEditor.kt
+          cp WorkshopLayoutPackage.kt app/src/main/java/com/meueditor/app/WorkshopLayoutPackage.kt
           cp WorkshopCustomKeyPolicy.kt app/src/main/java/com/meueditor/app/WorkshopCustomKeyPolicy.kt
           cp WorkshopGesturePolicy.kt app/src/main/java/com/meueditor/app/WorkshopGesturePolicy.kt
           cp WorkshopDictionaryPolicy.kt app/src/main/java/com/meueditor/app/WorkshopDictionaryPolicy.kt
@@ -78,6 +79,7 @@ jobs:
           cp tests/WorkshopDiagnosticsEngineTest.kt app/src/test/java/com/meueditor/app/WorkshopDiagnosticsEngineTest.kt
           cp tests/WorkshopBackupIntegrityTest.kt app/src/test/java/com/meueditor/app/WorkshopBackupIntegrityTest.kt
           cp tests/WorkshopLayoutEditorTest.kt app/src/test/java/com/meueditor/app/WorkshopLayoutEditorTest.kt
+          cp tests/WorkshopLayoutPackageTest.kt app/src/test/java/com/meueditor/app/WorkshopLayoutPackageTest.kt
           cp tests/WorkshopCustomKeyPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopCustomKeyPolicyTest.kt
           cp tests/WorkshopGesturePolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopGesturePolicyTest.kt
           cp tests/WorkshopDictionaryPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDictionaryPolicyTest.kt
@@ -143,6 +145,7 @@ jobs:
               implementation("androidx.activity:activity-ktx:1.9.3")
               implementation(project(":wordkeyboard"))
               testImplementation("junit:junit:4.13.2")
+              testImplementation("org.json:json:20240303")
           }
           EOF
 
