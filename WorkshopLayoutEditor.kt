@@ -66,7 +66,8 @@ internal data class WorkshopLayoutSnapshot(
     val layer: Int,
     val rows: List<List<String>>,
     val widths: Map<String, Int>,
-    val heights: Map<String, Int>
+    val heights: Map<String, Int>,
+    val customActions: Map<String, WorkshopCustomKeyAction> = emptyMap()
 )
 
 /** Histórico local da sessão do editor; nunca persiste alterações por conta própria. */
@@ -108,6 +109,7 @@ internal class WorkshopLayoutHistory(private val maxEntries: Int = 100) {
     private fun WorkshopLayoutSnapshot.copyDeep() = copy(
         rows = rows.map { it.toList() },
         widths = widths.toMap(),
-        heights = heights.toMap()
+        heights = heights.toMap(),
+        customActions = customActions.toMap()
     )
 }
