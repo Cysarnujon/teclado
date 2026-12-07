@@ -29,12 +29,12 @@ internal object WorkshopCustomKeyPolicy {
         if (existingKeys.any { it.equals(normalized, ignoreCase = true) }) {
             return "Já existe uma tecla com esse rótulo."
         }
-        if (normalized in reservedKeys) return "Esse rótulo é reservado pelo teclado."
+        if (reservedKeys.any { it.equals(normalized, ignoreCase = true) }) return "Esse rótulo é reservado pelo teclado."
         if (action.type !in supportedTypes) return "Ação não reconhecida."
         when (action.type) {
             "insert_text" -> if (action.value.isBlank() || action.value.length > 120)
                 return "Informe um texto de 1 a 120 caracteres."
-            "layer" -> if (action.value.toIntOrNull() !in 0..4)
+            "layer" -> if (action.value.toIntOrNull()?.let { it in 0..4 } != true)
                 return "Escolha uma camada entre 0 e 4."
             "macro" -> if (action.value.isBlank() || action.value.length > 64)
                 return "Informe o nome de uma macro válida."
