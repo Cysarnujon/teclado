@@ -1439,6 +1439,7 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     btn.setOnTouchListener { v, event ->
                         val slop = dp(10).toFloat()
+                        val cursorStepPx = dp(workshopGestureValue("cursor_step_dp"))
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN -> {
                                 v.isPressed = true
@@ -1447,7 +1448,9 @@ class SuperKeyboardService : InputMethodService() {
                                 longPressTriggered = false
                                 touchStartX = event.rawX
                                 touchStartY = event.rawY
-                                if (letterKey || key in listOf(".", ",", "?", "!", "0")) repeatHandler.postDelayed(longPressAction, 430)
+                                if (letterKey || key in listOf(".", ",", "?", "!", "0")) {
+                                    repeatHandler.postDelayed(longPressAction, workshopGestureValue("long_press_ms").toLong())
+                                }
                                 if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
                                 if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
@@ -1458,14 +1461,14 @@ class SuperKeyboardService : InputMethodService() {
                                     return@setOnTouchListener true
                                 }
                                 if (kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
-                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > dp(12)) {
+                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > cursorStepPx) {
                                     spaceGesture = true
                                     v.isPressed = false
                                     val delta = event.rawX - spaceLastX
-                                    val steps = (kotlin.math.abs(delta) / dp(12)).toInt().coerceAtMost(8)
+                                    val steps = (kotlin.math.abs(delta) / cursorStepPx).toInt().coerceAtMost(8)
                                     if (steps > 0) {
                                         repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
-                                        spaceLastX += if (delta < 0) -dp(12) * steps else dp(12) * steps
+                                        spaceLastX += if (delta < 0) -cursorStepPx * steps else cursorStepPx * steps
                                     }
                                 }
                                 if (letterKey && keyLayer == 0) {
@@ -1496,7 +1499,8 @@ class SuperKeyboardService : InputMethodService() {
                                 }
                                 val path = swipePath.toList()
                                 val distance = path.zipWithNext().sumOf { kotlin.math.hypot((it.second.x-it.first.x).toDouble(),(it.second.y-it.first.y).toDouble()) }
-                                val swiped = letterKey && keyLayer == 0 && path.size >= 4 && distance > dp(65)
+                                val swiped = letterKey && keyLayer == 0 && path.size >= 4 &&
+                                    distance > dp(workshopGestureValue("swipe_distance_dp"))
                                 v.isPressed = false
                                 if (swiped) {
                                     val word = decodeSwipePath(path)
@@ -3835,6 +3839,7 @@ class SuperKeyboardService : InputMethodService() {
         tool("🖌️ Paleta Universal ›", "Cores gerais e individuais, favoritos e prévia") { openUniversalColorPalette() }
         tool("🔤 Fontes ›", "Explorar e aplicar as 100 famílias tipográficas") { showFontLibrary() }
         tool("📐 Dimensões ›", "Largura e altura da barra, sugestões, abas e teclado") { openWorkshopSizes() }
+        tool("🖐 Gestos e interação ›", "Configurar pressão longa, digitação por deslize e cursor") { openWorkshopGestures() }
 
         section("Organização", "Gerencie ferramentas, categorias e acesso rápido")
         tool("🗂️ Categorias e comandos ›", "Pesquisar, executar, organizar e renomear comandos") { openWorkshopCatalog() }
@@ -3851,6 +3856,88 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
+
+    private fun workshopGestureValue(key: String): Int {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        return when (key) {
+            "long_press_ms" -> WorkshopGesturePolicy.longPressMillis(
+                prefs.getInt("workshop_gesture_long_press_ms_v1", WorkshopGesturePolicy.DEFAULT_LONG_PRESS_MS)
+            )
+            "swipe_distance_dp" -> WorkshopGesturePolicy.swipeDistanceDp(
+                prefs.getInt("workshop_gesture_swipe_distance_dp_v1", WorkshopGesturePolicy.DEFAULT_SWIPE_DISTANCE_DP)
+            )
+            "cursor_step_dp" -> WorkshopGesturePolicy.cursorStepDp(
+                prefs.getInt("workshop_gesture_cursor_step_dp_v1", WorkshopGesturePolicy.DEFAULT_CURSOR_STEP_DP)
+            )
+            else -> 0
+        }
+    }
+
+    private fun openWorkshopGestures() {
+        val page = workshopPage("Gestos e interação")
+        page.addView(TextView(this).apply {
+            text = "Ajuste a resposta dos gestos sem alterar a disposição das teclas. As mudanças são salvas automaticamente."
+            textSize = 12f
+            setPadding(dp(8), dp(8), dp(8), dp(12))
+        })
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+
+        fun slider(
+            title: String,
+            key: String,
+            min: Int,
+            max: Int,
+            step: Int,
+            unit: String,
+            normalize: (Int) -> Int
+        ) {
+            val prefKey = "workshop_gesture_${key}_v1"
+            val current = workshopGestureValue(key)
+            val label = TextView(this).apply {
+                text = "$title · $current $unit"
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), dp(12), dp(8), dp(2))
+            }
+            val seek = SeekBar(this).apply {
+                this.max = ((max - min) / step).coerceAtLeast(1)
+                progress = ((current - min) / step).coerceIn(0, this.max)
+                setPadding(dp(8), 0, dp(8), 0)
+            }
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = normalize(min + progress * step)
+                    label.text = "$title · $value $unit"
+                    if (fromUser) prefs.edit().putInt(prefKey, value).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+            page.addView(label)
+            page.addView(seek)
+        }
+
+        slider(
+            "Duração da pressão longa", "long_press_ms", 250, 1000, 10, "ms",
+            WorkshopGesturePolicy::longPressMillis
+        )
+        slider(
+            "Distância para digitação por deslize", "swipe_distance_dp", 30, 150, 5, "dp",
+            WorkshopGesturePolicy::swipeDistanceDp
+        )
+        slider(
+            "Sensibilidade do cursor ao deslizar no espaço", "cursor_step_dp", 6, 30, 1, "dp",
+            WorkshopGesturePolicy::cursorStepDp
+        )
+        page.addView(workshopButton("Restaurar gestos padrão", "Voltar aos valores originais") {
+            prefs.edit()
+                .remove("workshop_gesture_long_press_ms_v1")
+                .remove("workshop_gesture_swipe_distance_dp_v1")
+                .remove("workshop_gesture_cursor_step_dp_v1")
+                .apply()
+            openWorkshopGestures()
+        })
+    }
 
     private fun workshopSizeValue(component: String, axis: String): Int {
         val stored = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
@@ -5191,7 +5278,8 @@ class SuperKeyboardService : InputMethodService() {
                             actionTypes[actionSpinner.selectedItemPosition.coerceIn(actionTypes.indices)],
                             valueInput.text.toString().trim()
                         )
-                        val otherKeys = layoutEditorRows.flatten().filterNot { it == key }.toSet()
+                        val otherKeys = layoutEditorRows.flatten().filterNot { it == key }.toSet() +
+                            layoutEditorCustomKeyActions.keys.filterNot { it == key }
                         val error = WorkshopCustomKeyPolicy.validationError(key, action, otherKeys)
                         if (error != null) {
                             Toast.makeText(this, error, Toast.LENGTH_LONG).show()
@@ -5221,7 +5309,11 @@ class SuperKeyboardService : InputMethodService() {
         }
         layoutEditorHistory.record(captureLayoutEditorSnapshot())
         row.removeAt(selected.second)
-        layoutEditorCustomKeyActions.remove(key)
+        val usedInOtherLayer = (0..4).filterNot { it == layoutEditorLayer }.any { layer ->
+            val rows = pendingKeyLayouts[layer] ?: loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
+            rows.flatten().contains(key)
+        }
+        if (!usedInOtherLayer) layoutEditorCustomKeyActions.remove(key)
         if (row.isEmpty() && layoutEditorRows.size > 1) layoutEditorRows.removeAt(selected.first)
         pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
         layoutEditorHasPendingChanges = true
@@ -5295,7 +5387,7 @@ class SuperKeyboardService : InputMethodService() {
                         val error = WorkshopCustomKeyPolicy.validationError(
                             label,
                             action,
-                            layoutEditorRows.flatten().toSet()
+                            layoutEditorRows.flatten().toSet() + layoutEditorCustomKeyActions.keys
                         )
                         if (error != null) {
                             Toast.makeText(this, error, Toast.LENGTH_LONG).show()
@@ -5573,6 +5665,14 @@ class SuperKeyboardService : InputMethodService() {
             .setPositiveButton("Restaurar") { _, _ ->
                 layoutEditorHistory.record(captureLayoutEditorSnapshot())
                 val defaultRows = defaultKeyRowsForLayer(layoutEditorLayer)
+                val removedCustomKeys = layoutEditorRows.flatten().toSet() - defaultRows.flatten().toSet()
+                removedCustomKeys.forEach { key ->
+                    val usedInOtherLayer = (0..4).filterNot { it == layoutEditorLayer }.any { layer ->
+                        val rows = pendingKeyLayouts[layer] ?: loadCustomKeyRows(defaultKeyRowsForLayer(layer), layer)
+                        rows.flatten().contains(key)
+                    }
+                    if (!usedInOtherLayer) layoutEditorCustomKeyActions.remove(key)
+                }
                 val keys = (layoutEditorRows.flatten() + defaultRows.flatten())
                     .map(::normalizeLayoutKey).toSet()
                 val defaultLayerHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
