@@ -1,0 +1,140 @@
+name: Build de Teclados Independentes
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build-keyboard-modules.yml'
+      - 'modules/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keyboard-modules-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  florisboard:
+    name: FlorisBoard independente
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Baixar FlorisBoard (versão fixada)
+        uses: actions/checkout@v4
+        with:
+          repository: florisboard/florisboard
+          ref: 5e84280e09eae7156f20bca74e5c7e84c5b34053
+          path: modules/florisboard
+          submodules: recursive
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK e NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865 cmake;4.1.2'
+
+      - name: Validar wrapper Gradle
+        uses: gradle/actions/wrapper-validation@v4
+        with:
+          min-wrapper-count: 1
+
+      - name: Compilar e testar FlorisBoard
+        working-directory: modules/florisboard
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+
+      - name: Publicar APK FlorisBoard
+        uses: actions/upload-artifact@v4
+        with:
+          name: teclado-modulo-florisboard
+          path: modules/florisboard/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  unexpected:
+    name: Unexpected Keyboard independente
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Baixar Unexpected Keyboard (versão fixada)
+        uses: actions/checkout@v4
+        with:
+          repository: Julow/Unexpected-Keyboard
+          ref: 561e06208b0e1a04a3a13906aa0e00a4d28edf2a
+          path: modules/unexpected-keyboard
+          submodules: recursive
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK e NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865'
+
+      - name: Validar wrapper Gradle
+        uses: gradle/actions/wrapper-validation@v4
+        with:
+          min-wrapper-count: 1
+
+      - name: Compilar e testar Unexpected Keyboard
+        working-directory: modules/unexpected-keyboard
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+
+      - name: Publicar APK Unexpected Keyboard
+        uses: actions/upload-artifact@v4
+        with:
+          name: teclado-modulo-unexpected
+          path: modules/unexpected-keyboard/build/outputs/apk/debug/juloo.keyboard2.debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  swipe-neural:
+    name: Unexpected Keyboard com Swipe Neural
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Baixar fork com Swipe Neural (versão fixada)
+        uses: actions/checkout@v4
+        with:
+          repository: tribixbite/Unexpected-Keyboard
+          ref: 30dbe1a7f011a9dbe816c176aaf764b19ca89ddd
+          path: modules/unexpected-keyboard-swipe
+          submodules: recursive
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK e NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;29.0.14206865'
+
+      - name: Validar wrapper Gradle
+        uses: gradle/actions/wrapper-validation@v4
+        with:
+          min-wrapper-count: 1
+
+      - name: Compilar e testar versão Swipe Neural
+        working-directory: modules/unexpected-keyboard-swipe
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+
+      - name: Publicar APK Swipe Neural
+        uses: actions/upload-artifact@v4
+        with:
+          name: teclado-modulo-swipe-neural
+          path: modules/unexpected-keyboard-swipe/build/outputs/apk/debug/juloo.keyboard2.debug.apk
+          if-no-files-found: error
+          retention-days: 14
