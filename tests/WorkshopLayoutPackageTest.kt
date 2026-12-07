@@ -27,6 +27,21 @@ class WorkshopLayoutPackageCodecTest {
     }
 
     @Test
+    fun normalizesSingleLetterActionAndDimensionReferences() {
+        val sourceLayers = mapOf(0 to listOf(listOf("X")))
+        val encoded = WorkshopLayoutPackageCodec.encode(
+            "Single letter",
+            sourceLayers,
+            mapOf("0|X" to 125),
+            emptyMap(),
+            mapOf("X" to WorkshopCustomKeyAction("insert_text", "Olá"))
+        )
+        val decoded = WorkshopLayoutPackageCodec.decode(encoded)
+        assertEquals(125, decoded.widths["0|x"])
+        assertEquals(WorkshopCustomKeyAction("insert_text", "Olá"), decoded.customActions["x"])
+    }
+
+    @Test
     fun rejectsUnknownFormatAndVersion() {
         val wrongFormat = """{"format":"other","version":1,"layers":{"0":[["a"]]}}"""
         val wrongVersion = """{"format":"teclado-pro-layout","version":99,"layers":{"0":[["a"]]}}"""
