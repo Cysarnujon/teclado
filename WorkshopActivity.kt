@@ -108,7 +108,7 @@ class WorkshopActivity : AppCompatActivity() {
 
     private fun renderTabs() {
         tabs.removeAllViews()
-        listOf("Geral", "Layout", "Digitação").forEach { name ->
+        listOf("Geral", "Layout", "Digitação", "Teclas").forEach { name ->
             val selected = name == activeTab
             val chip = TextView(this).apply {
                 text = name
@@ -149,11 +149,32 @@ class WorkshopActivity : AppCompatActivity() {
                 switchCard("Tecla de idioma", "show_language_key", false)
                 infoCard("Editor avançado", "A edição de posição, troca e tamanho individual das teclas continua no editor de layout do próprio teclado, dentro das configurações.")
             }
-            else -> {
+            "Digitação" -> {
                 section("ASSISTÊNCIA DE DIGITAÇÃO", "Sugestões e automatizações")
                 switchCard("Sugestões de palavras", "suggestions_enabled", true)
                 switchCard("Correção automática", "auto_correct", false)
                 switchCard("Ponto ao tocar duas vezes no espaço", "double_space_period", true)
+            }
+            else -> {
+                section("EDITOR REAL", "Altere a posição das teclas e aplique no teclado.")
+                infoCard("Editor de disposição", "Escolha uma das cinco camadas. Toque em duas teclas para trocar posições ou selecione uma tecla para movê-la a outra fileira. A alteração é salva nas preferências usadas pelo serviço do teclado.")
+                val box = card()
+                box.addView(label("5 camadas editáveis", true))
+                box.addView(TextView(this).apply {
+                    text = "Letras, números e símbolos, acentos, símbolos extras e teclado numérico dedicado."
+                    textSize = 12f
+                    setTextColor(muted)
+                    setPadding(0, dp(5), 0, dp(10))
+                })
+                val open = android.widget.Button(this).apply {
+                    text = "ABRIR EDITOR DE TECLAS"
+                    isAllCaps = false
+                    setTextColor(Color.WHITE)
+                    background = rounded(accent, 10)
+                    setOnClickListener { startActivity(Intent(this@WorkshopActivity, WorkshopLayoutActivity::class.java)) }
+                }
+                box.addView(open)
+                content.addView(box)
             }
         }
     }
