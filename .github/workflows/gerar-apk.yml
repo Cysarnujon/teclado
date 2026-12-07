@@ -1,4 +1,8 @@
 name: Gerar APK Teclado Barra Pro
+
+concurrency:
+  group: teclado-apk-${{ github.ref }}
+  cancel-in-progress: true
 # Conversor Universal: incluir a Activity e o código-fonte no APK
 
 on:
