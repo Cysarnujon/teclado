@@ -5677,12 +5677,43 @@ class SuperKeyboardService : InputMethodService() {
             }
             "cursor_left" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
             "cursor_right" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "cursor_up" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP)
+            "cursor_down" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN)
+            "home" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME)
+            "end" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END)
+            "tab" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_TAB)
+            "escape" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ESCAPE)
+            "delete_forward" -> {
+                currentInputConnection?.deleteSurroundingText(0, 1)
+                updateSuggestions()
+            }
+            "select_all" -> currentInputConnection?.performContextMenuAction(android.R.id.selectAll) ?: return false
+            "copy" -> currentInputConnection?.performContextMenuAction(android.R.id.copy) ?: return false
+            "cut" -> currentInputConnection?.performContextMenuAction(android.R.id.cut) ?: return false
+            "paste" -> currentInputConnection?.performContextMenuAction(android.R.id.paste) ?: return false
+            "undo" -> sendWorkshopShortcut(KeyEvent.KEYCODE_Z)
+            "redo" -> sendWorkshopShortcut(KeyEvent.KEYCODE_Z, shift = true)
+            "function_key" -> {
+                val number = value.removePrefix("F").toIntOrNull()?.takeIf { it in 1..12 } ?: return false
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_F1 + number - 1)
+            }
             "macro" -> {
                 if (value.isBlank()) return false
                 runWorkshopMacro(value)
             }
             else -> return false
         }
+        return true
+    }
+
+    /** Envia atalhos convencionais sem executar conteúdo fornecido pelo pacote. */
+    private fun sendWorkshopShortcut(keyCode: Int, shift: Boolean = false): Boolean {
+        val connection = currentInputConnection ?: return false
+        val meta = KeyEvent.META_CTRL_ON or if (shift) KeyEvent.META_SHIFT_ON else 0
+        val down = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, 0, meta)
+        val up = KeyEvent(0, 0, KeyEvent.ACTION_UP, keyCode, 0, meta)
+        connection.sendKeyEvent(down)
+        connection.sendKeyEvent(up)
         return true
     }
 
