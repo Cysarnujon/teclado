@@ -4288,6 +4288,87 @@ class SuperKeyboardService : InputMethodService() {
         })
     }
 
+    private fun openWorkshopCommandSize(item: ToolbarActionItem) {
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val sizes = extraToolbarObject("toolbar_item_dimensions_v1")
+        val current = sizes.optJSONObject(item.key)
+        var widthPercent = WorkshopToolbarItemSizePolicy.widthPercent(current?.optInt("width", 100) ?: 100)
+        var heightPercent = WorkshopToolbarItemSizePolicy.heightPercent(current?.optInt("height", 100) ?: 100)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val widthLabel = TextView(this).apply { textSize = 13f; setTypeface(null, Typeface.BOLD) }
+        val heightLabel = TextView(this).apply { textSize = 13f; setTypeface(null, Typeface.BOLD) }
+        fun makeSlider(
+            label: TextView,
+            min: Int,
+            max: Int,
+            step: Int,
+            initial: Int,
+            update: (Int) -> Unit
+        ): SeekBar {
+            val slider = SeekBar(this).apply {
+                this.max = (max - min) / step
+                progress = ((initial - min) / step).coerceIn(0, this.max)
+                setPadding(0, 0, 0, dp(8))
+            }
+            fun show(value: Int) { label.text = "$value%" }
+            show(initial)
+            slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = min + progress * step
+                    show(value)
+                    if (fromUser) update(value)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+            return slider
+        }
+        form.addView(TextView(this).apply {
+            text = "Largura individual"; textSize = 12f; setPadding(0, 0, 0, dp(2))
+        })
+        form.addView(widthLabel)
+        form.addView(makeSlider(widthLabel, 50, 200, 5, widthPercent) {
+            widthPercent = WorkshopToolbarItemSizePolicy.widthPercent(it)
+        })
+        form.addView(TextView(this).apply {
+            text = "Altura individual"; textSize = 12f; setPadding(0, dp(8), 0, dp(2))
+        })
+        form.addView(heightLabel)
+        form.addView(makeSlider(heightLabel, 50, 180, 5, heightPercent) {
+            heightPercent = WorkshopToolbarItemSizePolicy.heightPercent(it)
+        })
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Tamanho: ${item.label}")
+            .setView(form)
+            .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Restaurar", null)
+            .setPositiveButton("Salvar", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                rememberToolbarChange()
+                sizes.put(item.key, org.json.JSONObject()
+                    .put("width", widthPercent)
+                    .put("height", heightPercent))
+                prefs.edit().putString("toolbar_item_dimensions_v1", sizes.toString()).apply()
+                dialog.dismiss()
+                renderToolsRow()
+            }
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                rememberToolbarChange()
+                sizes.remove(item.key)
+                prefs.edit().putString("toolbar_item_dimensions_v1", sizes.toString()).apply()
+                dialog.dismiss()
+                renderToolsRow()
+            }
+        }
+        dialog.show()
+    }
+
     private fun openWorkshopCatalog(query: String = "") {
         val page = workshopPage("Catálogo de comandos")
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
@@ -4314,7 +4395,13 @@ class SuperKeyboardService : InputMethodService() {
                     val command = workshopButton(item.label, "Toque para executar · mantenha pressionado para organizar") { item.action() }
                     command.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     command.setOnLongClickListener {
-                        val choices = arrayOf("Adicionar à barra horizontal", "Mover para categoria", "Renomear na barra", "Remover da barra horizontal")
+                        val choices = arrayOf(
+                            "Adicionar à barra horizontal",
+                            "Mover para categoria",
+                            "Renomear na barra",
+                            "Remover da barra horizontal",
+                            "Ajustar tamanho do botão"
+                        )
                         android.app.AlertDialog.Builder(this@SuperKeyboardService).setTitle(item.label).setItems(choices) { _, which ->
                             when (which) {
                                 0 -> {
@@ -4342,6 +4429,7 @@ class SuperKeyboardService : InputMethodService() {
                                     rows.forEach { it.remove(item.key) }
                                     saveExtraToolbarRows(rows.filter { it.isNotEmpty() })
                                 }
+                                4 -> openWorkshopCommandSize(item)
                             }
                         }.show()
                         true
@@ -7249,7 +7337,15 @@ class SuperKeyboardService : InputMethodService() {
         toolsRow.setPadding(dp(4), dp(4), dp(4), dp(4))
         toolsRow.removeAllViews()
 
-        fun addAction(icon: String, description: String, background: String, width: Int = 46, iconAllowed: Boolean = true, action: () -> Unit) {
+        fun addAction(
+            icon: String,
+            description: String,
+            background: String,
+            width: Int = 46,
+            iconAllowed: Boolean = true,
+            itemKey: String? = null,
+            action: () -> Unit
+        ) {
             val button = makeBarBtn("", background) { action() }.apply {
                 setTextColor(labelColor)
                 textSize = 12f
@@ -7277,7 +7373,12 @@ class SuperKeyboardService : InputMethodService() {
                 tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
                 val itemWidth = if (hasIcon) width else maxOf(width, (description.length * 5.5f + 18f).toInt().coerceIn(76, 136))
-                layoutParams = LinearLayout.LayoutParams(dp((itemWidth * workshopSizeValue("toolbar", "h") / 100f).toInt().coerceAtLeast(24)), dp((42 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(24))).apply {
+                val itemDimensions = itemKey?.let { extraToolbarObject("toolbar_item_dimensions_v1").optJSONObject(it) }
+                val itemWidthScale = WorkshopToolbarItemSizePolicy.widthPercent(itemDimensions?.optInt("width", 100) ?: 100)
+                val itemHeightScale = WorkshopToolbarItemSizePolicy.heightPercent(itemDimensions?.optInt("height", 100) ?: 100)
+                val finalWidth = (itemWidth * workshopSizeValue("toolbar", "h") * itemWidthScale / 10000f).toInt().coerceAtLeast(24)
+                val finalHeight = (42 * workshopSizeValue("toolbar", "v") * itemHeightScale / 10000f).toInt().coerceAtLeast(24)
+                layoutParams = LinearLayout.LayoutParams(dp(finalWidth), dp(finalHeight)).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
             }
@@ -7333,7 +7434,8 @@ class SuperKeyboardService : InputMethodService() {
         activeItems.forEach { item ->
             addAction(
                 item.label, item.label, buttonBg, 48,
-                iconAllowed = hasUniqueRibbonIcon(item.label, uniqueToolbarIconKeys)
+                iconAllowed = hasUniqueRibbonIcon(item.label, uniqueToolbarIconKeys),
+                itemKey = item.key
             ) {
                 item.action()
             }
@@ -7512,6 +7614,7 @@ class SuperKeyboardService : InputMethodService() {
         state.put("rows", org.json.JSONArray(getSharedPreferences("teclado_config", Context.MODE_PRIVATE).getString("toolbar_extra_rows_v2", "[]")))
         state.put("labels", extraToolbarObject("toolbar_extra_labels_v1"))
         state.put("groups", extraToolbarObject("toolbar_extra_groups_v1"))
+        state.put("dimensions", extraToolbarObject("toolbar_item_dimensions_v1"))
         return state.toString()
     }
 
@@ -7528,6 +7631,7 @@ class SuperKeyboardService : InputMethodService() {
                 .putString("toolbar_extra_rows_v2", state.optJSONArray("rows")?.toString() ?: "[]")
                 .putString("toolbar_extra_labels_v1", state.optJSONObject("labels")?.toString() ?: "{}")
                 .putString("toolbar_extra_groups_v1", state.optJSONObject("groups")?.toString() ?: "{}")
+                .putString("toolbar_item_dimensions_v1", state.optJSONObject("dimensions")?.toString() ?: "{}")
                 .apply()
         }
         renderExtraToolbarRows()
