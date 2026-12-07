@@ -7777,7 +7777,7 @@ class SuperKeyboardService : InputMethodService() {
                 .apply()
         }
         renderExtraToolbarRows()
-        if (::toolsRow.isInitialized) renderToolsRow()
+        if (::toolsScroll.isInitialized && ::toolsRow.isInitialized) renderToolsRow()
     }
 
     private fun renderExtraToolbarRows() {
