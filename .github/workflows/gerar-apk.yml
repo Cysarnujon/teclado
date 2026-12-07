@@ -188,6 +188,10 @@ jobs:
                       android:exported="false"
                       android:windowSoftInputMode="adjustResize" />
                   <activity
+                      android:name=".WorkshopLayoutActivity"
+                      android:exported="false"
+                      android:windowSoftInputMode="adjustResize" />
+                  <activity
                       android:name=".WorkshopBackupActivity"
                       android:exported="false"
                       android:windowSoftInputMode="adjustResize" />
