@@ -60,7 +60,7 @@ jobs:
                   skip = line.strip() == target
               if not skip:
                   out.append(line)
-          p.write_text("\\n".join(out).rstrip() + "\\n")
+          p.write_text("\n".join(out).rstrip() + "\n")
           PY
           git add .gitmodules modules/unexpected-keyboard
 
@@ -93,7 +93,7 @@ jobs:
           set -euo pipefail
           test -s modules/unexpected-keyboard/LICENSE
           test -s modules/unexpected-keyboard/AndroidManifest.xml
-          test -s modules/unexpected-keyboard/srcs/juloo.keyboard2/Keyboard.java
+          test -s modules/unexpected-keyboard/srcs/juloo.keyboard2/Keyboard2.java
           test -d modules/unexpected-keyboard/res
           test -d modules/unexpected-keyboard/vendor
           echo "Arquivos versionados: $(find modules/unexpected-keyboard -type f | wc -l)"
