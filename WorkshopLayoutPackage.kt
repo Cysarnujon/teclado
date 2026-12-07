@@ -36,7 +36,8 @@ internal object WorkshopLayoutPackageCodec {
             .put("name", name.trim().ifBlank { "Meu layout" })
         val layerObject = JSONObject()
         (0..4).forEach { layer ->
-            val rows = layers[layer] ?: emptyList()
+            val rows = layers[layer] ?: return@forEach
+            if (rows.isEmpty()) return@forEach
             val jsonRows = JSONArray()
             rows.forEach { row ->
                 val jsonRow = JSONArray()
