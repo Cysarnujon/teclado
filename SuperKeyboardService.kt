@@ -3838,6 +3838,7 @@ class SuperKeyboardService : InputMethodService() {
         tool("🎨 Aparência e temas ›", "Temas, tipografia, escala e altura das teclas") { showKeyboardSettings() }
         tool("🖌️ Paleta Universal ›", "Cores gerais e individuais, favoritos e prévia") { openUniversalColorPalette() }
         tool("🔤 Fontes ›", "Explorar e aplicar as 100 famílias tipográficas") { showFontLibrary() }
+        tool("📖 Dicionário pessoal ›", "Adicionar, editar, excluir e importar palavras") { openWorkshopDictionary() }
         tool("📐 Dimensões ›", "Largura e altura da barra, sugestões, abas e teclado") { openWorkshopSizes() }
         tool("🖐 Gestos e interação ›", "Configurar pressão longa, digitação por deslize e cursor") { openWorkshopGestures() }
 
@@ -3871,6 +3872,144 @@ class SuperKeyboardService : InputMethodService() {
             )
             else -> 0
         }
+    }
+
+    private fun openWorkshopDictionary() {
+        val page = workshopPage("Dicionário pessoal")
+        val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+        val search = EditText(this).apply {
+            hint = "Pesquisar palavras..."
+            setSingleLine(true)
+            textSize = 14f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val summary = TextView(this).apply {
+            textSize = 12f
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun persist() {
+            val cleaned = personalWords.map { WorkshopDictionaryPolicy.normalize(it) }
+                .filter { WorkshopDictionaryPolicy.isValidWord(it) }
+                .toCollection(linkedSetOf())
+            personalWords.clear()
+            personalWords.addAll(cleaned)
+            prefs.edit().putStringSet("personal_words_pt", personalWords.toSet()).apply()
+            invalidateDictionaryCache()
+            updateSuggestions()
+        }
+        fun editWord(existing: String? = null) {
+            val field = EditText(this).apply {
+                hint = "Uma palavra, sem espaços"
+                setSingleLine(true)
+                if (existing != null) setText(existing)
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle(if (existing == null) "Adicionar palavra" else "Editar palavra")
+                .setView(field)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar") { _, _ ->
+                    val word = WorkshopDictionaryPolicy.normalize(field.text.toString())
+                    if (!WorkshopDictionaryPolicy.isValidWord(word)) {
+                        Toast.makeText(this, "Digite uma palavra válida, com até 48 caracteres.", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                    if (existing != null && existing != word) personalWords.remove(existing)
+                    personalWords.add(word)
+                    persist()
+                    render(search.text.toString())
+                }.show()
+        }
+        fun render(filter: String) {
+            list.removeAllViews()
+            val matches = personalWords.sorted().filter { it.contains(filter.trim(), ignoreCase = true) }
+            summary.text = "${matches.size} palavra(s) encontrada(s) · ${personalWords.size} cadastrada(s)"
+            if (matches.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = if (personalWords.isEmpty()) "Seu dicionário pessoal está vazio." else "Nenhuma palavra corresponde à pesquisa."
+                    textSize = 12f
+                    setPadding(dp(10), dp(14), dp(10), dp(14))
+                })
+            }
+            matches.forEach { word ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                }
+                row.addView(TextView(this).apply {
+                    text = word
+                    textSize = 14f
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                    setOnClickListener { editWord(word) }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(this).apply {
+                    text = "✎"
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    contentDescription = "Editar $word"
+                    setOnClickListener { editWord(word) }
+                })
+                row.addView(TextView(this).apply {
+                    text = "✕"
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    contentDescription = "Excluir $word"
+                    setOnClickListener {
+                        personalWords.remove(word)
+                        persist()
+                        render(search.text.toString())
+                    }
+                })
+                list.addView(row)
+            }
+        }
+
+        page.addView(search)
+        page.addView(workshopButton("＋ Adicionar palavra", "Cadastrar uma palavra aceita pelas sugestões") {
+            editWord()
+        })
+        page.addView(workshopButton("Importar lista", "Cole palavras separadas por vírgula, ponto e vírgula ou linha") {
+            val input = EditText(this).apply {
+                hint = "ação, teclado; dicionário"
+                minLines = 3
+                maxLines = 8
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Importar palavras")
+                .setView(input)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Importar") { _, _ ->
+                    val imported = WorkshopDictionaryPolicy.parseImport(input.text.toString())
+                    val before = personalWords.size
+                    personalWords.addAll(imported)
+                    persist()
+                    val added = personalWords.size - before
+                    Toast.makeText(this, "$added palavra(s) importada(s).", Toast.LENGTH_SHORT).show()
+                    render(search.text.toString())
+                }.show()
+        })
+        page.addView(workshopButton("Copiar lista", "Copiar todas as palavras para a área de transferência") {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(
+                android.content.ClipData.newPlainText("Dicionário pessoal", personalWords.sorted().joinToString("\n"))
+            )
+            Toast.makeText(this, "Lista copiada.", Toast.LENGTH_SHORT).show()
+        })
+        page.addView(summary)
+        page.addView(list)
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                render(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        render("")
     }
 
     private fun openWorkshopGestures() {
