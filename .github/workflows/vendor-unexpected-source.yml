@@ -1,0 +1,102 @@
+name: Incorporar fonte do Unexpected Keyboard
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/vendor-unexpected-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vendor-unexpected-source-main
+  cancel-in-progress: false
+
+jobs:
+  vendor-source:
+    name: Copiar código-fonte completo para o repositório
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar repositório Teclado Pro
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Obter fonte original na revisão auditada
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/unexpected-keyboard"
+          SOURCE_COMMIT="561e06208b0e1a04a3a13906aa0e00a4d28edf2a"
+          git clone --no-checkout https://github.com/Julow/Unexpected-Keyboard.git "$SOURCE_DIR"
+          git -C "$SOURCE_DIR" checkout --detach "$SOURCE_COMMIT"
+          git -C "$SOURCE_DIR" submodule update --init --recursive
+          test -f "$SOURCE_DIR/LICENSE"
+          test -f "$SOURCE_DIR/AndroidManifest.xml"
+          test -f "$SOURCE_DIR/build.gradle.kts"
+          echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
+
+      - name: Substituir gitlink por arquivos-fonte versionados
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rm -f modules/unexpected-keyboard
+          mkdir -p modules/unexpected-keyboard
+          rsync -a --exclude='.git' "$SOURCE_DIR/" modules/unexpected-keyboard/
+          git config -f .gitmodules --remove-section 'submodule.modules/unexpected-keyboard'
+          git add .gitmodules modules/unexpected-keyboard
+
+      - name: Atualizar documentação de integração
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("modules/README.md")
+          s = p.read_text()
+          s = s.replace(
+              "Este repositório passa a manter o Teclado Barra Pro original e três projetos externos como **submódulos Git independentes**, cada um compilado como APK separado.",
+              "Este repositório mantém o Teclado Barra Pro e projetos externos. O código-fonte completo do Unexpected Keyboard está versionado diretamente em `modules/unexpected-keyboard`; FlorisBoard e Swipe Neural continuam como submódulos independentes."
+          )
+          s = s.replace(
+              "- Cada projeto vive em seu próprio submódulo Git, em `modules/`, com commit de origem fixado no repositório principal.",
+              "- Unexpected Keyboard: código-fonte completo incorporado em `modules/unexpected-keyboard/`, incluindo recursos, manifesto, Gradle Wrapper, licença e dependências vendorizadas na revisão fixada.\n- FlorisBoard e Swipe Neural permanecem como submódulos Git independentes."
+          )
+          s = s.replace(
+              "O workflow baixa cada origem na revisão fixada e a compila isoladamente.",
+              "O workflow de módulos ainda compila cada origem isoladamente; a integração do mecanismo Unexpected Keyboard no serviço principal é uma etapa separada e será validada sem substituir o serviço atual."
+          )
+          p.write_text(s)
+          PY
+          git add modules/README.md
+
+      - name: Validar arquivos e licença
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s modules/unexpected-keyboard/LICENSE
+          test -s modules/unexpected-keyboard/AndroidManifest.xml
+          test -s modules/unexpected-keyboard/srcs/juloo.keyboard2/Keyboard.java
+          test -d modules/unexpected-keyboard/res
+          test -d modules/unexpected-keyboard/vendor
+          echo "Arquivos versionados: $(find modules/unexpected-keyboard -type f | wc -l)"
+          echo "Tamanho da fonte: $(du -sh modules/unexpected-keyboard | cut -f1)"
+          git status --short
+
+      - name: Commit da fonte completa
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .gitmodules modules/README.md modules/unexpected-keyboard
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteração necessária."
+            exit 0
+          fi
+          git commit -m "Incorpora código-fonte completo do Unexpected Keyboard"
+          git push origin HEAD:main
