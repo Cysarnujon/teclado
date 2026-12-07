@@ -1,6 +1,6 @@
 # Teclados independentes
 
-Este repositório passa a manter o Teclado Barra Pro original e três projetos externos como **submódulos Git independentes**, cada um compilado como APK separado. Nenhum deles substitui o serviço de digitação existente do teclado principal. Para clonar o código completo, use `git clone --recurse-submodules https://github.com/Cysarnujon/teclado.git` ou, após clonar, `git submodule update --init --recursive`.
+Este repositório mantém o Teclado Barra Pro e projetos externos. O código-fonte completo do Unexpected Keyboard está versionado diretamente em `modules/unexpected-keyboard`; FlorisBoard e Swipe Neural continuam como submódulos independentes. Nenhum deles substitui o serviço de digitação existente do teclado principal. Para clonar o código completo, use `git clone --recurse-submodules https://github.com/Cysarnujon/teclado.git` ou, após clonar, `git submodule update --init --recursive`.
 
 ## Módulos acompanhados
 
@@ -12,8 +12,9 @@ Este repositório passa a manter o Teclado Barra Pro original e três projetos e
 
 ## Como funciona a separação
 
-- Cada projeto vive em seu próprio submódulo Git, em `modules/`, com commit de origem fixado no repositório principal.
-- O workflow baixa cada origem na revisão fixada e a compila isoladamente.
+- Unexpected Keyboard: código-fonte completo incorporado em `modules/unexpected-keyboard/`, incluindo recursos, manifesto, Gradle Wrapper, licença e dependências vendorizadas na revisão fixada.
+- FlorisBoard e Swipe Neural permanecem como submódulos Git independentes.
+- O workflow de módulos ainda compila cada origem isoladamente; a integração do mecanismo Unexpected Keyboard no serviço principal é uma etapa separada e será validada sem substituir o serviço atual.
 - Cada projeto usa seu próprio Gradle Wrapper, dependências, manifesto, serviço IME, identificador de pacote e configuração.
 - Cada APK é compilado e testado separadamente.
 - Os artefatos são publicados individualmente no mesmo workflow, sem modificar o APK original do Teclado Barra Pro.

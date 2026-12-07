@@ -1,9 +1,6 @@
 [submodule "modules/florisboard"]
 	path = modules/florisboard
 	url = https://github.com/florisboard/florisboard.git
-[submodule "modules/unexpected-keyboard"]
-	path = modules/unexpected-keyboard
-	url = https://github.com/Julow/Unexpected-Keyboard.git
 [submodule "modules/unexpected-keyboard-swipe"]
 	path = modules/unexpected-keyboard-swipe
 	url = https://github.com/tribixbite/Unexpected-Keyboard.git
