@@ -48,6 +48,21 @@ class WorkshopCustomKeyPolicyTest {
     }
 
     @Test
+    fun acceptsNavigationClipboardAndFunctionKeyActions() {
+        listOf("cursor_up", "cursor_down", "home", "end", "tab", "escape", "select_all", "copy", "cut", "paste", "undo", "redo").forEach { type ->
+            assertNull(WorkshopCustomKeyPolicy.validationError("K", WorkshopCustomKeyAction(type), emptySet()))
+        }
+        assertNull(WorkshopCustomKeyPolicy.validationError("F", WorkshopCustomKeyAction("function_key", "F12"), emptySet()))
+    }
+
+    @Test
+    fun rejectsInvalidFunctionKey() {
+        assertEquals("Escolha uma tecla de função entre F1 e F12.", WorkshopCustomKeyPolicy.validationError(
+            "F", WorkshopCustomKeyAction("function_key", "F13"), emptySet()
+        ))
+    }
+
+    @Test
     fun trimsLabelsWithoutChangingActionValues() {
         assertEquals("X", WorkshopCustomKeyPolicy.normalizeLabel("  X  "))
     }
