@@ -3898,7 +3898,7 @@ class SuperKeyboardService : InputMethodService() {
             invalidateDictionaryCache()
             updateSuggestions()
         }
-        lateinit var render: (String) -> Unit
+        var render: (String) -> Unit = {}
         fun editWord(existing: String? = null) {
             val field = EditText(this).apply {
                 hint = "Uma palavra, sem espaços"
