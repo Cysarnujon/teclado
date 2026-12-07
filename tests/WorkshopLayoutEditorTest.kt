@@ -86,8 +86,9 @@ class WorkshopLayoutHistoryTest {
         rows: List<List<String>>,
         widths: Map<String, Int> = emptyMap(),
         heights: Map<String, Int> = emptyMap(),
-        layer: Int = 0
-    ) = WorkshopLayoutSnapshot(layer, rows, widths, heights)
+        layer: Int = 0,
+        customActions: Map<String, WorkshopCustomKeyAction> = emptyMap()
+    ) = WorkshopLayoutSnapshot(layer, rows, widths, heights, customActions)
 
     @Test
     fun undoRestoresRowsAndDimensionsAndRedoRestoresTheEdit() {
@@ -115,6 +116,24 @@ class WorkshopLayoutHistoryTest {
 
         assertFalse(history.canRedo)
         assertNull(history.redo(third))
+    }
+
+
+    @Test
+    fun undoAndRedoRestoreCustomKeyActionDefinitions() {
+        val history = WorkshopLayoutHistory()
+        val before = snapshot(
+            listOf(listOf("A", "B")),
+            customActions = mapOf("A" to WorkshopCustomKeyAction("insert_text", "Olá"))
+        )
+        val after = snapshot(
+            listOf(listOf("B")),
+            customActions = emptyMap()
+        )
+
+        history.record(before)
+        assertEquals(before, history.undo(after))
+        assertEquals(after, history.redo(before))
     }
 
     @Test
