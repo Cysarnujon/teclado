@@ -3919,15 +3919,15 @@ class SuperKeyboardService : InputMethodService() {
 
         slider(
             "Duração da pressão longa", "long_press_ms", 250, 1000, 10, "ms",
-            WorkshopGesturePolicy::longPressMillis
+            { WorkshopGesturePolicy.longPressMillis(it) }
         )
         slider(
             "Distância para digitação por deslize", "swipe_distance_dp", 30, 150, 5, "dp",
-            WorkshopGesturePolicy::swipeDistanceDp
+            { WorkshopGesturePolicy.swipeDistanceDp(it) }
         )
         slider(
             "Sensibilidade do cursor ao deslizar no espaço", "cursor_step_dp", 6, 30, 1, "dp",
-            WorkshopGesturePolicy::cursorStepDp
+            { WorkshopGesturePolicy.cursorStepDp(it) }
         )
         page.addView(workshopButton("Restaurar gestos padrão", "Voltar aos valores originais") {
             prefs.edit()
