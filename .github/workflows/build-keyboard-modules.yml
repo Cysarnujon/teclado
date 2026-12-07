@@ -60,13 +60,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Baixar Unexpected Keyboard (versão fixada)
+      - name: Baixar Teclado Pro com a fonte Unexpected Keyboard incorporada
         uses: actions/checkout@v4
         with:
-          repository: Julow/Unexpected-Keyboard
-          ref: 561e06208b0e1a04a3a13906aa0e00a4d28edf2a
-          path: modules/unexpected-keyboard
-          submodules: recursive
+          ref: main
+          submodules: false
+
+      - name: Validar fonte incorporada e dependências
+        run: |
+          set -e
+          test -s modules/unexpected-keyboard/LICENSE
+          test -f modules/unexpected-keyboard/AndroidManifest.xml
+          test -f modules/unexpected-keyboard/srcs/juloo.keyboard2/Keyboard2.java
+          test -d modules/unexpected-keyboard/vendor/cdict/java
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
