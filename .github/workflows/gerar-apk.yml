@@ -61,6 +61,7 @@ jobs:
           cp TypingTextAlgorithms.kt app/src/main/java/com/meueditor/app/TypingTextAlgorithms.kt
           cp WorkshopConfigPolicy.kt app/src/main/java/com/meueditor/app/WorkshopConfigPolicy.kt
           cp WorkshopMacroEngine.kt app/src/main/java/com/meueditor/app/WorkshopMacroEngine.kt
+          cp WorkshopAccessoryLayoutCodec.kt app/src/main/java/com/meueditor/app/WorkshopAccessoryLayoutCodec.kt
           cp WorkshopDiagnostics.kt app/src/main/java/com/meueditor/app/WorkshopDiagnostics.kt
           cp WorkshopBackupIntegrity.kt app/src/main/java/com/meueditor/app/WorkshopBackupIntegrity.kt
           cp WorkshopBackupActivity.kt app/src/main/java/com/meueditor/app/WorkshopBackupActivity.kt
@@ -79,6 +80,7 @@ jobs:
           cp tests/UnexpectedGestureEngineTest.kt app/src/test/java/com/meueditor/app/UnexpectedGestureEngineTest.kt
           cp tests/WorkshopPaletteCatalogTest.kt app/src/test/java/com/meueditor/app/WorkshopPaletteCatalogTest.kt
           cp tests/WorkshopMacroEngineTest.kt app/src/test/java/com/meueditor/app/WorkshopMacroEngineTest.kt
+          cp tests/WorkshopAccessoryLayoutCodecTest.kt app/src/test/java/com/meueditor/app/WorkshopAccessoryLayoutCodecTest.kt
           cp tests/WorkshopConfigPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopConfigPolicyTest.kt
           cp tests/WorkshopDiagnosticsEngineTest.kt app/src/test/java/com/meueditor/app/WorkshopDiagnosticsEngineTest.kt
           cp tests/WorkshopBackupIntegrityTest.kt app/src/test/java/com/meueditor/app/WorkshopBackupIntegrityTest.kt
@@ -234,4 +236,3 @@ jobs:
         with:
           name: teclado-barra-pro-release
           path: app/build/outputs/apk/release/app-release.apk
-
