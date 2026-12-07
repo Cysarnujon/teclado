@@ -42,7 +42,7 @@ internal object UnexpectedGestureEngine {
         val choices = alternatives[key.lowercase()] ?: return null
         val dx = endX - startX
         val dy = endY - startY
-        if (hypot(dx, dy) < minDistancePx) return null
+        if (hypot(dx.toDouble(), dy.toDouble()) < minDistancePx.toDouble()) return null
 
         // Ângulo normalizado para 8 setores, com zero apontando para cima.
         val angle = (atan2(dy, dx) + PI / 2.0 + 2.0 * PI) % (2.0 * PI)
