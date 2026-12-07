@@ -4497,6 +4497,7 @@ class SuperKeyboardService : InputMethodService() {
                 prefs.edit().putString("toolbar_item_dimensions_v1", sizes.toString()).apply()
                 dialog.dismiss()
                 renderToolsRow()
+                renderExtraToolbarRows()
             }
             dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 rememberToolbarChange()
@@ -4504,6 +4505,7 @@ class SuperKeyboardService : InputMethodService() {
                 prefs.edit().putString("toolbar_item_dimensions_v1", sizes.toString()).apply()
                 dialog.dismiss()
                 renderToolsRow()
+                renderExtraToolbarRows()
             }
         }
         dialog.show()
@@ -7775,6 +7777,7 @@ class SuperKeyboardService : InputMethodService() {
                 .apply()
         }
         renderExtraToolbarRows()
+        if (::toolsRow.isInitialized) renderToolsRow()
     }
 
     private fun renderExtraToolbarRows() {
