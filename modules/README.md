@@ -1,6 +1,6 @@
 # Teclados independentes
 
-Este repositório passa a manter o Teclado Barra Pro original e a validar três teclados externos como **aplicativos/APKs independentes**. Nenhum dos projetos externos é copiado para dentro do código-fonte do teclado principal, e nenhum deles substitui o serviço de digitação existente.
+Este repositório passa a manter o Teclado Barra Pro original e três projetos externos como **submódulos Git independentes**, cada um compilado como APK separado. Nenhum deles substitui o serviço de digitação existente do teclado principal. Para clonar o código completo, use `git clone --recurse-submodules https://github.com/Cysarnujon/teclado.git` ou, após clonar, `git submodule update --init --recursive`.
 
 ## Módulos acompanhados
 
@@ -12,7 +12,8 @@ Este repositório passa a manter o Teclado Barra Pro original e a validar três 
 
 ## Como funciona a separação
 
-- Cada projeto é baixado em uma pasta de trabalho própria no GitHub Actions.
+- Cada projeto vive em seu próprio submódulo Git, em `modules/`, com commit de origem fixado no repositório principal.
+- O workflow baixa cada origem na revisão fixada e a compila isoladamente.
 - Cada projeto usa seu próprio Gradle Wrapper, dependências, manifesto, serviço IME, identificador de pacote e configuração.
 - Cada APK é compilado e testado separadamente.
 - Os artefatos são publicados individualmente no mesmo workflow, sem modificar o APK original do Teclado Barra Pro.
