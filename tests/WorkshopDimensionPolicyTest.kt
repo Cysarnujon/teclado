@@ -28,6 +28,17 @@ class WorkshopDimensionPolicyTest {
         assertFalse(WorkshopDimensionPolicy.isValid(49))
         assertFalse(WorkshopDimensionPolicy.isValid(181))
     }
+
+    @Test
+    fun clampsIndividualToolbarButtonDimensions() {
+        assertEquals(50, WorkshopToolbarItemSizePolicy.widthPercent(10))
+        assertEquals(125, WorkshopToolbarItemSizePolicy.widthPercent(125))
+        assertEquals(200, WorkshopToolbarItemSizePolicy.widthPercent(250))
+        assertEquals(50, WorkshopToolbarItemSizePolicy.heightPercent(10))
+        assertEquals(100, WorkshopToolbarItemSizePolicy.heightPercent(100))
+        assertEquals(180, WorkshopToolbarItemSizePolicy.heightPercent(250))
+    }
+
     @Test
     fun dimensionCatalogOnlyOffersVisibleAndEditableComponents() {
         assertEquals(
