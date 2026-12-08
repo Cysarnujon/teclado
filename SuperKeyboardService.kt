@@ -5364,6 +5364,7 @@ class SuperKeyboardService : InputMethodService() {
             rowKeys.forEachIndexed { keyIndex, key ->
                 val selected = selectedLayoutPosition == (rowIndex to keyIndex)
                 val isCustom = layoutEditorCustomKeyActions.containsKey(key)
+                val defaultLayerHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
                 val chipLabel = when {
                     key == "ESPAÇO" -> "Espaço"
                     selected -> "$key  [${WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorWidths, 100)}%w × ${WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorHeights, defaultLayerHeight)}%h]"
@@ -5373,9 +5374,8 @@ class SuperKeyboardService : InputMethodService() {
                 val chip = makeBarBtn(
                     chipLabel,
                     if (selected) "#2563EB" else "#FFFFFF",
-                    chipLabelColor
+                    Color.parseColor(chipLabelColor)
                 ) { }
-                val defaultLayerHeight = if (layoutEditorLayer == 4) keyHeight + 12 else keyHeight
                 val width = WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorWidths, 100)
                     .coerceIn(50, 200) / 100f
                 val height = WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorHeights, defaultLayerHeight)
