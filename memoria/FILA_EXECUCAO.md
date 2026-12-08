@@ -1,0 +1,26 @@
+# Fila de Execução — Teclado Pro
+
+## TP-001 — Restaurar build quebrado
+- Estado: EM EXECUÇÃO
+- Evidência: Actions run 47954520888 falhou em compileDebugKotlin.
+- Erros: defaultLayerHeight usado antes da declaração; makeBarBtn recebe Int no parâmetro textColor, mas chipLabelColor é String.
+- Critério: compilar e gerar APK no Actions, testes disponíveis aprovados; não alterar comportamento não relacionado.
+
+## TP-002 — Validar Modo Oficina contra a prévia real
+- Estado: PENDENTE
+- Usar docs/MODO_OFICINA_AUDITORIA_E_PLANO.md como inventário.
+- Verificar todas as cinco camadas, alterações de posição/tamanho, layouts nomeados, salvar/aplicar/cancelar, persistência após reinício e restauração isolada.
+- Critério: prévia corresponde ao teclado real e preferências persistem sem regressões.
+
+## TP-003 — Completar controles individuais
+- Estado: PENDENTE
+- Priorizar teclas de acesso, barra horizontal, comandos, ícones, perfis e desfazer/refazer conforme plano existente.
+- Implementar apenas recursos com callback e persistência reais.
+
+## TP-004 — Diagnóstico e backup
+- Estado: PENDENTE
+- Validar integridade, referências órfãs, serialização, compatibilidade e restauração sem sobrescrever áreas não relacionadas.
+
+## TP-005 — Teste em dispositivo
+- Estado: PENDENTE
+- Instalar APK no aparelho Android e validar digitação, layouts, persistência e interações. CI não substitui teste no dispositivo.
