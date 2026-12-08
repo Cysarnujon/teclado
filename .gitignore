@@ -8,3 +8,4 @@ local.properties
 modules/unexpected-keyboard/.gradle-home/
 modules/unexpected-keyboard/.tmp/
 modules/unexpected-keyboard/build/
+.aider*
