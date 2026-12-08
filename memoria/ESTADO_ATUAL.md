@@ -2,8 +2,8 @@
 
 - Repositório: Cysarnujon/teclado
 - Branch principal: main
-- Último SHA observado: 19f9c903624d748707ad8428a00b3f2b64bbf1a6
-- Último CI observado: Gerar APK Teclado Barra Pro, run 47954520888 — FAILURE
+- Último SHA de código corrigido: 7ce3593e67b9f6cef8310eab8692308ae5891207
+- CI validado: Gerar APK Teclado Barra Pro, run 48181718827 — SUCCESS
 - Atualização: 2026-12-08
 
 ## Objetivo
@@ -20,9 +20,9 @@ Teclado Android nativo com barra de ferramentas e Modo Oficina separado da tela 
 ## Estado confirmado
 - Existe auditoria/plano em docs/MODO_OFICINA_AUDITORIA_E_PLANO.md e plano de confiabilidade em docs/superpowers/plans/.
 - Workflow atual monta APK e exige 100 arquivos TTF na raiz para copiá-los aos assets.
-- Commit 19f9c903624d748707ad8428a00b3f2b64bbf1a6 falhou em compileDebugKotlin.
-- Erros exatos no log: SuperKeyboardService.kt linha 5369 usa defaultLayerHeight antes da declaração (Unresolved reference); linha 5376 passa String onde makeBarBtn exige Int para textColor.
-- Falha não é ainda corrigida. O código deve ser ajustado com mudança mínima e novo APK verificado.
+- O commit 19f9c903624d748707ad8428a00b3f2b64bbf1a6 falhou em compileDebugKotlin; a correção foi feita em 5481a56e6cfd052c2aa02cb44947fd7837475392: defaultLayerHeight foi declarado antes do uso e chipLabelColor convertido para Color.parseColor.
+- A execução revelou um segundo problema real: a política permitia valor adicional para ações que não usam valor. Corrigido em 7ce3593e67b9f6cef8310eab8692308ae5891207.
+- Actions run 48181718827 passou: testes unitários e compilação APK Release concluídos com BUILD SUCCESSFUL.
 
 ## Próxima ação
 Corrigir a ordem de declaração de defaultLayerHeight e converter chipLabelColor para Color.parseColor(chipLabelColor); rodar build e testes. Depois continuar a fila do Modo Oficina.
