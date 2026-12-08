@@ -1,13 +1,16 @@
 # Fila de Execução — Teclado Pro
 
 ## TP-001 — Restaurar build quebrado
-- Estado: EM EXECUÇÃO
+- Estado: CONCLUÍDA
 - Evidência: Actions run 47954520888 falhou em compileDebugKotlin.
 - Erros: defaultLayerHeight usado antes da declaração; makeBarBtn recebe Int no parâmetro textColor, mas chipLabelColor é String.
-- Critério: compilar e gerar APK no Actions, testes disponíveis aprovados; não alterar comportamento não relacionado.
+- Correções: declaração de defaultLayerHeight movida antes do uso; conversão de chipLabelColor para Color.parseColor; validação corrigida para rejeitar valores em ações sem valor adicional.
+- Commit final: 7ce3593e67b9f6cef8310eab8692308ae5891207.
+- Actions run 48181718827: **success**; testes unitários passaram e APK Release compilado com BUILD SUCCESSFUL.
+- Critério atendido; nenhuma funcionalidade não relacionada foi alterada.
 
 ## TP-002 — Validar Modo Oficina contra a prévia real
-- Estado: PENDENTE
+- Estado: PRÓXIMA
 - Usar docs/MODO_OFICINA_AUDITORIA_E_PLANO.md como inventário.
 - Verificar todas as cinco camadas, alterações de posição/tamanho, layouts nomeados, salvar/aplicar/cancelar, persistência após reinício e restauração isolada.
 - Critério: prévia corresponde ao teclado real e preferências persistem sem regressões.
