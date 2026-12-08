@@ -51,7 +51,7 @@ internal object WorkshopCustomKeyPolicy {
                 return "Escolha uma camada entre 0 e 4."
             "macro" -> if (action.value.isBlank() || action.value.length > 64)
                 return "Informe o nome de uma macro válida."
-            else -> if (action.type !in noValueTypes && action.value.isNotEmpty()) {
+            else -> if (action.type in noValueTypes && action.value.isNotEmpty()) {
                 return "Esta ação não utiliza um valor adicional."
             }
         }
