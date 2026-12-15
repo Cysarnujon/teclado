@@ -24,7 +24,7 @@
 | 4 | P1 ✕ do cabeçalho confirma descarte do Editor | Concluído | `WorkshopLayoutEditor.kt:112-114`; `SuperKeyboardService.kt:491-498,5505-5510,8233-8270`; `tests/WorkshopLayoutEditorTest.kt:64-70` | `4ff17175e044fc7f7f5e05c322c6686031a2ffc6` | 49531053135 | success |
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | `ac02abdcfe7b1ce549833039d872d97f9239e8a6` | 49531712524 | success |
 | 6 | Padronizar tamanhos do teclado | Concluído | `KeyboardKeyCatalog.kt:9-41`; `SuperKeyboardService.kt:1292,1306,1351-1357,5403,5419,5929,6174`; `tests/KeyboardLayoutRowsCatalogTest.kt:127-173` | `1ba9b7828288a2e5321bd433ba70d85916b293dc` | 49567993001 | success |
-| 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | Concluído (CI a registrar no próximo checkpoint) | `UnexpectedGestureEngine.kt:58-77`; `SuperKeyboardService.kt:1422-1432,4059-4075`; `tests/UnexpectedGestureEngineTest.kt:33-72` | pendente (commit desta parte) | pendente | pendente |
+| 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | Concluído | `UnexpectedGestureEngine.kt:58-77`; `SuperKeyboardService.kt:1422-1432,4059-4075`; `tests/UnexpectedGestureEngineTest.kt:33-72` | `06bff1ef0cd19890ef62e3d042702e80d290bf3f` (+ correção de teste `1c5c3bc91718ea27a0389a9c581028e3355c42e5`) | 49569064724 **failure** (1 teste, `ß`→`SS`) → corrigido em 49569484497 | success (após correção) |
 
 ## Detalhes por item
 
@@ -115,6 +115,7 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - Fonte única `alternativesFor`/`hasAlternatives` (`UnexpectedGestureEngine.kt:75-77`); long-press (`SuperKeyboardService.kt:1422-1432`) passou a usar o mapa do engine para letras (mantidas as alternativas próprias de `. , ? ! 0`), cobrindo exatamente as teclas com gesto direcional — inclusive respeitando caixa (tecla `A` → alternativas `Á…`).
 - Descobribilidade: seção **Gestos e interação** da Oficina (`openWorkshopGestures`, `SuperKeyboardService.kt:4059-4075`) agora lista o mapa completo gerado do engine (`a → á à â … · b → ƀ ɓ …`), além de explicar gesto, long-press, swipe e cursor no espaço — sem redesenhar teclas (recomendação wave2 visual: letra secundária no canto da tecla, se o dono ainda não encontrar os atalhos no uso real).
 - Testes: `tests/UnexpectedGestureEngineTest.kt` — novos casos p/ as 7 letras completadas (direção→caractere), propriedade "toda letra tem gesto e long-press consistentes" (a–z/A–Z); expectativa antiga de `q` sem suporte atualizada p/ `7` (dígito sem mapa), sem remover a cobertura de gesto curto.
+- CI: run 49569064724 **falhou** (1/99 testes — minha asserção de caixa usava `uppercase()` de String, `ß`→`SS` ≠ `ẞ` do mapa); corrigido no commit `1c5c3bc` (asserção via `uppercaseChar` + caso especial `ß/ẞ`) e run 49569484497 **verde**. Nenhuma falha de produção.
 - Sem validação em dispositivo (gestos/long-press/swipe em tela real pendentes do teste do dono).
 
 
