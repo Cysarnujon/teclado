@@ -7560,8 +7560,21 @@ class SuperKeyboardService : InputMethodService() {
                                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
                             ))
                             setOnClickListener {
+                                val titleBefore = dropdownTitle.text?.toString().orEmpty()
+                                val firstChildBefore = dropdownGrid.getChildAt(0)
+                                val childCountBefore = dropdownGrid.childCount
                                 action()
-                                openWordRibbonCategory(categoryId)
+                                val replacedContent = RibbonCommandCatalog.replacedDropdownContent(
+                                    titleBefore,
+                                    dropdownTitle.text?.toString().orEmpty(),
+                                    firstChildBefore,
+                                    dropdownGrid.getChildAt(0),
+                                    childCountBefore,
+                                    dropdownGrid.childCount
+                                )
+                                // Ação que abriu/substituiu um painel (IA, Copiados,
+                                // Fontes...) não deve ser sobrescrita pela categoria.
+                                if (!replacedContent) openWordRibbonCategory(categoryId)
                             }
                         }
                         row.addView(tile)

@@ -139,4 +139,22 @@ internal object RibbonCommandCatalog {
             else -> "unknown"
         }
     }
+
+    /**
+     * Indica se uma ação substituiu o conteúdo do dropdown, comparando o
+     * instante antes/depois dela: título diferente, primeiro filho do grid
+     * trocado (outra instância) ou contagem de filhos diferente. Ações
+     * puramente textuais não alteram nenhum dos três sinais.
+     */
+    fun replacedDropdownContent(
+        titleBefore: String,
+        titleAfter: String,
+        firstChildBefore: Any?,
+        firstChildAfter: Any?,
+        childCountBefore: Int,
+        childCountAfter: Int
+    ): Boolean =
+        titleBefore != titleAfter ||
+            firstChildBefore !== firstChildAfter ||
+            childCountBefore != childCountAfter
 }

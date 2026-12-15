@@ -103,6 +103,26 @@ class KeyboardLayoutRowsCatalogTest {
         )
     }
 
+    @Test
+    fun ribbonTileReopensCategoryOnlyWhenActionKeptDropdownContent() {
+        val firstChild = Any()
+        assertFalse(
+            RibbonCommandCatalog.replacedDropdownContent("", "", firstChild, firstChild, 3, 3)
+        )
+        assertFalse(
+            RibbonCommandCatalog.replacedDropdownContent("", "", null, null, 0, 0)
+        )
+        assertTrue(
+            RibbonCommandCatalog.replacedDropdownContent("", "Assistente de IA", firstChild, firstChild, 3, 3)
+        )
+        assertTrue(
+            RibbonCommandCatalog.replacedDropdownContent("", "", firstChild, Any(), 3, 3)
+        )
+        assertTrue(
+            RibbonCommandCatalog.replacedDropdownContent("", "", firstChild, firstChild, 3, 4)
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownKeyboardLayer() {
         defaults(layer = 5)

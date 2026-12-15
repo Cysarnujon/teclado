@@ -21,8 +21,8 @@
 | 1 | P0 Cardinalidade do layout customizado | Concluído | `WorkshopLayoutEditor.kt:89-108` (`acceptsSavedLayout`/`resolveSavedLayout`); `SuperKeyboardService.kt:5089,5228-5242`; `tests/WorkshopLayoutEditorTest.kt:180-230` | `8ef9dc1a6ab67c57815b9202924f654df15d359a` | 49528941521 | success |
 | 2 | P1 Enter na camada numérica (camada 4) | Concluído | `KeyboardSymbolLayoutCatalog.kt:31`; `tests/KeyboardLayoutRowsCatalogTest.kt:68-86` | `fe2f34a238c5311778aaf8e2e12aa9f07536015d` | 49529627720 | success |
 | 3 | P1 Favoritos de emoji persistem | Concluído | `KeyboardCharacterCatalog.kt:16-40`; `SuperKeyboardService.kt:372-376,810-814,1556-1562,1830-1857`; `tests/KeyboardLayoutRowsCatalogTest.kt:89-105` | `362b96f8a8a8ba11af79ff2f822703b7facb56c5` | 49530393714 | success |
-| 4 | P1 ✕ do cabeçalho confirma descarte do Editor | Concluído (CI a registrar no próximo checkpoint) | `WorkshopLayoutEditor.kt:112-114`; `SuperKeyboardService.kt:491-498,5505-5510,8233-8270`; `tests/WorkshopLayoutEditorTest.kt:64-70` | pendente (commit deste item) | pendente | pendente |
-| 5 | P1 Faixa não sobrescreve painel aberto pelo tile | A iniciar | - | - | - | - |
+| 4 | P1 ✕ do cabeçalho confirma descarte do Editor | Concluído | `WorkshopLayoutEditor.kt:112-114`; `SuperKeyboardService.kt:491-498,5505-5510,8233-8270`; `tests/WorkshopLayoutEditorTest.kt:64-70` | `4ff17175e044fc7f7f5e05c322c6686031a2ffc6` | 49531053135 | success |
+| 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído (CI a registrar no próximo checkpoint) | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | pendente (commit deste item) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -52,5 +52,11 @@
 - ✕ do cabeçalho (`491-498`): fora da Faixa expandida, chama o helper com `closeDropdown()` como ação pós-confirmação; sem Editor ativo+pendente, fecha imediatamente (comportamento fora do Editor inalterado). Cancelar mantém o Editor aberto.
 - `discardLayoutEditorSession()` (`8238-8248`) centraliza a limpeza (inclui `layoutEditorHasPendingChanges=false` e `layoutEditorHistory.clear()`, que o `closeDropdown` antigo não fazia) e passou a ser usado também pelo `closeDropdown` (`8267-8270`), eliminando o banner "Alterações pendentes" órfão apontando para sessão morta.
 - Teste: tabela-verdade de `shouldConfirmDiscard` em `tests/WorkshopLayoutEditorTest.kt:64-70`.
+- Sem validação em dispositivo (não disponível nesta leva).
+
+### Item 5 — Faixa não sobrescreve painel aberto pelo tile
+- Snapshot antes/depois da ação do tile em `SuperKeyboardService.kt:7562-7580`: título do dropdown, instância do primeiro filho do grid e contagem de filhos. A categoria só é reaberta (`openWordRibbonCategory`) se nenhum sinal mudou.
+- Painéis como IA (`showAiPanel`), Copiados (`showMediaHub`), Fontes (`showFontLibrary`) e Edição (`showEditorPanel`) sempre trocam título + `dropdownGrid.removeAllViews()`, sendo detectados pela identidade do primeiro filho/título e preservados; ações puramente textuais mantêm o comportamento anterior de reabrir a categoria.
+- Predicado puro `RibbonCommandCatalog.replacedDropdownContent` (`RibbonCommandCatalog.kt:143-160`), com testes em `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` (sem alteração de grid, troca de título, troca de filho com mesma contagem, mudança de contagem).
 - Sem validação em dispositivo (não disponível nesta leva).
 
