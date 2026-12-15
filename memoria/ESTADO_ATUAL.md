@@ -26,3 +26,6 @@ Teclado Android nativo com barra de ferramentas e Modo Oficina separado da tela 
 
 ## Próxima ação
 Corrigir a ordem de declaração de defaultLayerHeight e converter chipLabelColor para Color.parseColor(chipLabelColor); rodar build e testes. Depois continuar a fila do Modo Oficina.
+
+## Nota — 2026-12-15 (registrada em nome do orquestrador)
+Frente wave1 (instrução do dono nesta sessão): trabalho na branch única feature/botoes-reais-oficina, sem merge até o teste do dono no aparelho; a regra geral acima (main, sem branches) permanece registrada até o dono confirmar o encerramento desta frente. Wave1 aceita pelo supervisor em nível código/CI (HEAD 2b2de5a, 94 testes), validação em dispositivo pendente.
