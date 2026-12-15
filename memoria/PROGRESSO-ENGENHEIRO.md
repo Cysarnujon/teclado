@@ -23,6 +23,8 @@
 | 3 | P1 Favoritos de emoji persistem | Concluído | `KeyboardCharacterCatalog.kt:16-40`; `SuperKeyboardService.kt:372-376,810-814,1556-1562,1830-1857`; `tests/KeyboardLayoutRowsCatalogTest.kt:89-105` | `362b96f8a8a8ba11af79ff2f822703b7facb56c5` | 49530393714 | success |
 | 4 | P1 ✕ do cabeçalho confirma descarte do Editor | Concluído | `WorkshopLayoutEditor.kt:112-114`; `SuperKeyboardService.kt:491-498,5505-5510,8233-8270`; `tests/WorkshopLayoutEditorTest.kt:64-70` | `4ff17175e044fc7f7f5e05c322c6686031a2ffc6` | 49531053135 | success |
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | `ac02abdcfe7b1ce549833039d872d97f9239e8a6` | 49531712524 | success |
+| 6 | Padronizar tamanhos do teclado | Concluído (CI a registrar no próximo checkpoint) | `KeyboardKeyCatalog.kt:9-41`; `SuperKeyboardService.kt:1292,1306,1351-1357,5403,5419,5929,6174`; `tests/KeyboardLayoutRowsCatalogTest.kt:127-173` | pendente (commit desta parte) | pendente | pendente |
+| 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | A iniciar | - | - | - | - |
 
 ## Detalhes por item
 
@@ -70,5 +72,32 @@
 - **Nota wave2**: nenhuma ideia nova do dono cruzou esta fila durante a execução; complementos de UX/UI seguem nas lanes próprias de wave2, conforme instrução do orquestrador.
 - **Contenção respeitada**: `docs/REGISTRO-PENDENCIAS.md` permaneceu não rastreado e fora de todos os commits desta leva.
 - **Workflow**: nenhum arquivo alterado (nenhum `.kt` novo criado; testes estendidos em arquivos já copiados).
+
+---
+
+## Parte 1 (pedido novo do dono) — Tamanhos padronizados
+
+Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto camada 4 (`keyHeight + 12`)**; pesos inline no render com acesso parcial (1.45 só para subconjunto; `!?#`, `áé`, `😀`, `🌐`, `=\<`, `SHIFT` caíam em 1.0 ou 0.85); fontes de acesso misturadas (`123` a 16sp de um lado, `1234` a 12sp; `SHIFT` 22sp na camada 4 / 12sp nas demais vs `⇧` a 16sp); prévia do Editor ignorava peso por papel.
+
+| Superfície | Antes | Depois | Regra em |
+|---|---|---|---|
+| Fileiras camadas 0–3 | `keyHeight` (46dp padrão) | igual (sem alteração) | `SuperKeyboardService.kt:1292` |
+| Fileiras camada 4 | `keyHeight + 12` (58dp) | `keyHeight` (46dp) — removidos os 4 usos do `+12` (render + 3 no Editor) | `1292, 5403, 5929, 6174` |
+| Acesso camadas 0–3 (`?123/123/1234/!?#/ABC/áé/😀/🌐/=\</⇧/⇪/SHIFT/⌫/↵`) | 1.45 só p/ `⇧⇪⌫?123/123/1234/ABC/↵`; demais 1.0 | **1.45 para todas** | `KeyboardKeyCatalog.weightFor` (`KeyboardKeyCatalog.kt:30-41`), chamado em `SuperKeyboardService.kt:1306` |
+| Espaço camadas 0–3 | 3.6 | 3.6 (inalterado, papel mais largo) | idem |
+| Letras/símbolos/dígitos camadas 0–3 | 1.0 | 1.0 (inalterado) | idem |
+| Camada 4 (calculadora) | ops 0.55, dígitos 1.35, `0` 1.92, `%⌫ESPAÇO` 0.75, demais 0.85 | **exceção intencional mantida** (documentada no catálogo) | `weightFor` camada 4 |
+| Fonte acesso textual | `123` 16sp; demais 12sp | **12sp para todos** (`ESPAÇO ?123 123 ABC 1234 !?#`) | `SuperKeyboardService.kt:1351-1357` |
+| Fonte glifos de acesso | `⇧/⌫/↵` 16sp; `SHIFT` 22sp (c4) / 12sp (demais) | 16sp para todos (removido especial do `SHIFT`) | idem |
+| Fonte dígitos camada 4 | 27sp | exceção mantida | idem |
+| Sugestões | chips 36dp uniformes (container 42dp×escala) | inalterado — já uniforme na superfície | `2332,2370,2427,2458` |
+| Ferramentas | botões 42dp uniformes (container 50dp×escala) | inalterado — já uniforme | `7812,7850` |
+| Faixa (tiles) | 60dp uniformes | inalterado — já uniforme (cartões ícone+rótulo) | ~7540 |
+| Painel de caracteres | símbolos 43dp; abas 30dp | inalterado — já uniforme por sub-superfície | `1833,1666` |
+| Chips do Editor | altura por tecla (custom ok); largura só % custom | largura = % custom × peso por papel (prévia = teclado real); altura default sem `+12` | `5419,5403` |
+
+- Mapas individuais da Oficina (`custom_key_widths/heights`) continuam aplicados sobre o peso base — quem customizou segue customizado; nenhum valor salvo foi reescrito. Escalas Oficina ×100% seguem multiplicando tudo como antes.
+- Testes: 3 casos novos em `tests/KeyboardLayoutRowsCatalogTest.kt` (peso de acesso igual nas camadas 0–3, exceção da camada 4 fixada, teclas de acesso presentes em todas as camadas).
+- Sem validação em dispositivo (pendente teste do dono em telas reais).
 
 

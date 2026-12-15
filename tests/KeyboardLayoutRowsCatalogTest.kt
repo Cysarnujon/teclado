@@ -123,6 +123,53 @@ class KeyboardLayoutRowsCatalogTest {
         )
     }
 
+    @Test
+    fun accessKeysShareOneWeightAcrossLayersZeroToThree() {
+        val access = listOf("⇧", "⇪", "SHIFT", "⌫", "?123", "123", "1234", "!?#", "ABC", "áé", "😀", "🌐", "=\\<", "↵")
+        access.forEach { key ->
+            (0..3).forEach { layer ->
+                assertEquals(
+                    "peso de $key na camada $layer",
+                    KeyboardKeyCatalog.ACCESS_WEIGHT,
+                    KeyboardKeyCatalog.weightFor(key, layer)
+                )
+            }
+        }
+        (0..3).forEach { layer ->
+            assertEquals(KeyboardKeyCatalog.SPACE_WEIGHT, KeyboardKeyCatalog.weightFor("ESPAÇO", layer))
+            assertEquals(KeyboardKeyCatalog.NORMAL_WEIGHT, KeyboardKeyCatalog.weightFor("Q", layer))
+            assertEquals(KeyboardKeyCatalog.NORMAL_WEIGHT, KeyboardKeyCatalog.weightFor("1", layer))
+        }
+    }
+
+    @Test
+    fun dedicatedNumericLayerKeepsDocumentedCalculatorWeights() {
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9").forEach { digit ->
+            assertEquals(1.35f, KeyboardKeyCatalog.weightFor(digit, 4))
+        }
+        listOf("+", "−", "×", "÷").forEach { operator ->
+            assertEquals(0.55f, KeyboardKeyCatalog.weightFor(operator, 4))
+        }
+        assertEquals(1.92f, KeyboardKeyCatalog.weightFor("0", 4))
+        assertEquals(0.75f, KeyboardKeyCatalog.weightFor("%", 4))
+        assertEquals(0.75f, KeyboardKeyCatalog.weightFor("ESPAÇO", 4))
+    }
+
+    @Test
+    fun everyLayerContainsItsAccessKeys() {
+        val expected = mapOf(
+            0 to listOf("?123", "⇧", "⌫", "ESPAÇO", "↵"),
+            1 to listOf("ABC", "1234", "ESPAÇO", "↵"),
+            2 to listOf("ABC", "ESPAÇO", "↵"),
+            3 to listOf("123", "ABC", "ESPAÇO", "↵"),
+            4 to listOf("ABC", "!?#", "ESPAÇO", "⌫", "↵")
+        )
+        expected.forEach { (layer, keys) ->
+            val flat = defaults(layer).flatten()
+            keys.forEach { key -> assertTrue("camada $layer sem $key", flat.contains(key)) }
+        }
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownKeyboardLayer() {
         defaults(layer = 5)
