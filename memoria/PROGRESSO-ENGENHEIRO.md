@@ -20,8 +20,8 @@
 | 0 | Checkpoint inicial de auditoria | Concluído | `docs/AUDITORIA-BOTOES.md` | `f43500b99edde26f0d62424f6f1a8df016bdf5bd` | 49528228504 | success |
 | 1 | P0 Cardinalidade do layout customizado | Concluído | `WorkshopLayoutEditor.kt:89-108` (`acceptsSavedLayout`/`resolveSavedLayout`); `SuperKeyboardService.kt:5089,5228-5242`; `tests/WorkshopLayoutEditorTest.kt:180-230` | `8ef9dc1a6ab67c57815b9202924f654df15d359a` | 49528941521 | success |
 | 2 | P1 Enter na camada numérica (camada 4) | Concluído | `KeyboardSymbolLayoutCatalog.kt:31`; `tests/KeyboardLayoutRowsCatalogTest.kt:68-86` | `fe2f34a238c5311778aaf8e2e12aa9f07536015d` | 49529627720 | success |
-| 3 | P1 Favoritos de emoji persistem | Concluído (CI a registrar no próximo checkpoint) | `KeyboardCharacterCatalog.kt:16-40`; `SuperKeyboardService.kt:372-376,810-814,1556-1562,1830-1857`; `tests/KeyboardLayoutRowsCatalogTest.kt:89-105` | pendente (commit deste item) | pendente | pendente |
-| 4 | P1 ✕ do cabeçalho confirma descarte do Editor | A iniciar | - | - | - | - |
+| 3 | P1 Favoritos de emoji persistem | Concluído | `KeyboardCharacterCatalog.kt:16-40`; `SuperKeyboardService.kt:372-376,810-814,1556-1562,1830-1857`; `tests/KeyboardLayoutRowsCatalogTest.kt:89-105` | `362b96f8a8a8ba11af79ff2f822703b7facb56c5` | 49530393714 | success |
+| 4 | P1 ✕ do cabeçalho confirma descarte do Editor | Concluído (CI a registrar no próximo checkpoint) | `WorkshopLayoutEditor.kt:112-114`; `SuperKeyboardService.kt:491-498,5505-5510,8233-8270`; `tests/WorkshopLayoutEditorTest.kt:64-70` | pendente (commit deste item) | pendente | pendente |
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | A iniciar | - | - | - | - |
 
 ## Detalhes por item
@@ -45,5 +45,12 @@
 - Carregamento em `onCreate` (`SuperKeyboardService.kt:372-376`) e em `reloadWorkshopPreferences` (`810-814`, com `clear()` antes, mesmo ponto das outras listas).
 - Toggle por toque longo (`1830-1857`): persiste com `commit()` síncrono (`persistFavoriteCharacters` 1556-1562); Toast de sucesso apenas se a escrita foi confirmada — em falha, reverte a alteração em memória e mostra erro.
 - Testes: round-trip com emoji/`|`/ordem e descarte de entradas corrompidas em `tests/KeyboardLayoutRowsCatalogTest.kt:89-105`.
+- Sem validação em dispositivo (não disponível nesta leva).
+
+### Item 4 — ✕ do cabeçalho confirma descarte do Editor
+- Helper único `confirmDiscardLayoutEditorChanges` (`SuperKeyboardService.kt:8254-8266`) reutilizando o mesmo `AlertDialog` ("Descartar alterações?" / "Continuar editando" / "Descartar") do fluxo do "Voltar às configurações", que também passou a chamá-lo (`5505-5510`); predicado puro `WorkshopLayoutEditor.shouldConfirmDiscard(editorActive, hasPendingChanges)` (`WorkshopLayoutEditor.kt:112-114`).
+- ✕ do cabeçalho (`491-498`): fora da Faixa expandida, chama o helper com `closeDropdown()` como ação pós-confirmação; sem Editor ativo+pendente, fecha imediatamente (comportamento fora do Editor inalterado). Cancelar mantém o Editor aberto.
+- `discardLayoutEditorSession()` (`8238-8248`) centraliza a limpeza (inclui `layoutEditorHasPendingChanges=false` e `layoutEditorHistory.clear()`, que o `closeDropdown` antigo não fazia) e passou a ser usado também pelo `closeDropdown` (`8267-8270`), eliminando o banner "Alterações pendentes" órfão apontando para sessão morta.
+- Teste: tabela-verdade de `shouldConfirmDiscard` em `tests/WorkshopLayoutEditorTest.kt:64-70`.
 - Sem validação em dispositivo (não disponível nesta leva).
 

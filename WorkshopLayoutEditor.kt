@@ -108,6 +108,10 @@ internal object WorkshopLayoutEditor {
         if (savedRows != null && acceptsSavedLayout(savedRows)) savedRows else defaultRows
 
     fun shouldResumeSession(hasPendingChanges: Boolean): Boolean = hasPendingChanges
+
+    /** O fechamento precisa de confirmação somente com Editor ativo e alterações pendentes. */
+    fun shouldConfirmDiscard(editorActive: Boolean, hasPendingChanges: Boolean): Boolean =
+        editorActive && hasPendingChanges
 }
 
 /** Limites de dimensão por eixo para teclas do editor. */

@@ -489,7 +489,13 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(38), Gravity.CENTER_VERTICAL
         ))
         val closeRibbonButton = makeBarBtn("✕", "#7F1D1D") {
-            if (ribbonExpanded) toggleRibbonExpanded() else closeDropdown()
+            if (ribbonExpanded) {
+                toggleRibbonExpanded()
+            } else {
+                // Com o Editor ativo e pendências, o ✕ pede confirmação de
+                // descarte (mesmo fluxo do "Voltar às configurações").
+                confirmDiscardLayoutEditorChanges { closeDropdown() }
+            }
         }.apply {
             textSize = 17f
             minWidth = dp(40)
@@ -5497,26 +5503,9 @@ class SuperKeyboardService : InputMethodService() {
         control("Restaurar disposição original do Gboard") { restoreOriginalKeyLayout() }
         control("Aplicar alterações") { applyKeyLayoutChanges() }
         control("Voltar às configurações") {
-            val discardAndExit = {
-                layoutEditorActive = false
-                layoutEditorHasPendingChanges = false
-                layoutEditorHistory.clear()
-                pendingKeyLayouts.clear()
-                selectedLayoutPosition = null
-                keyLayer = layoutEditorOriginalLayer
-                loadCustomKeySizesFromPrefs()
-                renderKeyboardKeys()
+            confirmDiscardLayoutEditorChanges {
+                discardLayoutEditorSession()
                 showKeyboardSettings()
-            }
-            if (layoutEditorHasPendingChanges) {
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("Descartar alterações?")
-                    .setMessage("Existem mudanças que ainda não foram aplicadas. Deseja descartá-las?")
-                    .setNegativeButton("Continuar editando", null)
-                    .setPositiveButton("Descartar") { _, _ -> discardAndExit() }
-                    .show()
-            } else {
-                discardAndExit()
             }
         }
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -8241,14 +8230,43 @@ class SuperKeyboardService : InputMethodService() {
         renderToolsRow()
     }
 
+    /**
+     * Descarta a sessão do Editor de layout, limpando também as alterações
+     * pendentes e o histórico — sem isso, o banner "Alterações pendentes" da
+     * Oficina apontaria para uma sessão já encerrada.
+     */
+    private fun discardLayoutEditorSession() {
+        layoutEditorActive = false
+        layoutEditorHasPendingChanges = false
+        layoutEditorHistory.clear()
+        pendingKeyLayouts.clear()
+        selectedLayoutPosition = null
+        keyLayer = layoutEditorOriginalLayer
+        loadCustomKeySizesFromPrefs()
+        renderKeyboardKeys()
+    }
+
+    /**
+     * Fluxo único de confirmação de descarte do Editor, usado pelo
+     * "Voltar às configurações" e pelo ✕ do cabeçalho: com sessão ativa e
+     * alterações pendentes, nada é descartado antes da confirmação.
+     */
+    private fun confirmDiscardLayoutEditorChanges(onDiscarded: () -> Unit) {
+        if (WorkshopLayoutEditor.shouldConfirmDiscard(layoutEditorActive, layoutEditorHasPendingChanges)) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Descartar alterações?")
+                .setMessage("Existem mudanças que ainda não foram aplicadas. Deseja descartá-las?")
+                .setNegativeButton("Continuar editando", null)
+                .setPositiveButton("Descartar") { _, _ -> onDiscarded() }
+                .show()
+        } else {
+            onDiscarded()
+        }
+    }
+
     private fun closeDropdown() {
         if (layoutEditorActive) {
-            layoutEditorActive = false
-            pendingKeyLayouts.clear()
-            selectedLayoutPosition = null
-            keyLayer = layoutEditorOriginalLayer
-            loadCustomKeySizesFromPrefs()
-            renderKeyboardKeys()
+            discardLayoutEditorSession()
         }
         openDropdownTitle = ""
         settingsPageActive = false

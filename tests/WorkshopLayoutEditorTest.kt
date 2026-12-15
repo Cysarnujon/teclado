@@ -62,6 +62,14 @@ class WorkshopLayoutEditorTest {
     }
 
     @Test
+    fun confirmsDiscardOnlyWithActiveEditorAndPendingChanges() {
+        assertTrue(WorkshopLayoutEditor.shouldConfirmDiscard(editorActive = true, hasPendingChanges = true))
+        assertFalse(WorkshopLayoutEditor.shouldConfirmDiscard(editorActive = true, hasPendingChanges = false))
+        assertFalse(WorkshopLayoutEditor.shouldConfirmDiscard(editorActive = false, hasPendingChanges = true))
+        assertFalse(WorkshopLayoutEditor.shouldConfirmDiscard(editorActive = false, hasPendingChanges = false))
+    }
+
+    @Test
     fun keySizeOverridesAreScopedToTheirLayerWithLegacyFallback() {
         val values = mapOf("a" to 120, "0|a" to 150, "1|a" to 80)
 
