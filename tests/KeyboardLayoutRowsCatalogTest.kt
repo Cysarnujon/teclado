@@ -65,6 +65,26 @@ class KeyboardLayoutRowsCatalogTest {
         assertEquals("⌫", rows[2].last())
     }
 
+    @Test
+    fun everySymbolLayerOffersEnterKey() {
+        (1..4).forEach { layer ->
+            assertTrue("camada $layer sem ↵", defaults(layer).flatten().contains("↵"))
+        }
+        assertFalse(defaults(4).flatten().contains("SHIFT"))
+    }
+
+    @Test
+    fun legacyCustomLayerFourWithShiftRemainsAcceptable() {
+        val legacy = listOf(
+            listOf("+", "1", "2", "3", "%"),
+            listOf("−", "4", "5", "6", "ESPAÇO"),
+            listOf("×", "7", "8", "9", "⌫"),
+            listOf("÷", "ABC", ",", "!?#", "0", "=", ".", "SHIFT")
+        )
+        assertTrue(WorkshopLayoutEditor.acceptsSavedLayout(legacy))
+        assertEquals(legacy, WorkshopLayoutEditor.resolveSavedLayout(defaults(4), legacy))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownKeyboardLayer() {
         defaults(layer = 5)
