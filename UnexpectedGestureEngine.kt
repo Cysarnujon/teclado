@@ -55,7 +55,26 @@ internal object UnexpectedGestureEngine {
         "W" to listOf("Ŵ"),
         "x" to listOf("ẍ"),
         "X" to listOf("Ẍ"),
+        "b" to listOf("ƀ", "ɓ"),
+        "B" to listOf("Ƀ", "Ɓ"),
+        "f" to listOf("ƒ"),
+        "F" to listOf("Ƒ"),
+        "m" to listOf("µ", "ṁ", "ɱ"),
+        "M" to listOf("Μ", "Ṁ", "Ɱ"),
+        "p" to listOf("¶", "ƥ"),
+        "P" to listOf("¶", "Ƥ"),
+        "q" to listOf("¿", "ɋ"),
+        "Q" to listOf("¿", "Ɋ"),
+        "t" to listOf("ŧ", "ţ", "ť", "þ"),
+        "T" to listOf("Ŧ", "Ţ", "Ť", "Þ"),
+        "v" to listOf("ṽ", "ν", "ʋ"),
+        "V" to listOf("Ṽ", "Ν", "Ʋ"),
     )
+
+    /** Alternativas da tecla (mesma fonte do gesto direcional), para o long-press e a ajuda. */
+    fun alternativesFor(key: String): List<String> = alternatives[key] ?: emptyList()
+
+    fun hasAlternatives(key: String): Boolean = alternatives.containsKey(key)
 
     /**
      * Direções em sentido horário, começando no topo:

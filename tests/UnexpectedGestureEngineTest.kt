@@ -32,7 +32,41 @@ class UnexpectedGestureEngineTest {
 
     @Test fun ignoresShortGesturesAndUnsupportedKeys() {
         assertNull(UnexpectedGestureEngine.resolve("a", 0f, 0f, 5f, 5f, 20f))
-        assertNull(UnexpectedGestureEngine.resolve("q", 0f, 0f, 50f, 0f, 20f))
-        assertNull(UnexpectedGestureEngine.resolve("q", 0f, 0f, 50f, 50f, 20f))
+        assertNull(UnexpectedGestureEngine.resolve("7", 0f, 0f, 50f, 0f, 20f))
+        assertNull(UnexpectedGestureEngine.resolve("7", 0f, 0f, 50f, 50f, 20f))
+    }
+
+    @Test fun completesPreviouslyMissingConsonants() {
+        // cima = índice 0; direita = índice 2; baixo = índice 4 (onde existir)
+        assertEquals("ƀ", UnexpectedGestureEngine.resolve("b", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ɓ", UnexpectedGestureEngine.resolve("b", 0f, 0f, 50f, -50f, 20f))
+        assertEquals("Ƀ", UnexpectedGestureEngine.resolve("B", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ƒ", UnexpectedGestureEngine.resolve("f", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("Ƒ", UnexpectedGestureEngine.resolve("F", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("µ", UnexpectedGestureEngine.resolve("m", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ɱ", UnexpectedGestureEngine.resolve("m", 0f, 0f, 50f, 0f, 20f))
+        assertEquals("¶", UnexpectedGestureEngine.resolve("p", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ƥ", UnexpectedGestureEngine.resolve("p", 0f, 0f, 50f, -50f, 20f))
+        assertEquals("¿", UnexpectedGestureEngine.resolve("q", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ɋ", UnexpectedGestureEngine.resolve("q", 0f, 0f, 50f, -50f, 20f))
+        assertEquals("ŧ", UnexpectedGestureEngine.resolve("t", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ť", UnexpectedGestureEngine.resolve("t", 0f, 0f, 50f, 0f, 20f))
+        assertEquals("þ", UnexpectedGestureEngine.resolve("t", 0f, 0f, 50f, 50f, 20f))
+        assertEquals("ṽ", UnexpectedGestureEngine.resolve("v", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ʋ", UnexpectedGestureEngine.resolve("v", 0f, 0f, 50f, 0f, 20f))
+        assertEquals("Ṽ", UnexpectedGestureEngine.resolve("V", 0f, 0f, 0f, -50f, 20f))
+    }
+
+    @Test fun everyLetterHasDirectionalAndLongPressAlternatives() {
+        ('a'..'z').forEach { lower ->
+            val key = lower.toString()
+            assertEquals("sem alternativas p/ $key", true, UnexpectedGestureEngine.hasAlternatives(key))
+            val alternatives = UnexpectedGestureEngine.alternativesFor(key)
+            assertEquals("long-press vazio p/ $key", false, alternatives.isEmpty())
+            // Consistência: a 1ª alternativa (long-press) é a do gesto para cima.
+            assertEquals(alternatives.first(), UnexpectedGestureEngine.resolve(key, 0f, 0f, 0f, -50f, 20f))
+            val upper = lower.uppercaseChar().toString()
+            assertEquals(alternatives.first().uppercase(), UnexpectedGestureEngine.alternativesFor(upper).firstOrNull()?.uppercase() ?: "")
+        }
     }
 }

@@ -23,8 +23,8 @@
 | 3 | P1 Favoritos de emoji persistem | Concluído | `KeyboardCharacterCatalog.kt:16-40`; `SuperKeyboardService.kt:372-376,810-814,1556-1562,1830-1857`; `tests/KeyboardLayoutRowsCatalogTest.kt:89-105` | `362b96f8a8a8ba11af79ff2f822703b7facb56c5` | 49530393714 | success |
 | 4 | P1 ✕ do cabeçalho confirma descarte do Editor | Concluído | `WorkshopLayoutEditor.kt:112-114`; `SuperKeyboardService.kt:491-498,5505-5510,8233-8270`; `tests/WorkshopLayoutEditorTest.kt:64-70` | `4ff17175e044fc7f7f5e05c322c6686031a2ffc6` | 49531053135 | success |
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | `ac02abdcfe7b1ce549833039d872d97f9239e8a6` | 49531712524 | success |
-| 6 | Padronizar tamanhos do teclado | Concluído (CI a registrar no próximo checkpoint) | `KeyboardKeyCatalog.kt:9-41`; `SuperKeyboardService.kt:1292,1306,1351-1357,5403,5419,5929,6174`; `tests/KeyboardLayoutRowsCatalogTest.kt:127-173` | pendente (commit desta parte) | pendente | pendente |
-| 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | A iniciar | - | - | - | - |
+| 6 | Padronizar tamanhos do teclado | Concluído | `KeyboardKeyCatalog.kt:9-41`; `SuperKeyboardService.kt:1292,1306,1351-1357,5403,5419,5929,6174`; `tests/KeyboardLayoutRowsCatalogTest.kt:127-173` | `1ba9b7828288a2e5321bd433ba70d85916b293dc` | 49567993001 | success |
+| 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | Concluído (CI a registrar no próximo checkpoint) | `UnexpectedGestureEngine.kt:58-77`; `SuperKeyboardService.kt:1422-1432,4059-4075`; `tests/UnexpectedGestureEngineTest.kt:33-72` | pendente (commit desta parte) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -99,5 +99,22 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - Mapas individuais da Oficina (`custom_key_widths/heights`) continuam aplicados sobre o peso base — quem customizou segue customizado; nenhum valor salvo foi reescrito. Escalas Oficina ×100% seguem multiplicando tudo como antes.
 - Testes: 3 casos novos em `tests/KeyboardLayoutRowsCatalogTest.kt` (peso de acesso igual nas camadas 0–3, exceção da camada 4 fixada, teclas de acesso presentes em todas as camadas).
 - Sem validação em dispositivo (pendente teste do dono em telas reais).
+
+---
+
+## Parte 2 (pedido novo do dono) — Atalhos tipo Unexpected Keyboard
+
+### Auditoria (evidências)
+- **(a) Gestos direcionais** — `UnexpectedGestureEngine.kt:19-58` (antes): mapa letra×direção→caractere, 8 setores de 45° (`resolve` 67-84; índice = setor horário a partir do topo), chamado no listener em `SuperKeyboardService.kt` ACTION_UP (só `letterKey && keyLayer==0`, deslocamento ≥24dp, apenas se não for swipe). **Antes:** 19 das 26 letras (minúsculas) tinham alternativas — `a c d e g h i j k l n o r s u w x y z`; **faltavam `b f m p q t v`** (gesto nessas teclas = nada, retornava null e caía p/ digitação normal). Vogais já completas (8/8), `ç` presente. Letras com menos de 8 alternativas retornam null nas direções sem caractere (padrão existente, mantido).
+- **(b) Long-press** — tempo: `WorkshopGesturePolicy.DEFAULT_LONG_PRESS_MS = 430` (coerce 250–1000), agendado no ACTION_DOWN p/ toda `letterKey` + `. , ? ! 0`, cancelado se mover >12dp. **Antes:** mapa inline cobria só `a e i o u c n s` + pontuação `. , ? ! 0` — letras com mapa direcional (`d l z r y g k h j w x`) **não** tinham popup (inconsistência entre os dois caminhos).
+- **(c) Swipe typing** — `decodeSwipePath` ativo no código: exige caminho ≥4 pontos e distância total > `swipe_distance_dp` (padrão 65dp); monta palavra pelos retângulos das teclas de letra e adiciona espaço. Precedência: gesto direcional curto (≥24dp, não-swipe) vence; swipe longo decodifica palavra. Estado: funcional em código, pendente teste em aparelho.
+- **(d) Defaults** — **não há on/off**: os atalhos existem por padrão em instalação nova. Preferências `workshop_gesture_long_press_ms_v1` (430ms), `workshop_gesture_swipe_distance_dp_v1` (65dp), `workshop_gesture_cursor_step_dp_v1` (12dp) só existem se o usuário mexer nos sliders da Oficina; a Oficina de Gestos restaurava padrões removendo as chaves. Valor salvo do usuário continua respeitado (nenhum default reescrito).
+
+### Correções
+- Mapa direcional completado no **mesmo esquema de direções** existente: `b→ƀ ɓ`, `f→ƒ`, `m→µ ṁ ɱ`, `p→¶ ƥ`, `q→¿ ɋ`, `t→ŧ ţ ť þ`, `v→ṽ ν ʋ` (+ maiúsculas `ɃƁ/Ƒ/ΜṀⱮ/¶Ƥ/¿Ɋ/ŦŢŤÞ/ṼΝƲ`) em `UnexpectedGestureEngine.kt:58-74`. Agora **26/26 letras** minúsculas (e maiúsculas) têm gesto.
+- Fonte única `alternativesFor`/`hasAlternatives` (`UnexpectedGestureEngine.kt:75-77`); long-press (`SuperKeyboardService.kt:1422-1432`) passou a usar o mapa do engine para letras (mantidas as alternativas próprias de `. , ? ! 0`), cobrindo exatamente as teclas com gesto direcional — inclusive respeitando caixa (tecla `A` → alternativas `Á…`).
+- Descobribilidade: seção **Gestos e interação** da Oficina (`openWorkshopGestures`, `SuperKeyboardService.kt:4059-4075`) agora lista o mapa completo gerado do engine (`a → á à â … · b → ƀ ɓ …`), além de explicar gesto, long-press, swipe e cursor no espaço — sem redesenhar teclas (recomendação wave2 visual: letra secundária no canto da tecla, se o dono ainda não encontrar os atalhos no uso real).
+- Testes: `tests/UnexpectedGestureEngineTest.kt` — novos casos p/ as 7 letras completadas (direção→caractere), propriedade "toda letra tem gesto e long-press consistentes" (a–z/A–Z); expectativa antiga de `q` sem suporte atualizada p/ `7` (dígito sem mapa), sem remover a cobertura de gesto curto.
+- Sem validação em dispositivo (gestos/long-press/swipe em tela real pendentes do teste do dono).
 
 

@@ -1420,21 +1420,15 @@ class SuperKeyboardService : InputMethodService() {
                     var longPressTriggered = false
                     var touchCancelled = false
                     val longPressAction = Runnable {
-                        val alternatives = when (key.lowercase()) {
-                            "a" -> listOf("á", "à", "â", "ã", "ä")
-                            "e" -> listOf("é", "è", "ê", "ë")
-                            "i" -> listOf("í", "ì", "î", "ï")
-                            "o" -> listOf("ó", "ò", "ô", "õ", "ö")
-                            "u" -> listOf("ú", "ù", "û", "ü")
-                            "c" -> listOf("ç", "Ç")
-                            "n" -> listOf("ñ", "Ñ")
-                            "s" -> listOf("ß", "§")
+                        // Letras usam o mesmo mapa do gesto direcional (fonte única no
+                        // engine); pontuação mantém suas alternativas próprias antigas.
+                        val alternatives = when (key) {
                             "." -> listOf(",", "?", "!", "…")
                             "," -> listOf(";", ":", "(", ")", "\"")
                             "?" -> listOf("¿", "‽")
                             "!" -> listOf("¡", "‼")
                             "0" -> listOf("°", "º")
-                            else -> emptyList()
+                            else -> UnexpectedGestureEngine.alternativesFor(key)
                         }
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
@@ -4068,6 +4062,15 @@ class SuperKeyboardService : InputMethodService() {
             text = "Ajuste a resposta dos gestos sem alterar a disposição das teclas. As mudanças são salvas automaticamente."
             textSize = 12f
             setPadding(dp(8), dp(8), dp(8), dp(12))
+        })
+        page.addView(TextView(this).apply {
+            val shortcutMap = ('a'..'z').joinToString("  ·  ") { letter ->
+                "$letter → ${UnexpectedGestureEngine.alternativesFor(letter.toString()).joinToString(" ")}"
+            }
+            text = "Atalhos por gesto direcional ou pressão longa na tecla (mova o dedo para o lado do caractere desejado):\n$shortcutMap\n" +
+                "Pontuação: pressione . , ? ! ou 0 para alternativas. Deslize contínuo sobre as letras digita por deslize; deslize no espaço move o cursor."
+            textSize = 12f
+            setPadding(dp(8), dp(4), dp(8), dp(12))
         })
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
 
