@@ -369,6 +369,11 @@ class SuperKeyboardService : InputMethodService() {
         doubleSpacePeriodEnabled = prefs.getBoolean("double_space_period", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
+        favoriteCharacters.addAll(
+            KeyboardCharacterCatalog.decodeFavoriteCharacters(
+                prefs.getStringSet("favorite_characters_v1", emptySet())
+            )
+        )
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
             val parts = entry.split("|", limit = 2)
@@ -801,6 +806,12 @@ class SuperKeyboardService : InputMethodService() {
 
         personalWords.clear()
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
+        favoriteCharacters.clear()
+        favoriteCharacters.addAll(
+            KeyboardCharacterCatalog.decodeFavoriteCharacters(
+                prefs.getStringSet("favorite_characters_v1", emptySet())
+            )
+        )
         learnedWords.clear()
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         learnedNextWords.clear()
@@ -1542,6 +1553,14 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    /** Grava os favoritos de caracteres; retorna true somente se a escrita foi confirmada. */
+    private fun persistFavoriteCharacters(): Boolean =
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putStringSet(
+                "favorite_characters_v1",
+                KeyboardCharacterCatalog.encodeFavoriteCharacters(favoriteCharacters)
+            ).commit()
+
     private fun renderEmojiKeyboard() {
         keysContainer.removeAllViews()
         // A biblioteca acompanha o tema atualmente selecionado no teclado.
@@ -1816,8 +1835,27 @@ class SuperKeyboardService : InputMethodService() {
                             .putStringSet("contagem", characterUsage.map { (char, count) -> "$char|$count" }.toSet()).apply()
                     }
                     setOnLongClickListener {
-                        if (favoriteCharacters.contains(symbol)) favoriteCharacters.remove(symbol) else favoriteCharacters.add(symbol)
-                        android.widget.Toast.makeText(this@SuperKeyboardService, if (favoriteCharacters.contains(symbol)) "Adicionado aos favoritos" else "Removido dos favoritos", android.widget.Toast.LENGTH_SHORT).show()
+                        val favoriteIndex = favoriteCharacters.indexOf(symbol)
+                        val wasFavorite = favoriteIndex >= 0
+                        if (wasFavorite) favoriteCharacters.removeAt(favoriteIndex) else favoriteCharacters.add(symbol)
+                        if (persistFavoriteCharacters()) {
+                            android.widget.Toast.makeText(
+                                this@SuperKeyboardService,
+                                if (wasFavorite) "Removido dos favoritos" else "Adicionado aos favoritos",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            if (wasFavorite) {
+                                favoriteCharacters.add(favoriteIndex.coerceAtMost(favoriteCharacters.size), symbol)
+                            } else {
+                                favoriteCharacters.remove(symbol)
+                            }
+                            android.widget.Toast.makeText(
+                                this@SuperKeyboardService,
+                                "Não foi possível salvar os favoritos",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
                         true
                     }
                 }

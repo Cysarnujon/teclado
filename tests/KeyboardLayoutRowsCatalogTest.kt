@@ -85,6 +85,24 @@ class KeyboardLayoutRowsCatalogTest {
         assertEquals(legacy, WorkshopLayoutEditor.resolveSavedLayout(defaults(4), legacy))
     }
 
+    @Test
+    fun favoriteCharactersRoundTripPreservesOrderEmojiAndDelimiter() {
+        val favorites = listOf("😀", "❤️", "a|b", "★")
+        val encoded = KeyboardCharacterCatalog.encodeFavoriteCharacters(favorites)
+
+        assertEquals(favorites, KeyboardCharacterCatalog.decodeFavoriteCharacters(encoded))
+    }
+
+    @Test
+    fun favoriteCharactersDecodeIgnoresCorruptEntries() {
+        assertEquals(emptyList<String>(), KeyboardCharacterCatalog.decodeFavoriteCharacters(null))
+        assertEquals(emptyList<String>(), KeyboardCharacterCatalog.decodeFavoriteCharacters(emptySet()))
+        assertEquals(
+            listOf("😀"),
+            KeyboardCharacterCatalog.decodeFavoriteCharacters(setOf("sem-indice", "x|😀", "0|😀", "1|"))
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownKeyboardLayer() {
         defaults(layer = 5)

@@ -19,8 +19,8 @@
 |---|------|--------|-------------------|------------|-----------|-----------|
 | 0 | Checkpoint inicial de auditoria | Concluído | `docs/AUDITORIA-BOTOES.md` | `f43500b99edde26f0d62424f6f1a8df016bdf5bd` | 49528228504 | success |
 | 1 | P0 Cardinalidade do layout customizado | Concluído | `WorkshopLayoutEditor.kt:89-108` (`acceptsSavedLayout`/`resolveSavedLayout`); `SuperKeyboardService.kt:5089,5228-5242`; `tests/WorkshopLayoutEditorTest.kt:180-230` | `8ef9dc1a6ab67c57815b9202924f654df15d359a` | 49528941521 | success |
-| 2 | P1 Enter na camada numérica (camada 4) | Concluído (CI a registrar no próximo checkpoint) | `KeyboardSymbolLayoutCatalog.kt:31`; `tests/KeyboardLayoutRowsCatalogTest.kt:68-86` | pendente (commit deste item) | pendente | pendente |
-| 3 | P1 Favoritos de emoji persistem | A iniciar | - | - | - | - |
+| 2 | P1 Enter na camada numérica (camada 4) | Concluído | `KeyboardSymbolLayoutCatalog.kt:31`; `tests/KeyboardLayoutRowsCatalogTest.kt:68-86` | `fe2f34a238c5311778aaf8e2e12aa9f07536015d` | 49529627720 | success |
+| 3 | P1 Favoritos de emoji persistem | Concluído (CI a registrar no próximo checkpoint) | `KeyboardCharacterCatalog.kt:16-40`; `SuperKeyboardService.kt:372-376,810-814,1556-1562,1830-1857`; `tests/KeyboardLayoutRowsCatalogTest.kt:89-105` | pendente (commit deste item) | pendente | pendente |
 | 4 | P1 ✕ do cabeçalho confirma descarte do Editor | A iniciar | - | - | - | - |
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | A iniciar | - | - | - | - |
 
@@ -38,5 +38,12 @@
 - Reusa o caminho do Enter normal sem handler novo: render já mapeia `↵` -> `enterLabel`/`enterDescription` (`SuperKeyboardService.kt:1334,1337`; `enterActionDisplay` já prevê camada 4 em 1249) e `onKeyTap` já roteia `"↵" -> handleEnterKey()` (2083), que usa `performEditorAction` conforme `EditorInfo` ou `KEYCODE_ENTER` (2605-2615).
 - Compatibilidade: handler/display de `SHIFT` preservados para layouts customizados já salvos que contenham a tecla; layouts legados continuam aceitos pelo item 1 (teste dedicado).
 - Testes: 2 novos casos em `tests/KeyboardLayoutRowsCatalogTest.kt` (todas as camadas 1-4 com `↵` e camada 4 sem `SHIFT` no padrão; layout legado com `SHIFT` continua aceito).
+- Sem validação em dispositivo (não disponível nesta leva).
+
+### Item 3 — Favoritos de emoji persistem
+- Nova chave `favorite_characters_v1` em `teclado_config` (nenhuma chave existente renomeada/removida), seguindo o padrão `StringSet` de `personal_words_pt`/`char|count`: entradas `"<indice>|<caractere>"` via codec puro em `KeyboardCharacterCatalog` (`encodeFavoriteCharacters`/`decodeFavoriteCharacters`), preservando ordem e caracteres contendo `|`/emoji sem delimitador ambíguo no conteúdo.
+- Carregamento em `onCreate` (`SuperKeyboardService.kt:372-376`) e em `reloadWorkshopPreferences` (`810-814`, com `clear()` antes, mesmo ponto das outras listas).
+- Toggle por toque longo (`1830-1857`): persiste com `commit()` síncrono (`persistFavoriteCharacters` 1556-1562); Toast de sucesso apenas se a escrita foi confirmada — em falha, reverte a alteração em memória e mostra erro.
+- Testes: round-trip com emoji/`|`/ordem e descarte de entradas corrompidas em `tests/KeyboardLayoutRowsCatalogTest.kt:89-105`.
 - Sem validação em dispositivo (não disponível nesta leva).
 
