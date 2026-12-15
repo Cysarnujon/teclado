@@ -22,7 +22,7 @@
 | 2 | P1 Enter na camada numérica (camada 4) | Concluído | `KeyboardSymbolLayoutCatalog.kt:31`; `tests/KeyboardLayoutRowsCatalogTest.kt:68-86` | `fe2f34a238c5311778aaf8e2e12aa9f07536015d` | 49529627720 | success |
 | 3 | P1 Favoritos de emoji persistem | Concluído | `KeyboardCharacterCatalog.kt:16-40`; `SuperKeyboardService.kt:372-376,810-814,1556-1562,1830-1857`; `tests/KeyboardLayoutRowsCatalogTest.kt:89-105` | `362b96f8a8a8ba11af79ff2f822703b7facb56c5` | 49530393714 | success |
 | 4 | P1 ✕ do cabeçalho confirma descarte do Editor | Concluído | `WorkshopLayoutEditor.kt:112-114`; `SuperKeyboardService.kt:491-498,5505-5510,8233-8270`; `tests/WorkshopLayoutEditorTest.kt:64-70` | `4ff17175e044fc7f7f5e05c322c6686031a2ffc6` | 49531053135 | success |
-| 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído (CI a registrar no próximo checkpoint) | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | pendente (commit deste item) | pendente | pendente |
+| 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | `ac02abdcfe7b1ce549833039d872d97f9239e8a6` | 49531712524 | success |
 
 ## Detalhes por item
 
@@ -59,4 +59,16 @@
 - Painéis como IA (`showAiPanel`), Copiados (`showMediaHub`), Fontes (`showFontLibrary`) e Edição (`showEditorPanel`) sempre trocam título + `dropdownGrid.removeAllViews()`, sendo detectados pela identidade do primeiro filho/título e preservados; ações puramente textuais mantêm o comportamento anterior de reabrir a categoria.
 - Predicado puro `RibbonCommandCatalog.replacedDropdownContent` (`RibbonCommandCatalog.kt:143-160`), com testes em `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` (sem alteração de grid, troca de título, troca de filho com mesma contagem, mudança de contagem).
 - Sem validação em dispositivo (não disponível nesta leva).
+
+---
+
+## Fechamento da wave1 (engenharia)
+
+- **Itens 0-5 concluídos**, um commit+push+CI verde por item (ver tabela acima; SHA/run de cada item registrados nas linhas correspondentes).
+- **Fora desta leva — NÃO implementados** (registrados conforme instrução, sem implementação pela metade): acessibilidade `OnClickListener` nas teclas; ocultar botões ricos fora de host rico; aplicar TTF à digitação; inserir GIF; ciclo de idioma interno no 🌐; checksum de backup clipboard. São P1 da próxima leva.
+- **Validação em dispositivo: pendente** para todos os itens (sem aparelho/emulador disponível nesta sessão; CI compila e roda testes unitários).
+- **Nota wave2**: nenhuma ideia nova do dono cruzou esta fila durante a execução; complementos de UX/UI seguem nas lanes próprias de wave2, conforme instrução do orquestrador.
+- **Contenção respeitada**: `docs/REGISTRO-PENDENCIAS.md` permaneceu não rastreado e fora de todos os commits desta leva.
+- **Workflow**: nenhum arquivo alterado (nenhum `.kt` novo criado; testes estendidos em arquivos já copiados).
+
 
