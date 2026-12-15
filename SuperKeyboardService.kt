@@ -5086,7 +5086,7 @@ class SuperKeyboardService : InputMethodService() {
             val raw = prefs.getString(layoutProfileKey(layer), "").orEmpty()
             raw.isNotBlank() && runCatching {
                 val rows = jsonToRows(org.json.JSONArray(raw))
-                rows.isEmpty() || rows.any { row -> row.isEmpty() || row.any { it.isBlank() } }
+                !WorkshopLayoutEditor.acceptsSavedLayout(rows)
             }.getOrDefault(true)
         }
         val paletteValues = customKeyColors.values + customPaletteComponents.values +
@@ -5227,10 +5227,13 @@ class SuperKeyboardService : InputMethodService() {
         if (raw.isBlank()) return defaultRows
         return runCatching {
             val parsed = jsonToRows(org.json.JSONArray(raw))
-            val expected = defaultRows.flatten().map(::normalizeLayoutKey).groupingBy { it }.eachCount()
-            val actual = parsed.flatten().groupingBy { it }.eachCount()
-            if (parsed.isEmpty() || expected != actual) return@runCatching defaultRows
-            parsed.map { row ->
+            // Layouts salvos pelo Editor podem ter cardinalidade diferente do
+            // padrão (inserir/duplicar/remover/tecla customizada). A contagem
+            // exata antiga (ver WorkshopLayoutEditor.preservesKeys) segue apenas
+            // como compatibilidade de legado — layouts válidos com contagem
+            // exata continuam carregando — e não é mais requisito de aceitação.
+            // Somente dado corrompido/ilegível volta ao padrão.
+            WorkshopLayoutEditor.resolveSavedLayout(defaultRows, parsed).map { row ->
                 row.map { key ->
                     if (layer == 0 && key.length == 1 && key[0].isLetter() && shiftState > 0)
                         key.uppercase(Locale.ROOT) else key

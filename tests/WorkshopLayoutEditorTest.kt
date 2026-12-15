@@ -3,6 +3,7 @@ package com.meueditor.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -173,6 +174,59 @@ class WorkshopLayoutEditorTest {
 
         assertEquals(100, WorkshopKeySizePolicy.resolve(2, "SPACE", values, 100))
         assertEquals(130, WorkshopKeySizePolicy.resolve(1, "SPACE", values, 100))
+    }
+
+    @Test
+    fun acceptsSavedLayoutWithInsertedKeyDespiteDifferentKeyCount() {
+        val result = WorkshopLayoutEditor.insert(rows, "Z", 0, 1)!!
+        assertFalse(WorkshopLayoutEditor.preservesKeys(rows, result))
+        assertTrue(WorkshopLayoutEditor.acceptsSavedLayout(result))
+    }
+
+    @Test
+    fun acceptsSavedLayoutWithDuplicatedKeyDespiteDifferentKeyCount() {
+        val result = WorkshopLayoutEditor.duplicate(rows, 0, 0)!!
+        assertFalse(WorkshopLayoutEditor.preservesKeys(rows, result))
+        assertTrue(WorkshopLayoutEditor.acceptsSavedLayout(result))
+    }
+
+    @Test
+    fun acceptsSavedLayoutWithRemovedKeyDespiteDifferentKeyCount() {
+        val result = WorkshopLayoutEditor.remove(rows, 0, 1)!!
+        assertFalse(WorkshopLayoutEditor.preservesKeys(rows, result))
+        assertTrue(WorkshopLayoutEditor.acceptsSavedLayout(result))
+    }
+
+    @Test
+    fun acceptsSavedLayoutWithCustomKey() {
+        val custom = listOf(listOf("Q", "★"), listOf("A", "ESPAÇO"))
+        assertTrue(WorkshopLayoutEditor.acceptsSavedLayout(custom))
+    }
+
+    @Test
+    fun acceptsLegacySavedLayoutWithExactKeyCount() {
+        val moved = WorkshopLayoutEditor.move(rows, 0, 1, 1, 1)!!
+        assertTrue(WorkshopLayoutEditor.preservesKeys(rows, moved))
+        assertTrue(WorkshopLayoutEditor.acceptsSavedLayout(moved))
+    }
+
+    @Test
+    fun rejectsCorruptSavedLayouts() {
+        assertFalse(WorkshopLayoutEditor.acceptsSavedLayout(emptyList()))
+        assertFalse(WorkshopLayoutEditor.acceptsSavedLayout(listOf(emptyList())))
+        assertFalse(WorkshopLayoutEditor.acceptsSavedLayout(listOf(listOf("Q"), emptyList())))
+        assertFalse(WorkshopLayoutEditor.acceptsSavedLayout(listOf(listOf(""))))
+        assertFalse(WorkshopLayoutEditor.acceptsSavedLayout(listOf(listOf("   "))))
+    }
+
+    @Test
+    fun resolveSavedLayoutFallsBackToDefaultOnlyForMissingOrCorruptData() {
+        val inserted = WorkshopLayoutEditor.insert(rows, "Z", 0, 1)!!
+
+        assertEquals(inserted, WorkshopLayoutEditor.resolveSavedLayout(rows, inserted))
+        assertSame(rows, WorkshopLayoutEditor.resolveSavedLayout(rows, null))
+        assertSame(rows, WorkshopLayoutEditor.resolveSavedLayout(rows, emptyList()))
+        assertSame(rows, WorkshopLayoutEditor.resolveSavedLayout(rows, listOf(listOf(""))))
     }
 
 }

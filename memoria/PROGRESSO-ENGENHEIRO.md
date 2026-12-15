@@ -2,7 +2,7 @@
 
 - **Branch de trabalho**: `feature/botoes-reais-oficina`
 - **Baseline CI**: Run 49515678132 (status: success)
-- **Responsável**: Engenheiro Android (gemini-flash-latest)
+- **Responsável**: Engenheiro Android (gemini-flash-latest; retomado no provedor opencode gratuita)
 
 ---
 
@@ -17,9 +17,19 @@
 
 | # | Item | Status | Arquivos / Linhas | Commit SHA | CI Run ID | CI Status |
 |---|------|--------|-------------------|------------|-----------|-----------|
-| 0 | Checkpoint inicial de auditoria | Concluído | `docs/AUDITORIA-BOTOES.md` | pendente | pendente | pendente |
-| 1 | P0 Cardinalidade do layout customizado | A iniciar | - | - | - | - |
+| 0 | Checkpoint inicial de auditoria | Concluído | `docs/AUDITORIA-BOTOES.md` | `f43500b99edde26f0d62424f6f1a8df016bdf5bd` | 49528228504 | success |
+| 1 | P0 Cardinalidade do layout customizado | Concluído (CI a registrar no próximo checkpoint) | `WorkshopLayoutEditor.kt:89-108` (`acceptsSavedLayout`/`resolveSavedLayout`); `SuperKeyboardService.kt:5089,5228-5242`; `tests/WorkshopLayoutEditorTest.kt:180-230` | pendente (commit deste item) | pendente | pendente |
 | 2 | P1 Enter na camada numérica (camada 4) | A iniciar | - | - | - | - |
 | 3 | P1 Favoritos de emoji persistem | A iniciar | - | - | - | - |
 | 4 | P1 ✕ do cabeçalho confirma descarte do Editor | A iniciar | - | - | - | - |
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | A iniciar | - | - | - | - |
+
+## Detalhes por item
+
+### Item 1 — P0 Cardinalidade do layout customizado
+- Nova lógica pura em `WorkshopLayoutEditor` (`acceptsSavedLayout`/`resolveSavedLayout`): aceita snapshot estruturalmente válido (sem linhas, sem linha vazia, sem tecla em branco) mesmo com contagem diferente do padrão — cobre inserir/duplicar/remover/tecla customizada do Editor e layouts legados de contagem exata.
+- `loadCustomKeyRows` agora usa `resolveSavedLayout`; fallback ao default apenas para JSON ilegível/corrompido (via `runCatching`) ou snapshot inválido. Validação antiga `preservesKeys` preservada como compatibilidade de legado (testes existentes mantidos).
+- Diagnóstico em `SuperKeyboardService.kt:5089` reutiliza `acceptsSavedLayout`.
+- Testes: 7 novos casos em `tests/WorkshopLayoutEditorTest.kt` (inserir, duplicar, remover, custom, legado exato, corrompidos, fallback do resolve).
+- Sem validação em dispositivo (não disponível nesta leva).
+
