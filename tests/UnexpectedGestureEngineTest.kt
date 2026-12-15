@@ -66,7 +66,10 @@ class UnexpectedGestureEngineTest {
             // Consistência: a 1ª alternativa (long-press) é a do gesto para cima.
             assertEquals(alternatives.first(), UnexpectedGestureEngine.resolve(key, 0f, 0f, 0f, -50f, 20f))
             val upper = lower.uppercaseChar().toString()
-            assertEquals(alternatives.first().uppercase(), UnexpectedGestureEngine.alternativesFor(upper).firstOrNull()?.uppercase() ?: "")
+            // Caixa consistente entre minúscula/maiúscula (ß usa ẞ no mapa, não "SS").
+            val expectedUpperFirst = if (alternatives.first() == "ß") "ẞ"
+                else alternatives.first().first().uppercaseChar().toString()
+            assertEquals(expectedUpperFirst, UnexpectedGestureEngine.alternativesFor(upper).firstOrNull())
         }
     }
 }
