@@ -39,7 +39,7 @@
 | 19 | Faixa expandida estilo Word (topo, menu de abas, Página Inicial lista, subpainéis) | Concluído | `RibbonCommandCatalog.kt` (wordTabs); `SuperKeyboardService.kt` (`renderExpandedRibbonPage` e helpers, topo undo/redo/recolher); `tests/KeyboardLayoutRowsCatalogTest.kt` | `edbf189` (compile failure 49700558119) corrigido em `b83d497` | 49700558119 **failure** → 49700788921 | success (após correção) |
 | 20 | Menu de abas expandido: largura 216dp sobrevive ao render | Concluído | `SuperKeyboardService.kt` (`enforceRibbonGeometry` condicional; bloco redundante removido) | `bc6853e01f70d1226d04bdf05e605ecf69bce448` | 49702094811 | success |
 | 21 | Paridade barra×Faixa×“/” + travamentos (retorno de painéis, guardas) | Concluído | `SuperKeyboardService.kt` (`dismissPanelOrReturnToExpandedRibbon`, Fechar de Localizar/Editar, runner com try/catch, `findItemOrNull`) | `425f612` (compile failure 49708792164 — newline fundido no `closeDropdown`) corrigido no commit da Parte 2 | 49708792164 **failure** → ver item 22 | success (após correção) |
-| 22 | Tema padrão CinzaEscuro + polish (spec CINZA-ESCURO) | Concluído (CI a registrar) | `KeyboardThemeCatalog.kt` (preset novo); `SuperKeyboardService.kt` (fallbacks, ramos de cor, pressed/elevação/raio/padding) | pendente (commit da Parte 2) | pendente | pendente |
+| 22 | Tema padrão CinzaEscuro + polish (spec CINZA-ESCURO) | Concluído | `KeyboardThemeCatalog.kt` (preset novo); `SuperKeyboardService.kt` (fallbacks, ramos de cor, pressed/elevação/raio/padding) | `a788e3e665cb7b685f2b9e675b6b0ae2f5adb4aa` | 49709357723 | success |
 
 ## Detalhes por item
 
