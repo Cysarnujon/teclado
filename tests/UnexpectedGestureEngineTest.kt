@@ -421,6 +421,18 @@ class UnexpectedGestureEngineTest {
         assertEquals("á", popup.firstOrNull())
     }
 
+    @Test fun longPressAppendNeverResurrectsRemovedItem() {
+        // Sessão: lista salva [a,b] -> usuário remove "a" -> adiciona "c" -> salva [b,c].
+        val working = mutableListOf("a", "b")
+        working.removeAt(0)
+        val appended = UnexpectedGestureEngine.appendLongPressItem(working, "c")
+        assertEquals(listOf("b", "c"), appended)
+        // Teto da lista.
+        val full = List(UnexpectedGestureEngine.LONG_PRESS_MAX_ITEMS) { "x$it" }
+        assertNull(UnexpectedGestureEngine.appendLongPressItem(full, "z"))
+        assertEquals(12, UnexpectedGestureEngine.LONG_PRESS_MAX_ITEMS)
+    }
+
     @Test fun longPressPopupHasAccentsForVowelsInBothCases() {
         val lower = UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), emptyMap())
         assertEquals(true, lower.containsAll(listOf("á", "à", "â", "ã", "ä")))

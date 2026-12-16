@@ -50,6 +50,7 @@
 | 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | `6e6dcf8dd4d747aeb28b9d3c42f48a379c9441b2` | 49724598890 | success |
 | 31 | Barra: Faixa só seta transparente + Converter fora do default (vai p/ Ajustes) | Concluído | `SuperKeyboardService.kt` (`addAction` navGlyph Faixa, defaults da barra, entrada Conversor em `showKeyboardSettings`) | `94c795f8011d1a1f0304876177a8a5f7bf289b6a` | 49730919667 | success |
 | 32 | Editar atalhos direto do popup (item Editar + Activity própria) | Concluído | `UnexpectedGestureEngine.kt` (`EDIT_POPUP_LABEL`); `SuperKeyboardService.kt` (popup item Editar, redirect Oficina); `KeyboardAuxiliaryActivities.kt` (`ShortcutEditorActivity`); `.github/workflows/gerar-apk.yml` (manifesto); `tests/UnexpectedGestureEngineTest.kt` | `6dc9dec1725737a3ad3ce7691cb5b6bf4f70b318` | 49731496616 | success |
+| 33 | Fix Salvar: adicionar item parte da lista editada (sem ressuscitar removido) | Concluído (CI a registrar) | `KeyboardAuxiliaryActivities.kt` (base `workingLongPress`); `UnexpectedGestureEngine.kt` (`appendLongPressItem`); `tests/UnexpectedGestureEngineTest.kt` | pendente (commit do fix) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -300,5 +301,10 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Oficina redirecionada:** o botão “Editar atalhos de X” da seção Atalhos das teclas abre a **mesma Activity** — o `AlertDialog` antigo (Issue #10) foi removido do caminho, então a issue passa a ser verificável de novo pelo aparelho nesse fluxo unificado.
 - **Testes:** `isEditPopupIndex`/rótulo em `UnexpectedGestureEngineTest.kt` (1 caso novo). Activity/teclado são de dispositivo — não declarados validados.
 - Sem validação em dispositivo (segurar A → deslizar até Editar → editor da tecla A → digitar com teclado visível → salvar → gesto/desenho refletem — checklist do dono).
+
+### Fix Salvar da Activity — base da adição é a lista editada (ressalva do supervisor)
+- **Bug:** com lista customizada já salva, “Novo item ao segurar” anexava sobre a lista **salva** (`longPressOverrides[key]`), ressuscitando itens removidos na sessão (remover `a` + adicionar `c` salvava `[a,b,c]`).
+- **Correção:** montagem extraída p/ `UnexpectedGestureEngine.appendLongPressItem(current, newItem)` (null ao atingir 12) e o Salvar da `ShortcutEditorActivity` passa **incondicionalmente** a base `workingLongPress` (a lista que os ✕ mutaram) — commit/reversão/Toast/broadcast intactos.
+- **Teste:** caso novo em `UnexpectedGestureEngineTest.kt` cobrindo remover+adicionar sobre lista prévia (`[a,b]`→remover `a`→adicionar `c` = `[b,c]`) e o teto de 12.
 
 

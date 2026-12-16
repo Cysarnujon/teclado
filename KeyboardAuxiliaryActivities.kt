@@ -370,13 +370,12 @@ class ShortcutEditorActivity : Activity() {
                 val newItem = newItemField.text.toString().trim().take(6)
                 var longPressProblem: String? = null
                 if (newItem.isNotBlank()) {
-                    val work = longPressOverrides[normalizedKey]?.toMutableList() ?: workingLongPress.toMutableList()
-                    if (work.size >= 12) {
+                    val appended = UnexpectedGestureEngine.appendLongPressItem(workingLongPress, newItem)
+                    if (appended == null) {
                         longPressProblem = "Máximo de 12 itens ao segurar"
                     } else {
-                        work.add(newItem)
-                        longPressOverrides[normalizedKey] = work
-                        workingLongPress = work
+                        longPressOverrides[normalizedKey] = appended.toMutableList()
+                        workingLongPress = appended.toMutableList()
                         longPressDirty = true
                     }
                 } else if (longPressDirty) {

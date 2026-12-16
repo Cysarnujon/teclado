@@ -446,6 +446,17 @@ internal object UnexpectedGestureEngine {
         return byKey.mapValues { (_, items) -> items.entries.sortedBy { it.key }.map { it.value } }
     }
 
+    /** Máximo de itens da lista customizada do long-press (limite da faixa). */
+    const val LONG_PRESS_MAX_ITEMS = 12
+
+    /**
+     * Anexa um item à lista **editada na tela** ([current]); null se já atingiu
+     * o máximo. A base é sempre a lista exibida/editada — nunca a salva anterior,
+     * para remoções da sessão não ressuscitarem ao adicionar outro item.
+     */
+    fun appendLongPressItem(current: List<String>, newItem: String): List<String>? =
+        if (current.size >= LONG_PRESS_MAX_ITEMS) null else current + newItem
+
     /**
      * Lista final do popup de long-press:
      * - com lista customizada p/ a tecla, ela vence inteira (verbatim, na ordem
