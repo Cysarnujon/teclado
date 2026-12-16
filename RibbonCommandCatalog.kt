@@ -45,7 +45,8 @@ internal object RibbonCommandCatalog {
             v.contains("copiar") -> "copy"
             v.contains("recortar") -> "cut"
             v.contains("colar") -> "paste"
-            v.contains("historico") || v.contains("copiados") -> "history"
+            v.contains("copiados") -> "copy"
+            v.contains("historico") -> "history"
             v.contains("negrito") -> "bold"
             v.contains("italico") -> "italic"
             v.contains("sublinhado") -> "underline"
@@ -139,4 +140,43 @@ internal object RibbonCommandCatalog {
             else -> "unknown"
         }
     }
+
+    /**
+     * Indica se uma ação substituiu o conteúdo do dropdown, comparando o
+     * instante antes/depois dela: título diferente, primeiro filho do grid
+     * trocado (outra instância) ou contagem de filhos diferente. Ações
+     * puramente textuais não alteram nenhum dos três sinais.
+     */
+    fun replacedDropdownContent(
+        titleBefore: String,
+        titleAfter: String,
+        firstChildBefore: Any?,
+        firstChildAfter: Any?,
+        childCountBefore: Int,
+        childCountAfter: Int
+    ): Boolean =
+        titleBefore != titleAfter ||
+            firstChildBefore !== firstChildAfter ||
+            childCountBefore != childCountAfter
+
+    /**
+     * Abas da Faixa expandida (visual estilo Word), mapeadas para os ids
+     * internos atuais das categorias — nenhum id ou chave de comando muda.
+     * Sem abas fictícias: só entram abas exibidas com comandos reais atrás.
+     */
+    data class WordTab(val id: String, val label: String, val categoryIds: List<String>)
+
+    val wordTabs: List<WordTab> = listOf(
+        WordTab("inicio", "Página Inicial", listOf("texto", "paragrafo")),
+        WordTab("inserir", "Inserir", listOf("inserir")),
+        WordTab("blocos", "Blocos prontos", listOf("blocos")),
+        WordTab("conexoes", "Links e notas", listOf("conexoes")),
+        WordTab("documentos", "Documentos e citações", listOf("markdown", "referencias")),
+        WordTab("revisao", "Revisão e ajuda", listOf("revisao")),
+    )
+
+    fun wordTabForCategory(categoryId: String): WordTab =
+        wordTabs.firstOrNull { categoryId in it.categoryIds } ?: wordTabs.first()
+
+    fun wordTabLabel(categoryId: String): String = wordTabForCategory(categoryId).label
 }

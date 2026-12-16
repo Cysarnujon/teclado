@@ -14,6 +14,7 @@
 - Usar docs/MODO_OFICINA_AUDITORIA_E_PLANO.md como inventário.
 - Verificar todas as cinco camadas, alterações de posição/tamanho, layouts nomeados, salvar/aplicar/cancelar, persistência após reinício e restauração isolada.
 - Critério: prévia corresponde ao teclado real e preferências persistem sem regressões.
+- Parcial wave1 (2026-12-15): itens de correção de botões que a fila previa concluídos em código/CI (P0 cardinalidade, Enter camada 4, favoritos persistidos, ✕ com confirmação, Faixa sem sobrescrever painel — commits f43500b..2b2de5a, todos CI success, supervisor aceitou). Oficina×prévia real em aparelho continua PENDENTE (TP-005); TP-003/TP-004 seguem para wave2.
 
 ## TP-003 — Completar controles individuais
 - Estado: PENDENTE

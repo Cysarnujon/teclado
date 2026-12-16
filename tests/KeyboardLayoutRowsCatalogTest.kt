@@ -65,6 +65,126 @@ class KeyboardLayoutRowsCatalogTest {
         assertEquals("⌫", rows[2].last())
     }
 
+    @Test
+    fun everySymbolLayerOffersEnterKey() {
+        (1..4).forEach { layer ->
+            assertTrue("camada $layer sem ↵", defaults(layer).flatten().contains("↵"))
+        }
+        assertFalse(defaults(4).flatten().contains("SHIFT"))
+    }
+
+    @Test
+    fun legacyCustomLayerFourWithShiftRemainsAcceptable() {
+        val legacy = listOf(
+            listOf("+", "1", "2", "3", "%"),
+            listOf("−", "4", "5", "6", "ESPAÇO"),
+            listOf("×", "7", "8", "9", "⌫"),
+            listOf("÷", "ABC", ",", "!?#", "0", "=", ".", "SHIFT")
+        )
+        assertTrue(WorkshopLayoutEditor.acceptsSavedLayout(legacy))
+        assertEquals(legacy, WorkshopLayoutEditor.resolveSavedLayout(defaults(4), legacy))
+    }
+
+    @Test
+    fun favoriteCharactersRoundTripPreservesOrderEmojiAndDelimiter() {
+        val favorites = listOf("😀", "❤️", "a|b", "★")
+        val encoded = KeyboardCharacterCatalog.encodeFavoriteCharacters(favorites)
+
+        assertEquals(favorites, KeyboardCharacterCatalog.decodeFavoriteCharacters(encoded))
+    }
+
+    @Test
+    fun favoriteCharactersDecodeIgnoresCorruptEntries() {
+        assertEquals(emptyList<String>(), KeyboardCharacterCatalog.decodeFavoriteCharacters(null))
+        assertEquals(emptyList<String>(), KeyboardCharacterCatalog.decodeFavoriteCharacters(emptySet()))
+        assertEquals(
+            listOf("😀"),
+            KeyboardCharacterCatalog.decodeFavoriteCharacters(setOf("sem-indice", "x|😀", "0|😀", "1|"))
+        )
+    }
+
+    @Test
+    fun ribbonTileReopensCategoryOnlyWhenActionKeptDropdownContent() {
+        val firstChild = Any()
+        assertFalse(
+            RibbonCommandCatalog.replacedDropdownContent("", "", firstChild, firstChild, 3, 3)
+        )
+        assertFalse(
+            RibbonCommandCatalog.replacedDropdownContent("", "", null, null, 0, 0)
+        )
+        assertTrue(
+            RibbonCommandCatalog.replacedDropdownContent("", "Assistente de IA", firstChild, firstChild, 3, 3)
+        )
+        assertTrue(
+            RibbonCommandCatalog.replacedDropdownContent("", "", firstChild, Any(), 3, 3)
+        )
+        assertTrue(
+            RibbonCommandCatalog.replacedDropdownContent("", "", firstChild, firstChild, 3, 4)
+        )
+    }
+
+    @Test
+    fun accessKeysShareOneWeightAcrossLayersZeroToThree() {
+        val access = listOf("⇧", "⇪", "SHIFT", "⌫", "?123", "123", "1234", "!?#", "ABC", "áé", "😀", "🌐", "=\\<", "↵")
+        access.forEach { key ->
+            (0..3).forEach { layer ->
+                assertEquals(
+                    "peso de $key na camada $layer",
+                    KeyboardKeyCatalog.ACCESS_WEIGHT,
+                    KeyboardKeyCatalog.weightFor(key, layer)
+                )
+            }
+        }
+        (0..3).forEach { layer ->
+            assertEquals(KeyboardKeyCatalog.SPACE_WEIGHT, KeyboardKeyCatalog.weightFor("ESPAÇO", layer))
+            assertEquals(KeyboardKeyCatalog.NORMAL_WEIGHT, KeyboardKeyCatalog.weightFor("Q", layer))
+            assertEquals(KeyboardKeyCatalog.NORMAL_WEIGHT, KeyboardKeyCatalog.weightFor("1", layer))
+        }
+    }
+
+    @Test
+    fun dedicatedNumericLayerKeepsDocumentedCalculatorWeights() {
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9").forEach { digit ->
+            assertEquals(1.35f, KeyboardKeyCatalog.weightFor(digit, 4))
+        }
+        listOf("+", "−", "×", "÷").forEach { operator ->
+            assertEquals(0.55f, KeyboardKeyCatalog.weightFor(operator, 4))
+        }
+        assertEquals(1.92f, KeyboardKeyCatalog.weightFor("0", 4))
+        assertEquals(0.75f, KeyboardKeyCatalog.weightFor("%", 4))
+        assertEquals(0.75f, KeyboardKeyCatalog.weightFor("ESPAÇO", 4))
+    }
+
+    @Test
+    fun everyLayerContainsItsAccessKeys() {
+        val expected = mapOf(
+            0 to listOf("?123", "⇧", "⌫", "ESPAÇO", "↵"),
+            1 to listOf("ABC", "1234", "ESPAÇO", "↵"),
+            2 to listOf("ABC", "ESPAÇO", "↵"),
+            3 to listOf("123", "ABC", "ESPAÇO", "↵"),
+            4 to listOf("ABC", "!?#", "ESPAÇO", "⌫", "↵")
+        )
+        expected.forEach { (layer, keys) ->
+            val flat = defaults(layer).flatten()
+            keys.forEach { key -> assertTrue("camada $layer sem $key", flat.contains(key)) }
+        }
+    }
+
+    @Test
+    fun wordTabsMapToExistingInternalCategoriesWithoutInventedTabs() {
+        assertEquals(
+            listOf("Página Inicial", "Inserir", "Blocos prontos", "Links e notas", "Documentos e citações", "Revisão e ajuda"),
+            RibbonCommandCatalog.wordTabs.map { it.label }
+        )
+        assertEquals(listOf("texto", "paragrafo"), RibbonCommandCatalog.wordTabs[0].categoryIds)
+        assertEquals(listOf("markdown", "referencias"), RibbonCommandCatalog.wordTabs[4].categoryIds)
+        assertEquals("inicio", RibbonCommandCatalog.wordTabForCategory("paragrafo").id)
+        assertEquals("documentos", RibbonCommandCatalog.wordTabForCategory("referencias").id)
+        assertEquals("Página Inicial", RibbonCommandCatalog.wordTabLabel("texto"))
+        // Sem abas fictícias do Word: nada de Desenhar/Layout/Exibir.
+        assertEquals(false, RibbonCommandCatalog.wordTabs.any { it.label in listOf("Desenhar", "Layout", "Exibir") })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownKeyboardLayer() {
         defaults(layer = 5)

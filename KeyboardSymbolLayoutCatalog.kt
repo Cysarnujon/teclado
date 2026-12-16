@@ -28,7 +28,7 @@ internal object KeyboardSymbolLayoutCatalog {
                 listOf("+","1","2","3","%"),
                 listOf("−","4","5","6","ESPAÇO"),
                 listOf("×","7","8","9","⌫"),
-                listOf("÷","ABC",",","!?#","0","=",".","SHIFT")
+                listOf("÷","ABC",",","!?#","0","=",".","↵")
             )
             else -> null
         }

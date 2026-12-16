@@ -86,7 +86,32 @@ internal object WorkshopLayoutEditor {
         original.flatten().groupingBy { it }.eachCount() ==
             updated.flatten().groupingBy { it }.eachCount()
 
+    /**
+     * Aceita um layout salvo pelo Editor como snapshot válido.
+     *
+     * A cardinalidade pode diferir do layout padrão: o Editor permite inserir,
+     * duplicar, remover e criar teclas customizadas. Layouts legados gravados
+     * com a contagem exata de teclas continuam aceitos, pois também são
+     * estruturalmente válidos. Apenas dados corrompidos (sem linhas, com linha
+     * vazia ou com tecla em branco) são rejeitados.
+     */
+    fun acceptsSavedLayout(savedRows: List<List<String>>): Boolean =
+        savedRows.isNotEmpty() && savedRows.all { row ->
+            row.isNotEmpty() && row.all { it.isNotBlank() }
+        }
+
+    /** Retorna [savedRows] quando aceito pelo Editor; caso contrário, [defaultRows]. */
+    fun resolveSavedLayout(
+        defaultRows: List<List<String>>,
+        savedRows: List<List<String>>?
+    ): List<List<String>> =
+        if (savedRows != null && acceptsSavedLayout(savedRows)) savedRows else defaultRows
+
     fun shouldResumeSession(hasPendingChanges: Boolean): Boolean = hasPendingChanges
+
+    /** O fechamento precisa de confirmação somente com Editor ativo e alterações pendentes. */
+    fun shouldConfirmDiscard(editorActive: Boolean, hasPendingChanges: Boolean): Boolean =
+        editorActive && hasPendingChanges
 }
 
 /** Limites de dimensão por eixo para teclas do editor. */
