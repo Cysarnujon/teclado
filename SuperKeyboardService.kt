@@ -87,19 +87,11 @@ internal object VisualRadius {
 
 /** Pesos medium/semibold via família do sistema (sem fonte externa). */
 internal object VisualType {
-    fun medium(): Typeface =
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            Typeface.create("sans-serif", 500, false)
-        } else {
-            Typeface.DEFAULT_BOLD
-        }
+    // create(família, peso, itálico) não está exposta no stub do SDK de
+    // compilação usado pelo CI — aproximações seguras preservam a hierarquia.
+    fun medium(): Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
 
-    fun semibold(): Typeface =
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            Typeface.create("sans-serif", 600, false)
-        } else {
-            Typeface.BOLD
-        }
+    fun semibold(): Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
 }
 
 // ==================== TECLADO NATIVO + BARRA DE FERRAMENTAS INTEGRADA ====================
@@ -2659,6 +2651,36 @@ class SuperKeyboardService : InputMethodService() {
             light -> Color.parseColor("#202124")
             else -> Color.WHITE
         }
+        val suggestionSeparatorColor = Color.parseColor(
+            when {
+                keyboardTheme == "CinzaEscuro" -> "#363C44"
+                light -> "#DADCE0"
+                else -> "#41444D"
+            }
+        )
+        fun addSuggestionSeparator() {
+            if (candidateRow.childCount == 0) return
+            candidateRow.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(1), dp(20)).apply {
+                    setMargins(dp(4), 0, dp(4), 0)
+                }
+                setBackgroundColor(suggestionSeparatorColor)
+                contentDescription = null
+            })
+        }
+        // Item de texto integrado (sem caixa): correção em semibold sublinhado na tinta principal.
+        fun styleSuggestionItem(button: Button, emphasized: Boolean, underline: Boolean) {
+            button.background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+            button.textSize = 14f
+            if (emphasized) button.typeface = VisualType.semibold()
+            if (underline) button.paintFlags = button.paintFlags or Paint.UNDERLINE_TEXT_FLAG
+            button.setTextColor(suggestionText)
+            button.setPadding(dp(VisualSpacing.S3), 0, dp(VisualSpacing.S3), 0)
+            button.minHeight = dp(42)
+            button.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)
+            )
+        }
         candidateScroll.setBackgroundColor(suggestionSurface)
         candidateRow.setBackgroundColor(suggestionSurface)
         if (settingsPageActive) {
@@ -2673,22 +2695,23 @@ class SuperKeyboardService : InputMethodService() {
         candidateScroll.visibility = View.VISIBLE
         if (isSensitiveInputField()) {
             val shield = TextView(this).apply {
-                text = "🔒 Campo protegido"
+                text = "Campo protegido"
                 gravity = Gravity.CENTER
-                setTextColor(suggestionText)
-                textSize = 10.5f
-                minHeight = dp(34)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor(suggestionButton))
-                    cornerRadius = dp(11).toFloat()
-                    setStroke(dp(1), Color.parseColor(if (light) "#DADCE0" else "#3F3F46"))
-                }
+                setTextColor(
+                    when {
+                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+                        light -> Color.parseColor("#5F6368")
+                        else -> Color.parseColor("#B8BBC3")
+                    }
+                )
+                textSize = 12f
+                minHeight = dp(42)
+                setPadding(dp(VisualSpacing.S3), 0, dp(VisualSpacing.S3), 0)
                 isClickable = false
                 isFocusable = false
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
-                    setMargins(dp(3), 0, dp(3), 0)
-                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)
+                )
             }
             candidateRow.addView(shield)
             return
@@ -2696,8 +2719,7 @@ class SuperKeyboardService : InputMethodService() {
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
         TypingMathEvaluator.evaluateTrailing(before)?.let { (rawExpr, resultText) ->
-            val mathTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "CinzaEscuro") Color.WHITE else suggestionText
-            val mathChip = makeBarBtn("🧮 = $resultText", suggestionAccent, mathTextColor) {
+            val mathChip = makeBarBtn("= $resultText", suggestionAccent, suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
                 connection.beginBatchEdit()
                 try {
@@ -2722,11 +2744,8 @@ class SuperKeyboardService : InputMethodService() {
                     true
                 }
             }
-            mathChip.textSize = 10.5f
-            mathChip.minHeight = dp(34)
-            mathChip.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
-                setMargins(dp(3), 0, dp(3), 0)
-            }
+            styleSuggestionItem(mathChip, emphasized = true, underline = false)
+            addSuggestionSeparator()
             candidateRow.addView(mathChip)
         }
         val locale = TypingLanguageCatalog.localeFor(keyboardLanguage)
@@ -2779,11 +2798,8 @@ class SuperKeyboardService : InputMethodService() {
                     true
                 }
             }
-            warning.textSize = 10.5f
-            warning.minHeight = dp(34)
-            warning.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
-                setMargins(dp(3), 0, dp(3), 0)
-            }
+            styleSuggestionItem(warning, emphasized = true, underline = false)
+            addSuggestionSeparator()
             candidateRow.addView(warning)
         }
 
@@ -2809,12 +2825,8 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 updateSuggestions()
             }
-            // Usa o mesmo tamanho tipográfico das letras do teclado.
-            button.textSize = 10.5f
-            button.minHeight = dp(34)
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
-                setMargins(dp(3), 0, dp(3), 0)
-            }
+            styleSuggestionItem(button, emphasized = isCorrection, underline = isCorrection)
+            addSuggestionSeparator()
             candidateRow.addView(button)
         }
     }
@@ -9217,7 +9229,11 @@ class SuperKeyboardService : InputMethodService() {
         val surface = runCatching {
             Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: palette.first)
         }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
-        val labelColor = if (light) Color.parseColor("#202124") else Color.WHITE
+        val labelColor = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+            light -> Color.parseColor("#202124")
+            else -> Color.WHITE
+        }
         val buttonBg = when {
             keyboardTheme == "CinzaEscuro" -> "#2E3238"
             light -> "#FFFFFF"
@@ -9245,7 +9261,7 @@ class SuperKeyboardService : InputMethodService() {
                     }
                 )
             )
-            cornerRadius = dp(12).toFloat()
+            cornerRadius = dp(VisualRadius.PILL).toFloat()
         }
         val pillAccentDrawable = GradientDrawable().apply {
             setColor(
@@ -9258,11 +9274,11 @@ class SuperKeyboardService : InputMethodService() {
                     }
                 )
             )
-            cornerRadius = dp(12).toFloat()
+            cornerRadius = dp(VisualRadius.PILL).toFloat()
         }
         val pillTransparentDrawable = GradientDrawable().apply {
             setColor(Color.TRANSPARENT)
-            cornerRadius = dp(12).toFloat()
+            cornerRadius = dp(VisualRadius.PILL).toFloat()
         }
         fun shortToolbarLabel(description: String): String {
             val cleaned = description.dropWhile { !it.isLetterOrDigit() }.trim()
@@ -9308,6 +9324,8 @@ class SuperKeyboardService : InputMethodService() {
             val button = makeBarBtn("", background) { action() }.apply {
                 setTextColor(labelColor)
                 textSize = 12f
+                typeface = VisualType.medium()
+                letterSpacing = 0.02f
                 gravity = Gravity.CENTER
                 val hasIcon = iconAllowed && hasSpecificRibbonIcon(description)
                 // < e + ficam glifo-quadrado; "/" ganha rótulo "Comandos" (DV-01 da fatia).

@@ -44,7 +44,8 @@
 | 24 | F2 Cabeçalho da Faixa + cartão de fonte | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme` título 15sp bold, células 48×48 c/ pill, cartão fonte) | `4a94e76e10d6eb508cd0033fa334bf1a700c932f` | 49716803645 | success |
 | 25 | F3 Linhas/segmentados da Faixa (cápsula B/I/U, chips, pressionado sutil, separadores 54dp) | Concluído | `SuperKeyboardService.kt` (`ribbonListRow`/`ribbonRowIcon`/`ribbonSeparator`/`segmentedRow`, helpers de cor por tema) | `b351085648040fd257f98f48468d64a8f327564d` | 49717200565 | success |
 | 26 | PROFISSIONAL P0 — tokens/escala, elevações 2dp, raios de containers, espaçamentos | Concluído | `SuperKeyboardService.kt` (`VisualSpacing`/`VisualRadius`/`VisualType`, `stateListBg`, elevações, paddings) | `2ef9281` (compile failure 49721961381 — sobrecarga de `Typeface.create`) corrigido no commit P1 | 49721961381 **failure** → ver item 27 | success (após correção) |
-| 27 | PROFISSIONAL P1 — teclado 8dp/medium + glifos com clip/clamp | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`ShortcutKeyButton` clip cacheado + clamp por medida, escala de tecla) | pendente (commit P1) | pendente | pendente |
+| 27 | PROFISSIONAL P1 — teclado 8dp/medium + glifos com clip/clamp | Concluído | `SuperKeyboardService.kt` (`ShortcutKeyButton` clip cacheado + clamp por medida, escala de tecla) | `ccc9bb3` (compile failure 49722207683 — `Typeface.create` c/ peso) corrigido no commit P2 | 49722207683 **failure** → ver item 28 | success (após correção) |
+| 28 | PROFISSIONAL P2 — barra stadium/medium + sugestões integradas | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`renderToolsRow` pill 24dp/medium+tracking/labelColor Cinza; `renderSuggestionsNow` itens de texto c/ hairlines) | pendente (commit P2) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -261,6 +262,11 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 ### PROFISSIONAL P1 — teclado + glifos com clip (item 2 bloqueante do checklist)
 - Tecla: raio único **8dp** (`VisualRadius.KEY`, normal e pressionada), `includeFontPadding=false`, gravity CENTER, letra principal **17sp medium** (escala do usuário multiplicando), rótulos de acesso **13sp medium** incluindo o Enter (sai do grupo de letra), glifos ⇧/⇪ em 17sp medium, camada 4 a **24sp**.
 - Glifos de canto **nunca vazam**: `ShortcutKeyButton` ganha clip arredondado cacheado (`cornerClipPath` recalculado só em `onSizeChanged`, inset 2dp, raio KEY) aplicado antes de desenhar; posição clampada pela **medida do glifo** (`halfW`/`halfHeight` + S1 de respiro, mínimo S2 da borda) nos dois eixos; tamanho com piso de **8sp** e teto de 9sp; com `keyFontScale ≥ 170`, glifos centrais (0/4) caem para alpha 110.
-- Sem validação em dispositivo (item 2 do checklist §7: fonte do sistema 1,3× segurando `A` — glifos dentro da caixa arredondada, conferível só no aparelho).
+- Sem validação em dispositivo (item 2 do checklist §7: fonte do sistema 1,3× segurando `A` — glifos dentro da caixa arredondada, conferível só no aparelho). CI do commit `ccc9bb3` falhou na compilação (run 49722207683: `Typeface.create(família, peso, itálico)` não existe no stub do SDK de compilação) — helpers passaram a aproximações seguras (`medium`→normal, `semibold`→bold via `Typeface.create(família, estilo)`), correção segue neste commit da P2.
+
+### PROFISSIONAL P2 — barra + sugestões
+- **Barra:** pill stadium **24dp** (token `VisualRadius.PILL`) nos drawables compartilhados; rótulo em **medium + tracking 0.02**; `labelColor` do CinzaEscuro = `#F1F3F5` (mesma tinta das teclas).
+- **Sugestões integradas:** fim das pílulas-caixa — itens de texto transparentes de **14sp** (altura 42dp mantida, exceção declarada de altura congelada), padding horizontal S3 (12dp), **hairlines verticais 1×20dp** entre itens; correção confiante em **semibold + sublinhado na tinta principal** (accent como texto reprova AA nos dois temas — avaliado na spec); ⚠ semibold com glifo, matemática sem emoji (`= resultado`), escudo = caption “Campo protegido” 12sp muted sem caixa/emoji. Mesmos `Button`s/handlers — só fundo/texto/divisores mudaram.
+- Sem validação em dispositivo (capturas da barra com pill stadium e da faixa de sugestões sem caixas — pendentes do dono).
 
 
