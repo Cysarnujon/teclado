@@ -38,6 +38,7 @@
 | 18 | Bug: barra de acentos ao segurar não aparece | Concluído | `SuperKeyboardService.kt` (`showAlternativeStrip` volta a `showAsDropDown` c/ offsets do clamp); `tests/UnexpectedGestureEngineTest.kt` | `6e852fd8b7f8f7330ce6f509775b0066cacb0833` | 49695760960 | success |
 | 19 | Faixa expandida estilo Word (topo, menu de abas, Página Inicial lista, subpainéis) | Concluído | `RibbonCommandCatalog.kt` (wordTabs); `SuperKeyboardService.kt` (`renderExpandedRibbonPage` e helpers, topo undo/redo/recolher); `tests/KeyboardLayoutRowsCatalogTest.kt` | `edbf189` (compile failure 49700558119) corrigido em `b83d497` | 49700558119 **failure** → 49700788921 | success (após correção) |
 | 20 | Menu de abas expandido: largura 216dp sobrevive ao render | Concluído | `SuperKeyboardService.kt` (`enforceRibbonGeometry` condicional; bloco redundante removido) | `bc6853e01f70d1226d04bdf05e605ecf69bce448` | 49702094811 | success |
+| 21 | Paridade barra×Faixa×“/” + travamentos (retorno de painéis, guardas) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`dismissPanelOrReturnToExpandedRibbon`, Fechar de Localizar/Editar, runner com try/catch, `findItemOrNull`) | pendente (commit da Parte 1) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -206,5 +207,14 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Demais abas:** lista de grupos → subpainel com voltar no topo (retorna à mesma aba, Faixa não fecha); toda ação passa pela guarda `replacedDropdownContent` existente.
 - **Testes:** mapeamento de abas em `tests/KeyboardLayoutRowsCatalogTest.kt` (6 rótulos na ordem, fusões, sem abas fictícias).
 - Sem validação em dispositivo (checklist visual §12 da spec — claro/escuro, subpainéis, segmentados, fonte/tamanho, toggles — pendente do dono).
+
+### Revisão geral Parte 1 — paridade e “trava e sai”
+- **Auditoria:** mesma fonte de comandos nas 3 superfícies (catálogo `toolbarCatalogCategories` na barra e no “/”; `getTabs`+catálogo na Faixa, via `ribbonGroupsForCategory`) — handlers são os mesmos lambdas. Divergências reais encontradas só nos **retornos** de painel e num fallback morto:
+  1. Seletores de cor/fonte/tamanho escondiam o `dropdownPanel` (`View.GONE`) ao concluir — no expandido isso deixava a janela em branco (Faixa “fechada” sem recolher). **Corrigido:** ponto único `dismissPanelOrReturnToExpandedRibbon()` (expandido → reabre a aba atual; compacto → `GONE` como hoje) aplicado nos 7 pontos (cores, fonte, tamanho, fechar dos dois seletores).
+  2. Fechar de Localizar/substituir e de Editar chamava `closeDropdown()` — no expandido escondia o painel mantendo estado expandido inconsistente. **Corrigido:** ramo por modo nos dois Fechar (compacto intacto).
+  3. `findItem`/`directRow` da Página Inicial: o fallback nunca era detectado (comparação de instância de lambda) — se o item não fosse encontrado, a linha ficava muda. **Corrigido:** `findItemOrNull` anulável + fallback explícito.
+  4. Ações da lista Word sem proteção: exceção de handler derrubava o fluxo mudo. **Corrigido:** `runExpandedRibbonAction` com try/catch → Toast com motivo; B/I/U/S passou pelo mesmo runner (re-render após toggle mantido pela guarda de substituição).
+- Compacto e “/” não mudaram de comportamento (mesmos handlers; retorno de painel no compacto segue o `GONE`/`closeDropdown` atual).
+- Sem validação em dispositivo (tocar cada botão nas 3 superfícies comparando — checklist do dono).
 
 

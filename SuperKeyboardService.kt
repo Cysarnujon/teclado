@@ -2940,7 +2940,9 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         })
-        dropdownGrid.addView(makeBarBtn("Fechar", "#343A46") { closeDropdown() })
+        dropdownGrid.addView(makeBarBtn("Fechar", "#343A46") {
+            if (ribbonExpanded) openWordRibbonCategory(activeRibbonCategory) else closeDropdown()
+        })
         dropdownPanel.visibility = View.VISIBLE
         renderToolsRow()
     }
@@ -3014,7 +3016,9 @@ class SuperKeyboardService : InputMethodService() {
             val count = if (txt.isBlank()) 0 else txt.trim().split(Regex("\\s+")).size
             Toast.makeText(this, "$count palavras · ${txt.length} caracteres", Toast.LENGTH_SHORT).show()
         })
-        addAction("Fechar", { closeDropdown() })
+        addAction("Fechar", {
+            if (ribbonExpanded) openWordRibbonCategory(activeRibbonCategory) else closeDropdown()
+        })
         dropdownPanel.visibility = View.VISIBLE
         renderToolsRow()
     }
@@ -8014,7 +8018,17 @@ class SuperKeyboardService : InputMethodService() {
         val titleBefore = dropdownTitle.text?.toString().orEmpty()
         val firstChildBefore = dropdownGrid.getChildAt(0)
         val childCountBefore = dropdownGrid.childCount
-        action()
+        try {
+            action()
+        } catch (error: Throwable) {
+            // Nunca derrubar o teclado/painel por um toque: motivo visível.
+            Toast.makeText(
+                this,
+                "Não foi possível executar: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         val replaced = RibbonCommandCatalog.replacedDropdownContent(
             titleBefore,
             dropdownTitle.text?.toString().orEmpty(),
@@ -8092,12 +8106,10 @@ class SuperKeyboardService : InputMethodService() {
                 val disabled = ribbonRichOnlyGroup(group.title) && !richTextHost
                 group.items.map { Triple(it.first, it.second, disabled) }
             }
-        fun findItem(prefix: String, vararg parts: String): Pair<String, () -> Unit> {
-            val found = groupByPrefix(prefix)?.items?.firstOrNull { item ->
+        fun findItemOrNull(prefix: String, vararg parts: String): Pair<String, () -> Unit>? =
+            groupByPrefix(prefix)?.items?.firstOrNull { item ->
                 parts.any { part -> item.first.contains(part) }
             }
-            return found ?: (parts.first() to {})
-        }
 
         when (val subpanel = expandedRibbonSubpanel) {
             null -> {
@@ -8186,8 +8198,7 @@ class SuperKeyboardService : InputMethodService() {
                                 setMargins(dp(3), 0, dp(3), 0)
                             }
                             setOnClickListener {
-                                toggleInlineStyle(style)
-                                renderExpandedRibbonPage()
+                                runExpandedRibbonAction { toggleInlineStyle(style) }
                             }
                         })
                     }
@@ -8203,10 +8214,9 @@ class SuperKeyboardService : InputMethodService() {
                             "•" to label
                         }
                     }
-                    fun directRow(found: Pair<String, () -> Unit>, fallbackTitle: String, fallbackAction: () -> Unit, chevron: Boolean) {
-                        val hasItem = found.second !== {} && found.first != fallbackTitle
-                        val label = if (hasItem) found.first else fallbackTitle
-                        val action = if (hasItem) found.second else fallbackAction
+                    fun directRow(found: Pair<String, () -> Unit>?, fallbackTitle: String, fallbackAction: () -> Unit, chevron: Boolean) {
+                        val label = found?.first ?: fallbackTitle
+                        val action = found?.second ?: fallbackAction
                         val (icon, clean) = cleanLabel(label)
                         dropdownGrid.addView(ribbonListRow(
                             title = clean,
@@ -8216,9 +8226,9 @@ class SuperKeyboardService : InputMethodService() {
                         ) { runExpandedRibbonAction(action) })
                         if (icon.isEmpty()) Unit
                     }
-                    directRow(findItem("Cor", "Cor de fundo"), "Realce", { showTextColorPicker("background_color") }, chevron = true)
-                    directRow(findItem("Cor", "Cor de letra"), "Cor da Fonte", { showTextColorPicker("text_color") }, chevron = true)
-                    directRow(findItem("Estilos do texto", "Limpar estilo"), "Limpar Formatação", { sendRichTextCommand("clear") { transformSel { stripUnicodeStyles(it) } } }, chevron = false)
+                    directRow(findItemOrNull("Cor", "Cor de fundo"), "Realce", { showTextColorPicker("background_color") }, chevron = true)
+                    directRow(findItemOrNull("Cor", "Cor de letra"), "Cor da Fonte", { showTextColorPicker("text_color") }, chevron = true)
+                    directRow(findItemOrNull("Estilos do texto", "Limpar estilo"), "Limpar Formatação", { sendRichTextCommand("clear") { transformSel { stripUnicodeStyles(it) } } }, chevron = false)
 
                     dropdownGrid.addView(ribbonSeparator(line))
                     dropdownGrid.addView(ribbonListRow(
@@ -9336,11 +9346,22 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * Fecha um subpainel aberto a partir da Faixa: no expandido, volta à lista
+     * da aba atual (nunca deixa a janela em branco); no compacto, só esconde.
+     */
+    private fun dismissPanelOrReturnToExpandedRibbon() {
+        if (ribbonExpanded) {
+            openWordRibbonCategory(activeRibbonCategory)
+        } else {
+            dropdownPanel.visibility = View.GONE
+        }
+    }
+
     private fun closeDropdown() {
         if (layoutEditorActive) {
             discardLayoutEditorSession()
-        }
-        openDropdownTitle = ""
+        }        openDropdownTitle = ""
         settingsPageActive = false
         dropdownPanel.visibility = View.GONE
         if (!ribbonExpanded) {
@@ -9779,7 +9800,7 @@ class SuperKeyboardService : InputMethodService() {
                         .filterNot { it == hex }
                     prefs.edit().putString(recentKey, (listOf(hex) + recent).take(12).joinToString("|")).apply()
                     applyTextColor(type, hex)
-                    dropdownPanel.visibility = View.GONE
+                    dismissPanelOrReturnToExpandedRibbon()
                     renderToolsRow()
                 }
                 row.setOnLongClickListener {
@@ -9804,7 +9825,7 @@ class SuperKeyboardService : InputMethodService() {
             addSection("Fundo transparente")
             dropdownGrid.addView(makeBarBtn("Sem cor de fundo", card, ink) {
                 applyTextColor(type, "transparent")
-                dropdownPanel.visibility = View.GONE
+                dismissPanelOrReturnToExpandedRibbon()
                 renderToolsRow()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
@@ -9839,14 +9860,14 @@ class SuperKeyboardService : InputMethodService() {
                     .filter { it.isNotBlank() && it != hex }
                 prefs.edit().putString("text_color_recent_v1", (listOf(hex) + recentColors).take(12).joinToString("|")).apply()
                 applyTextColor(type, hex)
-                dropdownPanel.visibility = View.GONE
+                dismissPanelOrReturnToExpandedRibbon()
                 renderToolsRow()
             }
         }.apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
         })
         dropdownGrid.addView(makeBarBtn("Fechar", card, ink) {
-            dropdownPanel.visibility = View.GONE
+            dismissPanelOrReturnToExpandedRibbon()
         })
         dropdownPanel.visibility = View.VISIBLE
         dropdownPanel.bringToFront()
@@ -9885,7 +9906,7 @@ class SuperKeyboardService : InputMethodService() {
                         .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
                     val selectedText = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
                     if (selectedText.isNotEmpty()) transformSel(style.transform)
-                    dropdownPanel.visibility = View.GONE
+                    dismissPanelOrReturnToExpandedRibbon()
                     renderToolsRow()
                 }.apply {
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -9909,7 +9930,7 @@ class SuperKeyboardService : InputMethodService() {
             listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36).forEach { size ->
                 dropdownGrid.addView(makeBarBtn("$size pt", card, ink) {
                     applyRichTextSize(size)
-                    dropdownPanel.visibility = View.GONE
+                    dismissPanelOrReturnToExpandedRibbon()
                 }.apply {
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     layoutParams = LinearLayout.LayoutParams(
@@ -9919,7 +9940,7 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         dropdownGrid.addView(makeBarBtn("Fechar", card, ink) {
-            dropdownPanel.visibility = View.GONE
+            dismissPanelOrReturnToExpandedRibbon()
         })
         dropdownPanel.visibility = View.VISIBLE
         dropdownPanel.bringToFront()
