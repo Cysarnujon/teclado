@@ -843,8 +843,8 @@ class SuperKeyboardService : InputMethodService() {
             ribbonCloseButton.contentDescription = if (showRibbonTools) "Recolher Faixa" else "Fechar"
             // Título da aba (só Faixa): 15sp bold na cor do token do tema.
             if (showRibbonTools) {
-                ribbonCategorySelector.textSize = 15f
-                ribbonCategorySelector.setTypeface(null, Typeface.BOLD)
+                ribbonCategorySelector.textSize = 16f
+                ribbonCategorySelector.typeface = VisualType.semibold()
                 ribbonCategorySelector.setTextColor(
                     Color.parseColor(
                         when (keyboardTheme) {
@@ -2037,7 +2037,7 @@ class SuperKeyboardService : InputMethodService() {
             val tabLabel = when (name) {
                 "★ Mais usados" -> "★ Usados"
                 "★ Favoritos" -> "★ Favoritos"
-                "Emojis" -> "😀 Emojis"
+                "Emojis" -> "Emojis"
                 "Símbolos" -> "▦ Símbolos"
                 "Elementos" -> "◆ Elementos"
                 "Vetores" -> "➤ Vetores"
@@ -2045,7 +2045,7 @@ class SuperKeyboardService : InputMethodService() {
                 "Figurinhas" -> "🧩 Figurinhas"
                 "Kaomojis" -> "😊 Kaomojis"
                 "Textos" -> "💬 Textos"
-                "Copiados" -> "📋 Copiados"
+                "Copiados" -> "Copiados"
                 else -> name
             }
             collectionRow.addView(compactLibraryTab(tabLabel, name == characterCollection) {
@@ -3604,7 +3604,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
             "Emojis" -> {
-                heading("😀 Biblioteca de emojis")
+                heading("Biblioteca de emojis")
                 val groups = linkedMapOf(
                     "Rostos" to "😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️",
                     "Corações" to "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟",
@@ -3696,7 +3696,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
             "Copiados" -> {
-                heading("📋 Histórico local de textos")
+                heading("Histórico local de textos")
                 note("Pesquise, fixe itens importantes ou toque para colar no campo ativo.")
                 val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
                 action("＋ Salvar texto selecionado", "#2563EB") {
@@ -4189,7 +4189,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun workshopPage(title: String, back: Boolean = true): LinearLayout {
         showKeyboardSettings()
-        dropdownTitle.text = "🛠 " + title
+        dropdownTitle.text = title
         dropdownGrid.removeAllViews()
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(18)) }
         if (back) page.addView(workshopButton("‹ Voltar ao Modo Oficina") { openWorkshop() })
@@ -7881,6 +7881,9 @@ class SuperKeyboardService : InputMethodService() {
             private val path = Path()
             override fun draw(canvas: Canvas) {
                 val bounds = bounds
+                // 1,6 unidades da grade de 24: o canvas.scale abaixo torna o
+                // traço proporcional ao tamanho do desenho em px de tela.
+                p.strokeWidth = 1.6f
                 val save = canvas.save()
                 canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
                 canvas.scale(bounds.width()/24f, bounds.height()/24f)
@@ -7977,7 +7980,7 @@ class SuperKeyboardService : InputMethodService() {
                     "voice" -> { r(8f,3f,16f,15f);path.reset();path.moveTo(5f,11f);path.cubicTo(5f,22f,19f,22f,19f,11f);canvas.drawPath(path,p);l(12f,19f,12f,22f) }
                     "translate" -> { c(12f,12f,9f);l(3f,12f,21f,12f);path.reset();path.moveTo(12f,3f);path.cubicTo(6f,8f,6f,16f,12f,21f);path.moveTo(12f,3f);path.cubicTo(18f,8f,18f,16f,12f,21f);canvas.drawPath(path,p) }
                     "edit" -> { path.reset();path.moveTo(4f,17f);path.lineTo(16f,5f);path.lineTo(20f,9f);path.lineTo(8f,21f);path.lineTo(3f,22f);path.close();canvas.drawPath(path,p) }
-                    "ai" -> { l(12f,2f,12f,22f);l(2f,12f,22f,12f);l(5f,5f,19f,19f);l(19f,5f,5f,19f);c(12f,12f,3f) }
+                    "ai" -> { path.reset(); path.moveTo(12f,2f); path.lineTo(14.5f,9.5f); path.lineTo(22f,12f); path.lineTo(14.5f,14.5f); path.lineTo(12f,22f); path.lineTo(9.5f,14.5f); path.lineTo(2f,12f); path.lineTo(9.5f,9.5f); path.close(); canvas.drawPath(path, fill) }
                     "history" -> { c(12f,12f,9f);l(12f,6f,12f,12f);l(12f,12f,17f,15f) }
                     "arrow_up" -> { l(12f,20f,12f,4f);l(5f,11f,12f,4f);l(12f,4f,19f,11f) }
                     "arrow_down" -> { l(12f,4f,12f,20f);l(5f,13f,12f,20f);l(12f,20f,19f,13f) }
@@ -7985,7 +7988,7 @@ class SuperKeyboardService : InputMethodService() {
                     "swap" -> { l(3f,8f,20f,8f);l(16f,4f,20f,8f);l(16f,12f,20f,8f);l(21f,16f,4f,16f);l(8f,12f,4f,16f);l(8f,20f,4f,16f) }
                     "count" -> { for(i in 0..3)l(4f,5f+i*5f,20f-(i%2)*5f,5f+i*5f) }
                     "stop" -> canvas.drawRect(5f,5f,19f,19f,fill)
-                    "ribbon" -> { l(4f,8f,12f,16f);l(12f,16f,20f,8f) }
+                    "ribbon" -> { l(4f,5f,20f,5f);l(4f,11f,20f,11f);l(7f,16f,12f,20f);l(12f,20f,17f,16f) }
                     "settings" -> { c(12f,12f,7f);c(12f,12f,2.5f);for(i in 0..7){val a=i*Math.PI/4;l((12+9*kotlin.math.cos(a)).toFloat(),(12+9*kotlin.math.sin(a)).toFloat(),(12+11*kotlin.math.cos(a)).toFloat(),(12+11*kotlin.math.sin(a)).toFloat())} }
                     "add" -> { l(12f,4f,12f,20f);l(4f,12f,20f,12f) }
                     "search" -> { c(10f,10f,6f);l(14f,14f,21f,21f) }
@@ -8178,7 +8181,7 @@ class SuperKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(ribbonCellColor())
-                cornerRadius = dp(9).toFloat()
+                cornerRadius = dp(VisualRadius.CHIP).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
         }
@@ -8192,11 +8195,8 @@ class SuperKeyboardService : InputMethodService() {
                 return box
             }
         }
-        val glyph = if (label.isNotEmpty() && !label.codePointAt(0).let { Character.isLetterOrDigit(it) }) {
-            String(Character.toChars(label.codePointAt(0)))
-        } else {
-            "•"
-        }
+        // Sem ícone desenhado: marcador neutro (emoji fora do chrome).
+        val glyph = "•"
         box.addView(TextView(this).apply {
             text = glyph
             textSize = 15f
@@ -8252,7 +8252,7 @@ class SuperKeyboardService : InputMethodService() {
                                 setColor(ribbonPressedSoftColor())
                                 cornerRadius = dp(10).toFloat()
                             },
-                            dp(6), 0, dp(6), 0
+                            dp(VisualSpacing.S1), 0, dp(VisualSpacing.S1), 0
                         )
                     )
                     addState(
