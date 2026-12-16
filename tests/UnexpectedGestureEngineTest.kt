@@ -408,6 +408,19 @@ class UnexpectedGestureEngineTest {
         )
     }
 
+    @Test fun editPopupItemIsActionNotText() {
+        assertEquals("✎ Editar", UnexpectedGestureEngine.EDIT_POPUP_LABEL)
+        assertEquals(true, UnexpectedGestureEngine.isEditPopupIndex(2, 3))
+        assertEquals(true, UnexpectedGestureEngine.isEditPopupIndex(0, 1))
+        assertEquals(false, UnexpectedGestureEngine.isEditPopupIndex(0, 3))
+        assertEquals(false, UnexpectedGestureEngine.isEditPopupIndex(-1, 0))
+        // A lista exibida termina em Editar, mas as alternativas digitáveis ficam antes dele.
+        val popup = UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), emptyMap()) +
+            UnexpectedGestureEngine.EDIT_POPUP_LABEL
+        assertEquals(true, UnexpectedGestureEngine.isEditPopupIndex(popup.lastIndex, popup.size))
+        assertEquals("á", popup.firstOrNull())
+    }
+
     @Test fun longPressPopupHasAccentsForVowelsInBothCases() {
         val lower = UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), emptyMap())
         assertEquals(true, lower.containsAll(listOf("á", "à", "â", "ã", "ä")))

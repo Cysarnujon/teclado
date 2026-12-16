@@ -48,8 +48,8 @@
 | 28 | PROFISSIONAL P2 — barra stadium/medium + sugestões integradas | Concluído | `SuperKeyboardService.kt` (`renderToolsRow` pill 24dp/medium+tracking/labelColor Cinza; `renderSuggestionsNow` itens de texto c/ hairlines) | `1a5183b143b8bfb7a69930832370a0a874f20a7b` | 49722808300 | success |
 | 29 | PROFISSIONAL P3 — Faixa + iconografia mono (stroke proporcional, sparkle, faixa, Copiados→copy, emoji fora) | Concluído | `SuperKeyboardService.kt` (`ribbonIconDrawable`, `ribbonRowIcon`, título 16sp semibold); `RibbonCommandCatalog.kt` (kind copiados) | `9ee9b88a5230978dcbe1416c5253e5e3730c21ec` | 49723464028 | success |
 | 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | `6e6dcf8dd4d747aeb28b9d3c42f48a379c9441b2` | 49724598890 | success |
-| 31 | Barra: Faixa só seta transparente + Converter fora do default (vai p/ Ajustes) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`addAction` navGlyph Faixa, defaults da barra, entrada Conversor em `showKeyboardSettings`) | pendente (commit do Item 1) | pendente | pendente |
-| 32 | Editar atalhos direto do popup (item Editar + Activity própria) | A iniciar | - | - | - | - |
+| 31 | Barra: Faixa só seta transparente + Converter fora do default (vai p/ Ajustes) | Concluído | `SuperKeyboardService.kt` (`addAction` navGlyph Faixa, defaults da barra, entrada Conversor em `showKeyboardSettings`) | `94c795f8011d1a1f0304876177a8a5f7bf289b6a` | 49730919667 | success |
+| 32 | Editar atalhos direto do popup (item Editar + Activity própria) | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt` (`EDIT_POPUP_LABEL`); `SuperKeyboardService.kt` (popup item Editar, redirect Oficina); `KeyboardAuxiliaryActivities.kt` (`ShortcutEditorActivity`); `.github/workflows/gerar-apk.yml` (manifesto); `tests/UnexpectedGestureEngineTest.kt` | pendente (commit do Item 2) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -293,5 +293,12 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Faixa:** caso especial documentado no `addAction` da barra — descrição `"Faixa"` vira glifo-quadrado **⌄ sem rótulo**, fundo transparente como os demais (pill só ao pressionar), `contentDescription` continua `"Faixa"`. O item fixo não tem `itemKey` de dimensões (personalização da Oficina não se aplica a ele além da visibilidade, que segue respeitada). Ação (`toggleRibbonExpanded`) idêntica.
 - **Converter:** removido só do **conjunto default** de `toolbar_main_visible_actions_v1` (`ribbon/settings`); quem salvou o conjunto com `convert` continua vendo o botão. Nova entrada em Ajustes → MODO OFICINA: **“Conversor — Converter áudios, vídeos e imagens”**, mesmo `Intent` da barra. Converter segue alcançável pela Faixa (Inserir) e pelo “/”.
 - Sem validação em dispositivo (barra sem Converter por padrão e Faixa só com a seta — conferem nas capturas do dono).
+
+#### Item 2 — Editar atalhos direto no teclado
+- **Popup do long-press:** último item **“✎ Editar”** (ação, constante `EDIT_POPUP_LABEL` no engine com decisão pura `isEditPopupIndex`): deslizar até ele e soltar — ou tocar nele — **não digita caractere**; abre o editor daquela tecla (`contentDescription` nos itens e seleção por deslize intocados, mecanismo `showAsDropDown` restaurado intacto).
+- **Activity própria `ShortcutEditorActivity`** (em `KeyboardAuxiliaryActivities.kt`, arquivo já copiado; declarada no heredoc do manifesto do workflow): recebe a tecla por extra, mostra os 8 campos de direção (dica = default, máx. 6), a lista atual do Tipo 1 com remover e o campo “Novo item ao segurar”; Salvar grava as **mesmas chaves** (`workshop_gesture_shortcuts_v1`, `workshop_longpress_alternatives_v1`) com `commit()` síncrono + Toast honesto (falha reverte em memória), dispara o broadcast `ACTION_CONFIG_RESTORED` que o serviço já usa p/ recarregar desenho/gesto e fecha voltando ao campo. Restaurar desta tecla / todos (com confirmação) inclusos.
+- **Oficina redirecionada:** o botão “Editar atalhos de X” da seção Atalhos das teclas abre a **mesma Activity** — o `AlertDialog` antigo (Issue #10) foi removido do caminho, então a issue passa a ser verificável de novo pelo aparelho nesse fluxo unificado.
+- **Testes:** `isEditPopupIndex`/rótulo em `UnexpectedGestureEngineTest.kt` (1 caso novo). Activity/teclado são de dispositivo — não declarados validados.
+- Sem validação em dispositivo (segurar A → deslizar até Editar → editor da tecla A → digitar com teclado visível → salvar → gesto/desenho refletem — checklist do dono).
 
 

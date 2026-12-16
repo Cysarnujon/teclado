@@ -138,6 +138,12 @@ internal object UnexpectedGestureEngine {
     /** Alternativas da tecla (mesma fonte do gesto direcional), para o long-press e a ajuda. */
     fun alternativesFor(key: String): List<String> = alternatives[key] ?: emptyList()
 
+    /** Último item da faixa de long-press: ação de editar (nunca vira texto digitado). */
+    const val EDIT_POPUP_LABEL = "✎ Editar"
+
+    fun isEditPopupIndex(index: Int, itemCount: Int): Boolean =
+        itemCount > 0 && index == itemCount - 1
+
     fun hasAlternatives(key: String): Boolean = alternatives.containsKey(key)
 
     /**
