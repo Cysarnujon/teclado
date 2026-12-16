@@ -306,5 +306,68 @@ internal object UnexpectedGestureEngine {
             }
         }
 
+    // ----- Tipo 1: lista customizável do long-press (popup por cima da tecla).
+
+    /**
+     * Codifica listas de long-press p/ um `StringSet` com prefixo de tamanho da
+     * chave: `"<tam>|<tecla>|<indice>|<texto>"`. O prefixo permite tecla `|`
+     * e texto com `|` sem ambiguidade; só itens não-vazios são gravados.
+     */
+    fun encodeLongPressOverrides(overrides: Map<String, List<String>>): Set<String> =
+        overrides.flatMap { (key, items) ->
+            val normalizedKey = key.lowercase()
+            if (normalizedKey.isEmpty()) emptyList()
+            else items.mapIndexedNotNull { index, text ->
+                if (text.isBlank()) null else "${normalizedKey.length}|$normalizedKey|$index|$text"
+            }
+        }.toSet()
+
+    /** Decodifica [encodeLongPressOverrides], ignorando entradas corrompidas. */
+    fun decodeLongPressOverrides(entries: Set<String>?): Map<String, List<String>> {
+        val byKey = mutableMapOf<String, MutableMap<Int, String>>()
+        entries.orEmpty().forEach { entry ->
+            val firstPipe = entry.indexOf('|')
+            if (firstPipe <= 0) return@forEach
+            val keyLength = entry.substring(0, firstPipe).toIntOrNull() ?: return@forEach
+            val keyStart = firstPipe + 1
+            val keyEnd = keyStart + keyLength
+            if (keyLength <= 0 || keyEnd >= entry.length || entry[keyEnd] != '|') return@forEach
+            val key = entry.substring(keyStart, keyEnd).lowercase()
+            val rest = entry.substring(keyEnd + 1).split('|', limit = 2)
+            if (rest.size != 2 || rest[1].isBlank()) return@forEach
+            val index = rest[0].toIntOrNull() ?: return@forEach
+            if (index < 0) return@forEach
+            byKey.getOrPut(key) { mutableMapOf() }[index] = rest[1]
+        }
+        return byKey.mapValues { (_, items) -> items.entries.sortedBy { it.key }.map { it.value } }
+    }
+
+    /**
+     * Lista final do popup de long-press:
+     * - com lista customizada p/ a tecla, ela vence inteira (verbatim, na ordem
+     *   salva; único ajuste: item de uma letra minúscula vira maiúscula se a
+     *   tecla está em caixa alta — paridade com os defaults);
+     * - sem customizada, vale o comportamento atual (mapa do engine com as
+     *   direções customizadas já aplicadas).
+     */
+    fun longPressAlternativesFor(
+        key: String,
+        directionOverrides: Map<String, List<String>>,
+        longPressOverrides: Map<String, List<String>>
+    ): List<String> {
+        val custom = longPressOverrides[key.lowercase()]?.filter { it.isNotBlank() }
+        if (!custom.isNullOrEmpty()) {
+            val uppercaseKey = key.length == 1 && key[0].isUpperCase()
+            return custom.map { item ->
+                if (uppercaseKey && item.length == 1 && item[0].isLowerCase()) {
+                    item.uppercaseChar().toString()
+                } else {
+                    item
+                }
+            }
+        }
+        return effectiveGestureAlternatives(key, directionOverrides)
+    }
+
     const val CORNER_COUNT = 4
 }

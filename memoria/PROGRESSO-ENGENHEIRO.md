@@ -30,7 +30,8 @@
 | 10 | Bug: teclado não abre nos campos de cantos | Concluído | `SuperKeyboardService.kt` (`onStartInputView` guarda de editor interno + foco/showSoftInput nos campos) | `a10f8fcaf04a8d852948511196b03a783fb55d39` | 49687460209 | success |
 | 11 | Expansão p/ 8 direções editáveis — lógica pura v2 + migração | Concluído | `UnexpectedGestureEngine.kt` (`resolveGestureValue`, `effectiveGlyphs`, `effectiveGestureAlternatives`, codec v2, `migrateCornerOverrides`); `tests/UnexpectedGestureEngineTest.kt` | `d5bce923d5e84b4f25041efc5ce575d8a695e6b8` | 49688426670 | success |
 | 13 | Bug: popup de acentos por cima da tecla ao segurar | Concluído | `WorkshopGesturePolicy.kt` (`clampPopupX`/`alternativeItemWidthDp`); `SuperKeyboardService.kt` (`showAlternativeStrip`); `tests/WorkshopGesturePolicyTest.kt` | `f6456249d9c3f9a27861440bfeefc765808faae8` | 49689109945 | success |
-| 12 | Expansão p/ 8 direções — integração no serviço (editor/persistência commit/verbatim) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (carga/migração, `persistGestureShortcuts` c/ commit, gesto `resolveGestureValue` verbatim, desenho/long-press efetivos, editor 8 campos em `openWorkshopGestures`) | pendente (commit da integração) | pendente | pendente |
+| 12 | Expansão p/ 8 direções — integração no serviço (editor/persistência commit/verbatim) | Concluído | `SuperKeyboardService.kt` (carga/migração, `persistGestureShortcuts` c/ commit, gesto `resolveGestureValue` verbatim, desenho/long-press efetivos, editor 8 campos em `openWorkshopGestures`) | `e6ea89defbe2e538790842c86105ac46edf0304c` | 49689772438 | success |
+| 14 | Edição do Tipo 1 (lista do long-press por tecla) | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt` (`longPressAlternativesFor` + codec); `SuperKeyboardService.kt` (seção “Ao segurar a tecla”); `tests/UnexpectedGestureEngineTest.kt` | pendente (commit do Tipo 1) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -162,5 +163,12 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - Execução uniforme: gesto via `resolveGestureValue` (override **verbatim** — sem maiusculização; default mantém a caixa do Shift), desenho via `effectiveGlyphs`, long-press via `effectiveGestureAlternatives`.
 - Editor renomeado visivelmente p/ **“Atalhos das teclas”**, 8 campos com setas (↑↗→↘↓↙←↖), dica = default da direção. Salvar/restaurar (tecla e todos) persistem com `commit()` síncrono: Toast de sucesso só após escrita confirmada; em falha, reverte em memória (padrão dos favoritos).
 - Sem validação em dispositivo (editor com 8 campos, gesto verbatim e migração de quem já tinha cantos — conferem no aparelho do dono).
+
+### Edição do Tipo 1 — lista do long-press por letra
+- **Onde:** Oficina → Gestos e interação → subseção **“Ao segurar a tecla”** (logo após os 8 campos de direção, mesmo seletor A–Z): lista atual como linhas com ✕ para remover (máx. 12 itens), campo + **Adicionar** (máx. 6 caracteres), **Restaurar acentos desta tecla**. Remover/adicionar materializa a lista exibida (default+direções, se ainda não havia custom); esvaziar por completo salva como “sem edição” e volta ao default.
+- **Persistência:** chave nova `workshop_longpress_alternatives_v1`, codec manual com prefixo de tamanho da chave (`"<tam>|<tecla>|<índice>|<texto>"` — suporta texto/tecla com `|`), carga em `onCreate` + `reloadWorkshopPreferences` (clear nos dois), gravação com `commit()` e reversão em memória em caso de falha (padrão dos favoritos).
+- **Precedência (`longPressAlternativesFor` no engine):** lista customizada presente vence **inteira** (verbatim, na ordem salva — sem a substituição de diagonal, editores independentes); sem custom, vale o default do mapa com as direções customizadas. Caixa: item custom de uma única letra minúscula em tecla maiúscula recebe uppercase; demais itens verbatim. Desenho e gesto não mudam com este item.
+- **Testes:** codec (ordem, `|` no texto e na chave, corrompidas), precedência (custom vence tudo; vazio/ausente volta ao default com diagonal), regra de caixa. Tipologia dos dois acessos: segurar = acentos/lista por cima (popup corrigido no item 13); deslizar = direção com glifo desenhado — mesma fonte de mapa, sem tabela paralela.
+- Sem validação em dispositivo (editar/remover/adicionar na seção, popup com a lista salva e restauração — conferem no aparelho).
 
 

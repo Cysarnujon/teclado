@@ -275,4 +275,62 @@ class UnexpectedGestureEngineTest {
             "f", mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
         ))
     }
+
+    @Test fun longPressOverridesRoundTripThroughCodec() {
+        val overrides = mapOf(
+            "a" to listOf("sol", "x|y", "🎉"),
+            "B" to listOf("★")
+        )
+        val decoded = UnexpectedGestureEngine.decodeLongPressOverrides(
+            UnexpectedGestureEngine.encodeLongPressOverrides(overrides)
+        )
+        assertEquals(listOf("sol", "x|y", "🎉"), decoded["a"])
+        assertEquals(listOf("★"), decoded["b"])
+        // Chave "|" não quebra o parse graças ao prefixo de tamanho.
+        val pipeKey = UnexpectedGestureEngine.decodeLongPressOverrides(
+            UnexpectedGestureEngine.encodeLongPressOverrides(mapOf("|" to listOf("§")))
+        )
+        assertEquals(listOf("§"), pipeKey["|"])
+        assertEquals(
+            mapOf("a" to listOf("sol")),
+            UnexpectedGestureEngine.decodeLongPressOverrides(
+                setOf("lixo", "x|a|0|sol", "1|a|z|sol", "1|a|0|", "1|a|0|sol", "9|curto|0|sol")
+            )
+        )
+    }
+
+    @Test fun longPressCustomListWinsEntirelyOverDefaults() {
+        val directionOverrides = mapOf("a" to listOf("", "", "", "", "", "", "", "TL"))
+        val longPressOverrides = mapOf("a" to listOf("um", "dois"))
+        // Com custom do Tipo 1: lista inteira dele, sem a diagonal customizada junto.
+        assertEquals(
+            listOf("um", "dois"),
+            UnexpectedGestureEngine.longPressAlternativesFor("a", directionOverrides, longPressOverrides)
+        )
+        // Sem custom (restaurado): default do mapa com a diagonal aplicada.
+        val fallback = UnexpectedGestureEngine.longPressAlternativesFor("a", directionOverrides, emptyMap())
+        assertEquals("TL", fallback.last())
+        assertEquals("á", fallback.first())
+        // Lista customizada vazia também volta ao default.
+        assertEquals(
+            fallback,
+            UnexpectedGestureEngine.longPressAlternativesFor(
+                "a", directionOverrides, mapOf("a" to emptyList())
+            )
+        )
+    }
+
+    @Test fun longPressCustomRunsCaseRule() {
+        val longPressOverrides = mapOf("a" to listOf("x", "★", "ab", "É"))
+        // Tecla em caixa alta + item de uma letra minúscula => maiúscula; resto verbatim.
+        assertEquals(
+            listOf("X", "★", "ab", "É"),
+            UnexpectedGestureEngine.longPressAlternativesFor("A", emptyMap(), longPressOverrides)
+        )
+        // Tecla minúscula: tudo verbatim.
+        assertEquals(
+            listOf("x", "★", "ab", "É"),
+            UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), longPressOverrides)
+        )
+    }
 }

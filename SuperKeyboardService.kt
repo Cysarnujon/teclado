@@ -223,6 +223,8 @@ class SuperKeyboardService : InputMethodService() {
     private val favoriteCharacters = mutableListOf<String>()
     /** Textos customizados das 8 direções por tecla (slots = direções 0-7), editáveis na Oficina. */
     private val gestureShortcutOverrides = mutableMapOf<String, MutableList<String>>()
+    /** Lista customizada do long-press (Tipo 1) por tecla; ausente = padrão do mapa. */
+    private val longPressShortcutOverrides = mutableMapOf<String, MutableList<String>>()
     private val recentCharacters = mutableListOf<String>()
     private val characterUsage = mutableMapOf<String, Int>()
     private var tts: TextToSpeech? = null
@@ -377,6 +379,7 @@ class SuperKeyboardService : InputMethodService() {
             )
         )
         loadGestureShortcutOverrides(prefs)
+        loadLongPressShortcutOverrides(prefs)
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
             val parts = entry.split("|", limit = 2)
@@ -822,6 +825,7 @@ class SuperKeyboardService : InputMethodService() {
             )
         )
         loadGestureShortcutOverrides(prefs)
+        loadLongPressShortcutOverrides(prefs)
         learnedWords.clear()
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         learnedNextWords.clear()
@@ -1504,7 +1508,9 @@ class SuperKeyboardService : InputMethodService() {
                             "?" -> listOf("¿", "‽")
                             "!" -> listOf("¡", "‼")
                             "0" -> listOf("°", "º")
-                            else -> UnexpectedGestureEngine.effectiveGestureAlternatives(key, gestureShortcutOverrides)
+                            else -> UnexpectedGestureEngine.longPressAlternativesFor(
+                                key, gestureShortcutOverrides, longPressShortcutOverrides
+                            )
                         }
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
@@ -1671,6 +1677,23 @@ class SuperKeyboardService : InputMethodService() {
             .putStringSet(
                 "workshop_gesture_shortcuts_v1",
                 UnexpectedGestureEngine.encodeDirectionOverrides(gestureShortcutOverrides)
+            ).commit()
+
+    private fun loadLongPressShortcutOverrides(prefs: android.content.SharedPreferences) {
+        longPressShortcutOverrides.clear()
+        longPressShortcutOverrides.putAll(
+            UnexpectedGestureEngine.decodeLongPressOverrides(
+                prefs.getStringSet("workshop_longpress_alternatives_v1", emptySet())
+            ).mapValues { it.value.toMutableList() }
+        )
+    }
+
+    /** Persiste as listas do long-press; true somente se a escrita foi confirmada. */
+    private fun persistLongPressShortcuts(): Boolean =
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putStringSet(
+                "workshop_longpress_alternatives_v1",
+                UnexpectedGestureEngine.encodeLongPressOverrides(longPressShortcutOverrides)
             ).commit()
 
     private fun renderEmojiKeyboard() {
@@ -4273,6 +4296,88 @@ class SuperKeyboardService : InputMethodService() {
         fun refreshKeyboardAfterCornerChange() {
             if (::keysContainer.isInitialized) renderKeyboardKeys()
         }
+        // ----- Tipo 1: lista do long-press (popup por cima), editável por letra.
+        val longPressListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, dp(8), dp(4))
+        }
+        val longPressModeLabel = TextView(this).apply {
+            textSize = 12f
+            setPadding(dp(8), 0, dp(8), dp(4))
+        }
+        val longPressAddField = EditText(this@SuperKeyboardService).apply {
+            hint = "Novo item"
+            isSingleLine = true
+            isFocusable = true
+            isFocusableInTouchMode = true
+            textSize = 16f
+            minHeight = dp(42)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus) {
+                    (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                        ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        }
+        fun currentLongPressList(): MutableList<String> =
+            longPressShortcutOverrides[selectedCornerLetter]?.toMutableList()
+                ?: UnexpectedGestureEngine.longPressAlternativesFor(
+                    selectedCornerLetter, gestureShortcutOverrides, emptyMap()
+                ).toMutableList()
+        fun saveLongPressList(work: List<String>) {
+            val previous = longPressShortcutOverrides[selectedCornerLetter]?.toList()
+            if (work.isEmpty()) {
+                longPressShortcutOverrides.remove(selectedCornerLetter)
+            } else {
+                longPressShortcutOverrides[selectedCornerLetter] = work.toMutableList()
+            }
+            if (persistLongPressShortcuts()) {
+                refreshLongPressEditorList()
+            } else {
+                if (previous == null) longPressShortcutOverrides.remove(selectedCornerLetter)
+                else longPressShortcutOverrides[selectedCornerLetter] = previous.toMutableList()
+                refreshLongPressEditorList()
+                Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar a lista", Toast.LENGTH_SHORT).show()
+            }
+        }
+        fun refreshLongPressEditorList() {
+            longPressListContainer.removeAllViews()
+            val isCustom = longPressShortcutOverrides.containsKey(selectedCornerLetter)
+            longPressModeLabel.text = if (isCustom) {
+                "Sua lista (salva) para segurar '${selectedCornerLetter.uppercase()}':"
+            } else {
+                "Lista padrão do mapa para segurar '${selectedCornerLetter.uppercase()}' (remover ou adicionar salva a sua própria lista):"
+            }
+            val items = currentLongPressList()
+            if (items.isEmpty()) {
+                longPressListContainer.addView(TextView(this@SuperKeyboardService).apply {
+                    text = "Nenhum item."
+                    textSize = 12f
+                })
+            }
+            items.forEachIndexed { index, item ->
+                val row = LinearLayout(this@SuperKeyboardService).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(4), dp(2), dp(4), dp(2))
+                }
+                row.addView(TextView(this@SuperKeyboardService).apply {
+                    text = item
+                    textSize = 16f
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(makeBarBtn("✕", "#7F1D1D") {
+                    saveLongPressList(currentLongPressList().apply { removeAt(index) })
+                }.apply {
+                    minHeight = dp(42)
+                    minWidth = dp(42)
+                    layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+                })
+                longPressListContainer.addView(row)
+            }
+        }
         val letterButtons = mutableListOf<Pair<String, Button>>()
         fun refreshLetterButtons() {
             letterButtons.forEach { (letter, button) ->
@@ -4292,6 +4397,7 @@ class SuperKeyboardService : InputMethodService() {
                 selectedCornerLetter = letter
                 refreshLetterButtons()
                 refreshCornerFields()
+                refreshLongPressEditorList()
             }.apply {
                 minHeight = dp(42)
                 minWidth = dp(42)
@@ -4346,6 +4452,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         refreshLetterButtons()
         refreshCornerFields()
+        refreshLongPressEditorList()
         page.addView(workshopButton("Salvar atalhos desta tecla", "Texto vazio em uma direção mantém o símbolo padrão") {
             val previous = gestureShortcutOverrides[selectedCornerLetter]?.toList()
             val values = cornerFields.map { it.text.toString().trim().take(6) }
@@ -4410,6 +4517,62 @@ class SuperKeyboardService : InputMethodService() {
                     }
                 }
                 .show()
+        })
+        page.addView(TextView(this).apply {
+            text = "Ao segurar a tecla"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(16), dp(8), dp(2))
+        })
+        page.addView(TextView(this).apply {
+            text = "Esta é a lista que abre por cima da tecla ao pressionar e segurar. Edite os itens da sua lista; esvaziar por completo volta ao padrão do mapa."
+            textSize = 12f
+            setPadding(dp(8), dp(2), dp(8), dp(8))
+        })
+        page.addView(longPressModeLabel)
+        page.addView(longPressListContainer)
+        val addRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), dp(8))
+        }
+        longPressAddField.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            .apply { setMargins(0, 0, dp(6), 0) }
+        addRow.addView(longPressAddField)
+        addRow.addView(makeBarBtn("Adicionar", "#2563EB") {
+            val newItem = longPressAddField.text.toString().trim().take(6)
+            if (newItem.isBlank()) {
+                Toast.makeText(this@SuperKeyboardService, "Digite o item primeiro", Toast.LENGTH_SHORT).show()
+            } else {
+                val work = currentLongPressList()
+                if (work.size >= 12) {
+                    Toast.makeText(this@SuperKeyboardService, "Máximo de 12 itens", Toast.LENGTH_SHORT).show()
+                } else {
+                    work.add(newItem)
+                    longPressAddField.setText("")
+                    saveLongPressList(work)
+                }
+            }
+        }.apply {
+            minHeight = dp(42)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42))
+        })
+        page.addView(addRow)
+        page.addView(workshopButton("Restaurar acentos desta tecla", "Voltar a lista padrão do mapa") {
+            val previous = longPressShortcutOverrides[selectedCornerLetter]?.toList()
+            longPressShortcutOverrides.remove(selectedCornerLetter)
+            if (persistLongPressShortcuts()) {
+                refreshLongPressEditorList()
+                Toast.makeText(
+                    this@SuperKeyboardService,
+                    "Lista de '${selectedCornerLetter.uppercase()}' restaurada",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                if (previous != null) longPressShortcutOverrides[selectedCornerLetter] = previous.toMutableList()
+                refreshLongPressEditorList()
+                Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar a lista", Toast.LENGTH_SHORT).show()
+            }
         })
         page.addView(workshopButton("Restaurar gestos padrão", "Voltar aos valores originais") {
             prefs.edit()
