@@ -36,7 +36,7 @@
 | 16 | Atalhos em dígitos/símbolos — seletor do editor expandido | Concluído | `SuperKeyboardService.kt` (`openWorkshopGestures`: seletor gerado dos catálogos, seção “Ao segurar a tecla” vale p/ tecla selecionada) | `c34307980aeb145b5827e582bdf7d4af2865e421` | 49692070698 | success |
 | 17 | Bug (print do dono): teclado não abre nos campos de atalhos | Concluído | `SuperKeyboardService.kt` (`openShortcutEditorDialog` em `openWorkshopGestures`; campos inline removidos) | `23f0475` (compile failure 49695493016) corrigido no commit do popup `6e852fd` | 49695493016 **failure** → 49695760960 | success (após correção) |
 | 18 | Bug: barra de acentos ao segurar não aparece | Concluído | `SuperKeyboardService.kt` (`showAlternativeStrip` volta a `showAsDropDown` c/ offsets do clamp); `tests/UnexpectedGestureEngineTest.kt` | `6e852fd8b7f8f7330ce6f509775b0066cacb0833` | 49695760960 | success |
-| 19 | Faixa expandida estilo Word (topo, menu de abas, Página Inicial lista, subpainéis) | Concluído (CI a registrar) | `RibbonCommandCatalog.kt` (wordTabs); `SuperKeyboardService.kt` (`renderExpandedRibbonPage` e helpers, topo undo/redo/recolher); `tests/KeyboardLayoutRowsCatalogTest.kt` | pendente (commit da Faixa Word) | pendente | pendente |
+| 19 | Faixa expandida estilo Word (topo, menu de abas, Página Inicial lista, subpainéis) | Concluído | `RibbonCommandCatalog.kt` (wordTabs); `SuperKeyboardService.kt` (`renderExpandedRibbonPage` e helpers, topo undo/redo/recolher); `tests/KeyboardLayoutRowsCatalogTest.kt` | `edbf189` (compile failure 49700558119) corrigido em `b83d497` | 49700558119 **failure** → 49700788921 | success (após correção) |
 
 ## Detalhes por item
 
