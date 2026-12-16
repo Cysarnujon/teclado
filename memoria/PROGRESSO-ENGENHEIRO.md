@@ -50,8 +50,8 @@
 | 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | `6e6dcf8dd4d747aeb28b9d3c42f48a379c9441b2` | 49724598890 | success |
 | 31 | Barra: Faixa só seta transparente + Converter fora do default (vai p/ Ajustes) | Concluído | `SuperKeyboardService.kt` (`addAction` navGlyph Faixa, defaults da barra, entrada Conversor em `showKeyboardSettings`) | `94c795f8011d1a1f0304876177a8a5f7bf289b6a` | 49730919667 | success |
 | 32 | Editar atalhos direto do popup (item Editar + Activity própria) | Concluído | `UnexpectedGestureEngine.kt` (`EDIT_POPUP_LABEL`); `SuperKeyboardService.kt` (popup item Editar, redirect Oficina); `KeyboardAuxiliaryActivities.kt` (`ShortcutEditorActivity`); `.github/workflows/gerar-apk.yml` (manifesto); `tests/UnexpectedGestureEngineTest.kt` | `6dc9dec1725737a3ad3ce7691cb5b6bf4f70b318` | 49731496616 | success |
-| 34 | Comandos atribuíveis (Parte 1) — registro puro, sentinela e glifos curtos | Concluído (CI a registrar) | `RibbonCommandCatalog.kt` (`commandId`, `shortGlyphFor`, `resolveShortcutValue`, `displayGlyphForValue`); `tests/KeyboardLayoutRowsCatalogTest.kt` | pendente (commit da Parte 1) | pendente | pendente |
-| 35 | Comandos atribuíveis (Parte 2 execução + Parte 3 editor) | A iniciar | - | - | - | - |
+| 34 | Comandos atribuíveis (Parte 1) — registro puro, sentinela e glifos curtos | Concluído | `RibbonCommandCatalog.kt` (`commandId`, `shortGlyphFor`, `resolveShortcutValue`, `displayGlyphForValue`); `tests/KeyboardLayoutRowsCatalogTest.kt` | `f6807e6184ddd3e9f8f15e426e582b0d954e3ce4` | 49736615186 | success |
+| 35 | Comandos atribuíveis (Partes 2+3) — execução no teclado + seletor no editor | Concluído (CI a registrar) | `SuperKeyboardService.kt` (registro runtime, desenho/gesto/popup, picker p/ Activity); `KeyboardAuxiliaryActivities.kt` (botões Comando… por direção + Tipo 1); `tests/UnexpectedGestureEngineTest.kt` | pendente (commit Partes 2+3) | pendente | pendente |
 | 33 | Fix Salvar: adicionar item parte da lista editada (sem ressuscitar removido) | Concluído | `KeyboardAuxiliaryActivities.kt` (base `workingLongPress`); `UnexpectedGestureEngine.kt` (`appendLongPressItem`); `tests/UnexpectedGestureEngineTest.kt` | `489b0e1b6a97df32ed6a2555a139425a23e31ade` | 49732663192 | success |
 
 ## Detalhes por item
@@ -310,6 +310,15 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Glifo curto** (`shortGlyphFor`): B/I/S/S̶/A fixos p/ os nomeados; demais pelas iniciais do rótulo (máx. 2, caixa alta); vazio → `•`.
 - **Testes:** round-trip sentinel, texto comum não vira comando, id desconhecido → fallback `•`, pares comando↔glifo fixados, ids distintos por grupo — em `tests/KeyboardLayoutRowsCatalogTest.kt`.
 - Sem validação em dispositivo (execução/desenho/editor nas Partes 2-3 seguintes).
+
+### Comandos atribuíveis — Partes 2+3 (execução + editor, um commit)
+- **Registro em runtime sem tabela paralela:** `currentAssignableCommands()` deriva id→(rótulo, grupo, categoria, glifo, ação) de `ribbonGroupsForCategory` de todas as categorias internas (IDs `categoria|grupo|rótulo`); exclusões de navegação não entram porque os grupos já contêm só comandos reais. Não encontrado → Toast honesto; no editor o picker é regenerado do catálogo atual a cada abertura.
+- **Desenho:** `effectiveGlyphs` passa por `displayGlyphForValue` no render (glifo curto pré-calculado uma vez por render — sem lookup no `onDraw`); texto livre segue como está.
+- **Gesto:** valor resolvido sentinela executa pelo **mesmo runner protegido** da Faixa (`runExpandedRibbonAction`, try/catch + guarda de painel sobrescrito, sem re-render fora do expandido) e **não digita nada**; texto segue o caminho verbatim atual. Válido nas **8 direções** (cardinais inclusas — reforço do dono).
+- **Popup:** item de direção/Tipo 1 com comando aparece com o **glifo curto** (não o sentinela) e executa ao soltar/tocar, na mesma branch de ação do item Editar; demais itens intocados.
+- **Editor:** cada uma das 8 direções tem botão **“Comando…”** (rótulo do comando atual quando houver; digitar no campo limpa o comando daquela direção) abrindo seletor agrupado por aba/grupo com busca; “Novo item ao segurar” ganhou o mesmo **“Comando…”** (anexa o sentinela via `appendLongPressItem`); Salvar persiste sentinelas nas **mesmas chaves** (`workshop_gesture_shortcuts_v1`/`workshop_longpress_alternatives_v1`, codecs atuais aceitam o texto), restaurar apaga texto+comando dos mesmos slots. `contentDescription` nomeia direção e comando atual.
+- **Testes:** cardinal ↑ com comando (resolução + codec + glifo) em `UnexpectedGestureEngineTest.kt`.
+- Sem validação em dispositivo (deslizar p/ direção-comando executa cada tipo; glifo curto legível no canto — checklist do dono).
 
 ### Fix Salvar da Activity — base da adição é a lista editada (ressalva do supervisor)
 - **Bug:** com lista customizada já salva, “Novo item ao segurar” anexava sobre a lista **salva** (`longPressOverrides[key]`), ressuscitando itens removidos na sessão (remover `a` + adicionar `c` salvava `[a,b,c]`).

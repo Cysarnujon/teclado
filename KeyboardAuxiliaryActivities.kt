@@ -132,6 +132,7 @@ class MediaAttachActivity : Activity() {
 class ShortcutEditorActivity : Activity() {
     companion object {
         const val EXTRA_KEY = "shortcut_key"
+        const val EXTRA_PICKER_COMMANDS = "picker_commands"
     }
 
     private fun dp(v: Int): Int =
@@ -212,6 +213,99 @@ class ShortcutEditorActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(24))
             setBackgroundColor(surfaceColor)
         }
+        // Comandos atribuíveis vindos do serviço (id, rótulo, grupo, aba).
+        val pickerEntries: List<List<String>> = intent.getStringArrayListExtra(EXTRA_PICKER_COMMANDS)
+            .orEmpty()
+            .mapNotNull { raw ->
+                val parts = raw.split("\u0001")
+                if (parts.size == 4) parts else null
+            }
+        val glyphsById: Map<String, String> = pickerEntries.associate {
+            it[0] to RibbonCommandCatalog.shortGlyphFor(it[1])
+        }
+        val selectedCommands = MutableList<String?>(8) { direction ->
+            val saved = directionOverrides[normalizedKey]?.getOrNull(direction).orEmpty()
+            (RibbonCommandCatalog.resolveShortcutValue(saved) as? RibbonCommandCatalog.ShortcutValue.Comando)?.id
+        }
+        fun commandLabelFor(id: String?): String =
+            pickerEntries.firstOrNull { it[0] == id }?.get(1) ?: "Comando salvo"
+        fun showCommandPicker(onPick: (String) -> Unit) {
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+            }
+            val filter = EditText(this).apply {
+                hint = "Buscar comando"
+                isSingleLine = true
+                textSize = 16f
+                minHeight = dp(48)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                background = fieldBackground()
+                setTextColor(ink)
+                setHintTextColor(muted)
+                contentDescription = "Buscar comando"
+            }
+            val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val scroll = ScrollView(this).apply { addView(listBox) }
+            content.addView(filter)
+            content.addView(scroll)
+            lateinit var pickerDialog: android.app.AlertDialog
+            fun rebuildPicker(filterText: String) {
+                listBox.removeAllViews()
+                val query = filterText.trim().lowercase()
+                val filtered = pickerEntries.filter { entry ->
+                    query.isEmpty() || entry[1].lowercase().contains(query)
+                }
+                val byTab = linkedMapOf<String, MutableList<List<String>>>()
+                filtered.forEach { entry -> byTab.getOrPut(entry[3]) { mutableListOf() }.add(entry) }
+                if (byTab.isEmpty()) {
+                    listBox.addView(TextView(this@ShortcutEditorActivity).apply {
+                        text = "Nenhum comando encontrado"
+                        textSize = 14f
+                        setTextColor(muted)
+                        setPadding(dp(8), dp(12), dp(8), dp(12))
+                    })
+                    return
+                }
+                byTab.forEach { (tabLabel, items) ->
+                    listBox.addView(TextView(this@ShortcutEditorActivity).apply {
+                        text = tabLabel
+                        textSize = 13f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(ink)
+                        setPadding(dp(8), dp(14), dp(8), dp(4))
+                    })
+                    items.forEach { entry ->
+                        listBox.addView(Button(this@ShortcutEditorActivity).apply {
+                            text = "${entry[1]} · ${entry[2]}"
+                            textSize = 14f
+                            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                            setTextColor(ink)
+                            background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+                            minHeight = dp(48)
+                            contentDescription = entry[1]
+                            setOnClickListener {
+                                pickerDialog.dismiss()
+                                onPick(entry[0])
+                            }
+                        })
+                    }
+                }
+            }
+            filter.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    rebuildPicker(s?.toString().orEmpty())
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            pickerDialog = android.app.AlertDialog.Builder(this)
+                .setTitle("Escolher comando")
+                .setView(content)
+                .setNegativeButton("Cancelar", null)
+                .show()
+            rebuildPicker("")
+        }
         root.addView(TextView(this).apply {
             text = "Editar atalhos de '${key.uppercase()}'"
             textSize = 20f
@@ -230,6 +324,7 @@ class ShortcutEditorActivity : Activity() {
             "↓ Baixo", "↙ Inf. esquerdo", "← Esquerda", "↖ Sup. esquerdo"
         )
         val directionFields = mutableListOf<EditText>()
+        var settingFieldProgrammatically = false
         for (row in 0..3) {
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -257,13 +352,64 @@ class ShortcutEditorActivity : Activity() {
                     background = fieldBackground()
                     setTextColor(ink)
                     setHintTextColor(muted)
-                    setText(directionOverrides[normalizedKey]?.getOrNull(direction).orEmpty())
+                    val savedValue = directionOverrides[normalizedKey]?.getOrNull(direction).orEmpty()
+                    val resolvedInitial = RibbonCommandCatalog.resolveShortcutValue(savedValue)
+                    setText(if (resolvedInitial is RibbonCommandCatalog.ShortcutValue.Texto) resolvedInitial.text else "")
                     hint = UnexpectedGestureEngine.alternativesFor(normalizedKey).getOrNull(direction).orEmpty()
                     setSelection(text.length)
                     contentDescription = directionLabels[direction]
                 }
+                lateinit var commandButton: Button
+                fun updateCommandButton() {
+                    val commandId = selectedCommands[direction]
+                    commandButton.text = if (commandId != null) commandLabelFor(commandId) else "Comando…"
+                    val commandDesc = if (commandId != null) {
+                        "Direção ${directionLabels[direction]} de ${key.uppercase()}: comando ${commandLabelFor(commandId)}"
+                    } else {
+                        "Direção ${directionLabels[direction]} de ${key.uppercase()}"
+                    }
+                    commandButton.contentDescription = commandDesc
+                    field.contentDescription = commandDesc
+                }
+                field.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        if (!settingFieldProgrammatically && !s.isNullOrBlank() && selectedCommands[direction] != null) {
+                            selectedCommands[direction] = null
+                            updateCommandButton()
+                        }
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
+                if (selectedCommands[direction] != null) {
+                    field.contentDescription =
+                        "Direção ${directionLabels[direction]} de ${key.uppercase()}: comando ${commandLabelFor(selectedCommands[direction])}"
+                }
+                commandButton = Button(this).apply {
+                    textSize = 13f
+                    minHeight = dp(40)
+                    background = GradientDrawable().apply {
+                        setColor(cellColor)
+                        cornerRadius = dp(12).toFloat()
+                    }
+                    setTextColor(ink)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+                    ).apply { setMargins(0, dp(4), 0, dp(4)) }
+                    setOnClickListener {
+                        showCommandPicker { pickedId ->
+                            selectedCommands[direction] = pickedId
+                            settingFieldProgrammatically = true
+                            field.setText("")
+                            settingFieldProgrammatically = false
+                            updateCommandButton()
+                        }
+                    }
+                }
+                updateCommandButton()
                 directionFields.add(field)
                 cell.addView(field)
+                cell.addView(commandButton)
                 rowLayout.addView(cell)
             }
             root.addView(rowLayout)
@@ -293,7 +439,7 @@ class ShortcutEditorActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 row.addView(TextView(this@ShortcutEditorActivity).apply {
-                    text = item
+                    text = RibbonCommandCatalog.displayGlyphForValue(item, glyphsById)
                     textSize = 16f
                     setTextColor(ink)
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -335,6 +481,40 @@ class ShortcutEditorActivity : Activity() {
             ).apply { setMargins(0, dp(8), 0, dp(8)) }
         }
         root.addView(newItemField)
+        val addCommandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addCommandRow.addView(Button(this).apply {
+            text = "Comando…"
+            textSize = 13f
+            minHeight = dp(40)
+            background = GradientDrawable().apply {
+                setColor(cellColor)
+                cornerRadius = dp(12).toFloat()
+            }
+            setTextColor(ink)
+            contentDescription = "Adicionar comando à lista ao segurar"
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            ).apply { setMargins(dp(8), 0, 0, 0) }
+            setOnClickListener {
+                showCommandPicker { pickedId ->
+                    val appended = UnexpectedGestureEngine.appendLongPressItem(
+                        workingLongPress,
+                        RibbonCommandCatalog.encodeCommandValue(pickedId)
+                    )
+                    if (appended == null) {
+                        Toast.makeText(this@ShortcutEditorActivity, "Máximo de 12 itens ao segurar", Toast.LENGTH_SHORT).show()
+                    } else {
+                        workingLongPress = appended.toMutableList()
+                        longPressDirty = true
+                        refreshListRows()
+                    }
+                }
+            }
+        })
+        root.addView(addCommandRow)
         refreshListRows()
 
         fun persistAndBroadcast(): Boolean {
@@ -361,7 +541,10 @@ class ShortcutEditorActivity : Activity() {
                 val previousDirections = directionOverrides[normalizedKey]?.toList()
                 val previousLongPress = longPressOverrides[normalizedKey]?.toList()
                 val previousDirty = longPressDirty
-                val values = directionFields.map { it.text.toString().trim().take(6) }
+                val values = directionFields.mapIndexed { direction, field ->
+                    selectedCommands[direction]?.let { RibbonCommandCatalog.encodeCommandValue(it) }
+                        ?: field.text.toString().trim().take(6)
+                }
                 if (values.all { it.isBlank() }) {
                     directionOverrides.remove(normalizedKey)
                 } else {

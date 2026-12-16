@@ -421,6 +421,34 @@ class UnexpectedGestureEngineTest {
         assertEquals("á", popup.firstOrNull())
     }
 
+    @Test fun cardinalDirectionAcceptsCommandValue() {
+        val commandId = RibbonCommandCatalog.commandId("texto", "Formatação rápida", "Negrito")
+        val sentinel = RibbonCommandCatalog.encodeCommandValue(commandId)
+        val overrides = mapOf("1" to listOf(sentinel, "", "", "", "", "", "", ""))
+        val resolved = UnexpectedGestureEngine.resolveGestureValue(
+            "1", 0f, 0f, 0f, -50f, 20f, overrides, uppercaseResult = true
+        )
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Comando(commandId),
+            RibbonCommandCatalog.resolveShortcutValue(resolved.orEmpty())
+        )
+        // Codec v2 preserva o sentinela no slot cardinal (direção 0).
+        assertEquals(
+            sentinel,
+            UnexpectedGestureEngine.decodeDirectionOverrides(
+                UnexpectedGestureEngine.encodeDirectionOverrides(overrides)
+            )["1"]?.getOrNull(0)
+        )
+        // Glifo desenhado na borda superior é o curto do comando, não o sentinela.
+        assertEquals(
+            "B",
+            RibbonCommandCatalog.displayGlyphForValue(
+                sentinel,
+                mapOf(commandId to RibbonCommandCatalog.shortGlyphFor("Negrito"))
+            )
+        )
+    }
+
     @Test fun longPressAppendNeverResurrectsRemovedItem() {
         // Sessão: lista salva [a,b] -> usuário remove "a" -> adiciona "c" -> salva [b,c].
         val working = mutableListOf("a", "b")

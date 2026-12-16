@@ -1571,6 +1571,8 @@ class SuperKeyboardService : InputMethodService() {
 
         val rows = defaultKeyRowsForLayer(keyLayer)
 
+        // Glifos curtos dos comandos atribuíveis (pré-calculados; onDraw não busca mapa).
+        val assignableGlyphs = currentAssignableCommands().associate { it.id to it.glyph }
         val displayRows = loadCustomKeyRows(rows)
         val (enterLabel, enterDescription) = enterActionDisplay()
         displayRows.forEach { rowKeys ->
@@ -1655,6 +1657,9 @@ class SuperKeyboardService : InputMethodService() {
                     // Glifos secundários do mesmo mapa do gesto (vazio sem mapa);
                     // tamanho com piso de 8sp e teto de 9sp sobre a escala do app.
                     cornerGlyphs = UnexpectedGestureEngine.effectiveGlyphs(key, gestureShortcutOverrides)
+                        .map { (direction, value) ->
+                            direction to RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                        }
                     configureCornerPaint(
                         textColor,
                         (baseFontSize * keyFontScale / 100f * 0.5f).coerceIn(8f, 9f)
@@ -1799,7 +1804,10 @@ class SuperKeyboardService : InputMethodService() {
                                         val chosen = activeAlternativeValues.getOrNull(activeAlternativeIndex)
                                             ?: activeAlternativeValues.firstOrNull()
                                         dismissAlternativeStrip()
-                                        if (!chosen.isNullOrBlank()) {
+                                        val resolvedChosen = chosen?.let { RibbonCommandCatalog.resolveShortcutValue(it) }
+                                        if (resolvedChosen is RibbonCommandCatalog.ShortcutValue.Comando) {
+                                            executeAssignableCommand(resolvedChosen.id)
+                                        } else if (!chosen.isNullOrBlank()) {
                                             commitTypedText(chosen)
                                             updateSuggestions()
                                         }
@@ -1828,10 +1836,16 @@ class SuperKeyboardService : InputMethodService() {
                                 } else null
                                 v.isPressed = false
                                 if (directionalAlternative != null) {
-                                    commitTypedText(directionalAlternative)
-                                    shiftState = 0
-                                    renderKeyboardKeys()
-                                    updateSuggestions()
+                                    val resolvedDirection = RibbonCommandCatalog.resolveShortcutValue(directionalAlternative)
+                                    if (resolvedDirection is RibbonCommandCatalog.ShortcutValue.Comando) {
+                                        // Comando atribuído: executa, não digita nada.
+                                        executeAssignableCommand(resolvedDirection.id)
+                                    } else {
+                                        commitTypedText(directionalAlternative)
+                                        shiftState = 0
+                                        renderKeyboardKeys()
+                                        updateSuggestions()
+                                    }
                                 } else if (swiped) {
                                     val word = decodeSwipePath(path)
                                     if (word.length >= 2) {
@@ -8252,6 +8266,52 @@ class SuperKeyboardService : InputMethodService() {
         return row
     }
 
+    /** Comando atribuível resolvido em runtime a partir dos grupos atuais da Faixa. */
+    private data class AssignableCommand(
+        val id: String,
+        val label: String,
+        val group: String,
+        val categoryId: String,
+        val glyph: String,
+        val action: () -> Unit
+    )
+
+    /**
+     * Registro id→ação derivado na hora de `ribbonGroupsForCategory` (sem tabela
+     * paralela de lambdas): item não encontrado = comando não atribuído agora.
+     */
+    private fun currentAssignableCommands(): List<AssignableCommand> {
+        val byId = linkedMapOf<String, AssignableCommand>()
+        for (categoryId in listOf("texto", "paragrafo", "blocos", "inserir", "conexoes", "markdown", "referencias", "revisao")) {
+            for (group in ribbonGroupsForCategory(categoryId)) {
+                for ((label, action) in group.items) {
+                    val id = RibbonCommandCatalog.commandId(categoryId, group.title, label)
+                    if (id !in byId) {
+                        byId[id] = AssignableCommand(
+                            id = id,
+                            label = label,
+                            group = group.title.replace(" ▾", "").trim(),
+                            categoryId = categoryId,
+                            glyph = RibbonCommandCatalog.shortGlyphFor(label),
+                            action = action
+                        )
+                    }
+                }
+            }
+        }
+        return byId.values.toList()
+    }
+
+    /** Executa comando atribuído pelo mesmo runner protegido da Faixa Word. */
+    private fun executeAssignableCommand(id: String) {
+        val command = currentAssignableCommands().firstOrNull { it.id == id }
+        if (command == null) {
+            Toast.makeText(this, "Comando indisponível no momento", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runExpandedRibbonAction(command.action)
+    }
+
     private fun runExpandedRibbonAction(action: () -> Unit) {
         val titleBefore = dropdownTitle.text?.toString().orEmpty()
         val firstChildBefore = dropdownGrid.getChildAt(0)
@@ -8275,7 +8335,7 @@ class SuperKeyboardService : InputMethodService() {
             childCountBefore,
             dropdownGrid.childCount
         )
-        if (!replaced) renderExpandedRibbonPage()
+        if (!replaced && ribbonExpanded) renderExpandedRibbonPage()
     }
 
     private fun renderExpandedSubpanel(
@@ -10879,9 +10939,11 @@ class SuperKeyboardService : InputMethodService() {
                 setStroke(dp(1), if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#DADCE0") else Color.parseColor("#52525B"))
             }
         }
+        val assignableGlyphs = currentAssignableCommands().associate { it.id to it.glyph }
         activeAlternativeViews = displayAlternatives.mapIndexed { index, value ->
+            val isEditItem = UnexpectedGestureEngine.isEditPopupIndex(index, displayAlternatives.size)
             TextView(this).apply {
-                text = value
+                text = if (isEditItem) value else RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
                 gravity = Gravity.CENTER
                 textSize = 20f
                 setTypeface(null, Typeface.BOLD)
@@ -10898,9 +10960,14 @@ class SuperKeyboardService : InputMethodService() {
                         dismissAlternativeStrip()
                         openShortcutEditorActivity(editKey)
                     } else {
-                        commitTypedText(value)
-                        updateSuggestions()
+                        val resolvedTap = RibbonCommandCatalog.resolveShortcutValue(value)
                         dismissAlternativeStrip()
+                        if (resolvedTap is RibbonCommandCatalog.ShortcutValue.Comando) {
+                            executeAssignableCommand(resolvedTap.id)
+                        } else {
+                            commitTypedText(value)
+                            updateSuggestions()
+                        }
                     }
                 }
             }.also { row.addView(it) }
@@ -10971,9 +11038,17 @@ class SuperKeyboardService : InputMethodService() {
     private fun openShortcutEditorActivity(key: String) {
         if (key.isBlank()) return
         try {
+            val pickerData = currentAssignableCommands().map { command ->
+                listOf(command.id, command.label, command.group, RibbonCommandCatalog.wordTabLabel(command.categoryId))
+                    .joinToString("\u0001")
+            }
             startActivity(
                 Intent(this, ShortcutEditorActivity::class.java)
                     .putExtra(ShortcutEditorActivity.EXTRA_KEY, key)
+                    .putStringArrayListExtra(
+                        ShortcutEditorActivity.EXTRA_PICKER_COMMANDS,
+                        ArrayList(pickerData)
+                    )
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         } catch (error: Throwable) {
