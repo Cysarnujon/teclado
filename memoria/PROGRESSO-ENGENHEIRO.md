@@ -32,8 +32,8 @@
 | 13 | Bug: popup de acentos por cima da tecla ao segurar | Concluído | `WorkshopGesturePolicy.kt` (`clampPopupX`/`alternativeItemWidthDp`); `SuperKeyboardService.kt` (`showAlternativeStrip`); `tests/WorkshopGesturePolicyTest.kt` | `f6456249d9c3f9a27861440bfeefc765808faae8` | 49689109945 | success |
 | 12 | Expansão p/ 8 direções — integração no serviço (editor/persistência commit/verbatim) | Concluído | `SuperKeyboardService.kt` (carga/migração, `persistGestureShortcuts` c/ commit, gesto `resolveGestureValue` verbatim, desenho/long-press efetivos, editor 8 campos em `openWorkshopGestures`) | `e6ea89defbe2e538790842c86105ac46edf0304c` | 49689772438 | success |
 | 14 | Edição do Tipo 1 (lista do long-press por tecla) | Concluído | `UnexpectedGestureEngine.kt` (`longPressAlternativesFor` + codec); `SuperKeyboardService.kt` (seção “Ao segurar a tecla”); `tests/UnexpectedGestureEngineTest.kt` | `ab34b1a664cd5554f106da0ab7c9c14608be1809` (+ correção de compilação `035b6b3143fed73e4bb9ad2efafa3e284954ec98`) | 49690450438 **failure** (compile) → corrigido em 49690747726 | success (após correção) |
-| 15 | Atalhos 8 direções em dígitos/símbolos — substrato (mapa+gesto+desenho) | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt` (mapas de dígitos/símbolos, codec v2 c/ prefixo, filtros de slots vazios); `SuperKeyboardService.kt` (gesto/long-press generalizados); testes em `UnexpectedGestureEngineTest.kt` | pendente (commit do substrato) | pendente | pendente |
-| 16 | Atalhos em dígitos/símbolos — seletor do editor expandido | A iniciar | - | - | - | - |
+| 15 | Atalhos 8 direções em dígitos/símbolos — substrato (mapa+gesto+desenho) | Concluído | `UnexpectedGestureEngine.kt` (mapas de dígitos/símbolos, codec v2 c/ prefixo, filtros de slots vazios); `SuperKeyboardService.kt` (gesto/long-press generalizados); testes em `UnexpectedGestureEngineTest.kt` | `a43f9b3c4ef3d8a2c550ea5f44ffd6fe67b642b3` | 49691622898 | success |
+| 16 | Atalhos em dígitos/símbolos — seletor do editor expandido | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`openWorkshopGestures`: seletor gerado dos catálogos, seção “Ao segurar a tecla” vale p/ tecla selecionada) | pendente (commit do editor) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -179,5 +179,10 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Codec v2 da tecla `|`:** formato novo com prefixo de tamanho (`"<tam>|<tecla>|<dir>|<texto>"`, suporta a tecla `|` e texto com `|`); decoder aceita também o formato clássico já gravado (fallback) — migração transparente.
 - **Testes:** mapa de dígito consistente gesto×desenho×long-press (amostra `1` e todos `0-9`), símbolos `. , ? !` com o conjunto único, override vencendo em dígito/símbolo, acesso sem gesto/desenho, codec com `|` e legado clássico. Testes antigos que assumiam `7` sem mapa foram atualizados p/ `á`.
 - Sem validação em dispositivo (glifos em 8 posições na fileira numérica, gesto curto em dígito sem atrapalhar o tap, long-press nas teclas novas — conferem no aparelho).
+
+### Dígitos/símbolos — seletor do editor expandido
+- Seletor da subseção “Atalhos das teclas” agora inclui, além de A–Z: dígitos `0-9` e os símbolos únicos de um caractere gerados dos catálogos existentes (`KeyboardSymbolLayoutCatalog` camadas 1/3/4 + camada 0 via `KeyboardLayoutRowsCatalog.defaults`), excluindo teclas de acesso — sem lista fixa no código. A seção “Ao segurar a tecla” (Tipo 1) usa a mesma tecla selecionada, então editar a lista do long-press também vale p/ dígito/símbolo selecionado (codec já era genérico por caractere, com prefixo de tamanho p/ a tecla `|`).
+- Persistência inalterada: mesmos formatos v2 (`workshop_gesture_shortcuts_v1`, agora com prefixo de tamanho e leitura do formato clássico) e Tipo 1 (`workshop_longpress_alternatives_v1`); migração v1→v2 dos cantos intacta.
+- Sem validação em dispositivo (rolar o seletor até dígitos/símbolos, editar e ver glifo/gesto/long-press — conferem no aparelho).
 
 

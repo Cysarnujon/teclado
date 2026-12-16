@@ -4268,12 +4268,12 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(8), dp(16), dp(8), dp(2))
         })
         page.addView(TextView(this).apply {
-            text = "Escolha uma letra e escreva o texto de cada direção (vazio mantém o símbolo padrão, mostrado como dica no campo). " +
+            text = "Escolha uma tecla (letra, dígito ou símbolo) e escreva o texto de cada direção (vazio mantém o símbolo padrão, mostrado como dica no campo). " +
                 "Vale para o gesto na direção, para a pressão longa e para o desenho na tecla."
             textSize = 12f
             setPadding(dp(8), dp(2), dp(8), dp(8))
         })
-        var selectedCornerLetter = "a"
+        var selectedShortcutKey = "a"
         val cornerFields = mutableListOf<EditText>()
         val directionLabels = listOf(
             "↑ Cima", "↗ Sup. direito", "→ Direita", "↘ Inf. direito",
@@ -4283,8 +4283,8 @@ class SuperKeyboardService : InputMethodService() {
             UnexpectedGestureEngine.alternativesFor(letter).getOrNull(direction).orEmpty()
         fun refreshCornerFields() {
             cornerFields.forEachIndexed { direction, field ->
-                field.setText(gestureShortcutOverrides[selectedCornerLetter]?.getOrNull(direction).orEmpty())
-                field.hint = defaultDirectionHint(selectedCornerLetter, direction)
+                field.setText(gestureShortcutOverrides[selectedShortcutKey]?.getOrNull(direction).orEmpty())
+                field.hint = defaultDirectionHint(selectedShortcutKey, direction)
                 field.setSelection(field.text.length)
             }
         }
@@ -4317,34 +4317,34 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         fun currentLongPressList(): MutableList<String> =
-            longPressShortcutOverrides[selectedCornerLetter]?.toMutableList()
+            longPressShortcutOverrides[selectedShortcutKey]?.toMutableList()
                 ?: UnexpectedGestureEngine.longPressAlternativesFor(
-                    selectedCornerLetter, gestureShortcutOverrides, emptyMap()
+                    selectedShortcutKey, gestureShortcutOverrides, emptyMap()
                 ).toMutableList()
         var refreshLongPressEditorList: () -> Unit = {}
         fun saveLongPressList(work: List<String>) {
-            val previous = longPressShortcutOverrides[selectedCornerLetter]?.toList()
+            val previous = longPressShortcutOverrides[selectedShortcutKey]?.toList()
             if (work.isEmpty()) {
-                longPressShortcutOverrides.remove(selectedCornerLetter)
+                longPressShortcutOverrides.remove(selectedShortcutKey)
             } else {
-                longPressShortcutOverrides[selectedCornerLetter] = work.toMutableList()
+                longPressShortcutOverrides[selectedShortcutKey] = work.toMutableList()
             }
             if (persistLongPressShortcuts()) {
                 refreshLongPressEditorList()
             } else {
-                if (previous == null) longPressShortcutOverrides.remove(selectedCornerLetter)
-                else longPressShortcutOverrides[selectedCornerLetter] = previous.toMutableList()
+                if (previous == null) longPressShortcutOverrides.remove(selectedShortcutKey)
+                else longPressShortcutOverrides[selectedShortcutKey] = previous.toMutableList()
                 refreshLongPressEditorList()
                 Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar a lista", Toast.LENGTH_SHORT).show()
             }
         }
         refreshLongPressEditorList = {
             longPressListContainer.removeAllViews()
-            val isCustom = longPressShortcutOverrides.containsKey(selectedCornerLetter)
+            val isCustom = longPressShortcutOverrides.containsKey(selectedShortcutKey)
             longPressModeLabel.text = if (isCustom) {
-                "Sua lista (salva) para segurar '${selectedCornerLetter.uppercase()}':"
+                "Sua lista (salva) para segurar '${selectedShortcutKey.uppercase()}':"
             } else {
-                "Lista padrão do mapa para segurar '${selectedCornerLetter.uppercase()}' (remover ou adicionar salva a sua própria lista):"
+                "Lista padrão do mapa para segurar '${selectedShortcutKey.uppercase()}' (remover ou adicionar salva a sua própria lista):"
             }
             val items = currentLongPressList()
             if (items.isEmpty()) {
@@ -4378,7 +4378,7 @@ class SuperKeyboardService : InputMethodService() {
         fun refreshLetterButtons() {
             letterButtons.forEach { (letter, button) ->
                 button.background = GradientDrawable().apply {
-                    setColor(Color.parseColor(if (letter == selectedCornerLetter) "#2563EB" else "#292C33"))
+                    setColor(Color.parseColor(if (letter == selectedShortcutKey) "#2563EB" else "#292C33"))
                     cornerRadius = dp(11).toFloat()
                 }
             }
@@ -4387,10 +4387,31 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(8), 0, dp(8), dp(8))
         }
-        ('a'..'z').forEach { lower ->
-            val letter = lower.toString()
-            val chip = makeBarBtn(lower.uppercaseChar().toString(), "#292C33") {
-                selectedCornerLetter = letter
+        // Seletor: letras A-Z, dígitos e símbolos únicos dos catálogos (sem
+        // lista fixa): camadas de símbolos 1/3/4 + pontuação/dígitos da camada 0.
+        val selectorKeys = linkedSetOf<String>()
+        ('a'..'z').forEach { selectorKeys.add(it.toString()) }
+        ('0'..'9').forEach { selectorKeys.add(it.toString()) }
+        for (symbolLayer in listOf(1, 3, 4)) {
+            KeyboardSymbolLayoutCatalog.rows(symbolLayer, false, false)?.forEach { row ->
+                row.filter { it.length == 1 && it !in KeyboardKeyCatalog.accessKeys }
+                    .forEach { selectorKeys.add(it) }
+            }
+        }
+        KeyboardLayoutRowsCatalog.defaults(
+            layer = 0,
+            keyboardLayout = keyboardLayout,
+            keyboardLanguage = keyboardLanguage,
+            showAccentKey = showAccentKey,
+            showLanguageKey = showLanguageKey,
+            numberRowEnabled = numberRowEnabled,
+            shiftState = 0
+        ).flatten()
+            .filter { it.length == 1 && it !in KeyboardKeyCatalog.accessKeys }
+            .forEach { selectorKeys.add(it) }
+        selectorKeys.forEach { key ->
+            val chip = makeBarBtn(key.uppercase(), "#292C33") {
+                selectedShortcutKey = key
                 refreshLetterButtons()
                 refreshCornerFields()
                 refreshLongPressEditorList()
@@ -4399,7 +4420,7 @@ class SuperKeyboardService : InputMethodService() {
                 minWidth = dp(42)
                 layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(dp(2), 0, dp(2), 0) }
             }
-            letterButtons.add(letter to chip)
+            letterButtons.add(key to chip)
             letterRow.addView(chip)
         }
         page.addView(HorizontalScrollView(this).apply {
@@ -4450,24 +4471,24 @@ class SuperKeyboardService : InputMethodService() {
         refreshCornerFields()
         refreshLongPressEditorList()
         page.addView(workshopButton("Salvar atalhos desta tecla", "Texto vazio em uma direção mantém o símbolo padrão") {
-            val previous = gestureShortcutOverrides[selectedCornerLetter]?.toList()
+            val previous = gestureShortcutOverrides[selectedShortcutKey]?.toList()
             val values = cornerFields.map { it.text.toString().trim().take(6) }
             if (values.all { it.isBlank() }) {
-                gestureShortcutOverrides.remove(selectedCornerLetter)
+                gestureShortcutOverrides.remove(selectedShortcutKey)
             } else {
-                gestureShortcutOverrides[selectedCornerLetter] = values.toMutableList()
+                gestureShortcutOverrides[selectedShortcutKey] = values.toMutableList()
             }
             if (persistGestureShortcuts()) {
                 refreshCornerFields()
                 refreshKeyboardAfterCornerChange()
                 Toast.makeText(
                     this@SuperKeyboardService,
-                    "Atalhos de '${selectedCornerLetter.uppercase()}' salvos",
+                    "Atalhos de '${selectedShortcutKey.uppercase()}' salvos",
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
-                if (previous == null) gestureShortcutOverrides.remove(selectedCornerLetter)
-                else gestureShortcutOverrides[selectedCornerLetter] = previous.toMutableList()
+                if (previous == null) gestureShortcutOverrides.remove(selectedShortcutKey)
+                else gestureShortcutOverrides[selectedShortcutKey] = previous.toMutableList()
                 refreshCornerFields()
                 Toast.makeText(
                     this@SuperKeyboardService,
@@ -4477,18 +4498,18 @@ class SuperKeyboardService : InputMethodService() {
             }
         })
         page.addView(workshopButton("Restaurar atalhos desta tecla", "Voltar as 8 direções ao padrão") {
-            val previous = gestureShortcutOverrides[selectedCornerLetter]?.toList()
-            gestureShortcutOverrides.remove(selectedCornerLetter)
+            val previous = gestureShortcutOverrides[selectedShortcutKey]?.toList()
+            gestureShortcutOverrides.remove(selectedShortcutKey)
             if (persistGestureShortcuts()) {
                 refreshCornerFields()
                 refreshKeyboardAfterCornerChange()
                 Toast.makeText(
                     this@SuperKeyboardService,
-                    "Atalhos de '${selectedCornerLetter.uppercase()}' restaurados",
+                    "Atalhos de '${selectedShortcutKey.uppercase()}' restaurados",
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
-                if (previous != null) gestureShortcutOverrides[selectedCornerLetter] = previous.toMutableList()
+                if (previous != null) gestureShortcutOverrides[selectedShortcutKey] = previous.toMutableList()
                 refreshCornerFields()
                 Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar os atalhos", Toast.LENGTH_SHORT).show()
             }
@@ -4555,17 +4576,17 @@ class SuperKeyboardService : InputMethodService() {
         })
         page.addView(addRow)
         page.addView(workshopButton("Restaurar acentos desta tecla", "Voltar a lista padrão do mapa") {
-            val previous = longPressShortcutOverrides[selectedCornerLetter]?.toList()
-            longPressShortcutOverrides.remove(selectedCornerLetter)
+            val previous = longPressShortcutOverrides[selectedShortcutKey]?.toList()
+            longPressShortcutOverrides.remove(selectedShortcutKey)
             if (persistLongPressShortcuts()) {
                 refreshLongPressEditorList()
                 Toast.makeText(
                     this@SuperKeyboardService,
-                    "Lista de '${selectedCornerLetter.uppercase()}' restaurada",
+                    "Lista de '${selectedShortcutKey.uppercase()}' restaurada",
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
-                if (previous != null) longPressShortcutOverrides[selectedCornerLetter] = previous.toMutableList()
+                if (previous != null) longPressShortcutOverrides[selectedShortcutKey] = previous.toMutableList()
                 refreshLongPressEditorList()
                 Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar a lista", Toast.LENGTH_SHORT).show()
             }
