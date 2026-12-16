@@ -53,8 +53,17 @@ class KeyboardLayoutRowsCatalogTest {
             numberRowEnabled = true
         )
         assertEquals("1", rows.first().first())
-        assertTrue(rows.last().contains("áé"))
-        assertTrue(rows.last().contains("🌐"))
+        // Fileira inferior da camada 0: Ctrl/Fn ocupam os slots de ?123/áé-😀;
+        // o idioma continua no terceiro slot quando ligado.
+        assertEquals(listOf("CTRL", "FN", "🌐", "ESPAÇO", ".", "↵"), rows.last())
+        assertFalse(rows.last().contains("áé"))
+        assertFalse(rows.last().contains("?123"))
+    }
+
+    @Test
+    fun layerZeroBottomRowHasCtrlFnCommaSpaceDotEnterByDefault() {
+        val rows = defaults(layer = 0)
+        assertEquals(listOf("CTRL", "FN", ",", "ESPAÇO", ".", "↵"), rows.last())
     }
 
     @Test

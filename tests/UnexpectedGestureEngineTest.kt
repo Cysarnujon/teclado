@@ -471,4 +471,40 @@ class UnexpectedGestureEngineTest {
             assertEquals(false, UnexpectedGestureEngine.longPressAlternativesFor(key.uppercase(), emptyMap(), emptyMap()).isEmpty())
         }
     }
+
+    @Test fun fnAndCtrlKeyCodesFollowModifierRules() {
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.fnKeyCodeFor("Q"))
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.fnKeyCodeFor("q"))
+        assertEquals(android.view.KeyEvent.KEYCODE_TAB, UnexpectedGestureEngine.fnKeyCodeFor("A"))
+        assertEquals(null, UnexpectedGestureEngine.fnKeyCodeFor("B"))
+        assertEquals(null, UnexpectedGestureEngine.fnKeyCodeFor("1"))
+        assertEquals(android.view.KeyEvent.KEYCODE_A, UnexpectedGestureEngine.ctrlKeyCodeFor("a"))
+        assertEquals(android.view.KeyEvent.KEYCODE_Z, UnexpectedGestureEngine.ctrlKeyCodeFor("Z"))
+        assertEquals(android.view.KeyEvent.KEYCODE_5, UnexpectedGestureEngine.ctrlKeyCodeFor("5"))
+        assertEquals(android.view.KeyEvent.KEYCODE_COMMA, UnexpectedGestureEngine.ctrlKeyCodeFor(","))
+        assertEquals(android.view.KeyEvent.KEYCODE_SEMICOLON, UnexpectedGestureEngine.ctrlKeyCodeFor(";"))
+        assertEquals(null, UnexpectedGestureEngine.ctrlKeyCodeFor("!"))
+        assertEquals(null, UnexpectedGestureEngine.ctrlKeyCodeFor(" "))
+        assertEquals(null, UnexpectedGestureEngine.ctrlKeyCodeFor("CTRL"))
+    }
+
+    @Test fun directionOfMatchesGestureSectors() {
+        assertEquals(0, UnexpectedGestureEngine.directionOf(0f, -50f))
+        assertEquals(1, UnexpectedGestureEngine.directionOf(50f, -50f))
+        assertEquals(3, UnexpectedGestureEngine.directionOf(50f, 50f))
+        assertEquals(5, UnexpectedGestureEngine.directionOf(-50f, 50f))
+        assertEquals(6, UnexpectedGestureEngine.directionOf(-50f, 0f))
+    }
+
+    @Test fun semicolonLivesAtCommaBottomRight() {
+        assertEquals(
+            ";",
+            UnexpectedGestureEngine.resolveGestureValue(",", 0f, 0f, 50f, 50f, 20f, emptyMap(), uppercaseResult = false)
+        )
+        assertEquals(
+            true,
+            UnexpectedGestureEngine.longPressAlternativesFor(",", emptyMap(), emptyMap()).contains(";")
+        )
+        assertEquals(true, UnexpectedGestureEngine.hasAlternatives(";"))
+    }
 }

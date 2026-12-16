@@ -1,5 +1,6 @@
 package com.meueditor.app
 
+import android.view.KeyEvent
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -83,7 +84,7 @@ internal object UnexpectedGestureEngine {
         "0" to listOf(")", "⁰", "", "°", "º"),
         // Pontuação com conjunto que já existia no long-press (fonte única agora).
         "." to listOf("…", ",", "?", "", "!"),
-        "," to listOf(";", ":", ")", "", "", "", "(", "\""),
+        "," to listOf("", ":", ")", ";", "", "", "(", "\""),
         "?" to listOf("", "¿", "", "", "", "", "", "‽"),
         "!" to listOf("", "¡", "", "", "", "", "", "‼"),
         // Símbolos das camadas 1/3/4: ↑ = variante da família; →/← = vizinhos
@@ -179,6 +180,41 @@ internal object UnexpectedGestureEngine {
     private fun directionIndex(dx: Float, dy: Float): Int {
         val angle = (atan2(dy.toDouble(), dx.toDouble()) + PI / 2.0 + 2.0 * PI) % (2.0 * PI)
         return ((angle / (PI / 4.0)).roundToInt() % 8 + 8) % 8
+    }
+
+    /** Direção pública de um deslocamento (mesmos setores do gesto direcional). */
+    fun directionOf(dx: Float, dy: Float): Int = directionIndex(dx, dy)
+
+    /** Função Fn da tecla (Q→Esc, A→Tab); qualquer outra tecla não tem função Fn. */
+    fun fnKeyCodeFor(key: String): Int? = when (key.uppercase()) {
+        "Q" -> KeyEvent.KEYCODE_ESCAPE
+        "A" -> KeyEvent.KEYCODE_TAB
+        else -> null
+    }
+
+    /**
+     * Keycode p/ Ctrl+tecla: letras/dígitos e pontuação com keycode direto.
+     * null = sem mapeamento (a tecla executa normalmente, Ctrl só desarma).
+     */
+    fun ctrlKeyCodeFor(key: String): Int? {
+        if (key.length != 1) return null
+        return when (val c = key[0]) {
+            in 'a'..'z' -> KeyEvent.KEYCODE_A + (c - 'a')
+            in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c - 'A')
+            in '0'..'9' -> KeyEvent.KEYCODE_0 + (c - '0')
+            '.' -> KeyEvent.KEYCODE_PERIOD
+            ',' -> KeyEvent.KEYCODE_COMMA
+            '-' -> KeyEvent.KEYCODE_MINUS
+            '=' -> KeyEvent.KEYCODE_EQUALS
+            '/' -> KeyEvent.KEYCODE_SLASH
+            ';' -> KeyEvent.KEYCODE_SEMICOLON
+            '\'' -> KeyEvent.KEYCODE_APOSTROPHE
+            '[' -> KeyEvent.KEYCODE_LEFT_BRACKET
+            ']' -> KeyEvent.KEYCODE_RIGHT_BRACKET
+            '\\' -> KeyEvent.KEYCODE_BACKSLASH
+            '`' -> KeyEvent.KEYCODE_GRAVE
+            else -> null
+        }
     }
 
     // ----- Cantos customizados (editor da Oficina): só as diagonais têm editor.

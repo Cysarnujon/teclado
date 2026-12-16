@@ -24,8 +24,8 @@ internal object KeyboardLayoutRowsCatalog {
             val l3 = listOf(if (shiftState == 2) "⇪" else "⇧") +
                 letterRows[2].map { if (upper) it.uppercase(Locale.ROOT) else it } + listOf("⌫")
             val l4 = listOf(
-                "?123",
-                if (showAccentKey) "áé" else "😀",
+                "CTRL",
+                "FN",
                 if (showLanguageKey) "🌐" else ",",
                 "ESPAÇO",
                 ".",
