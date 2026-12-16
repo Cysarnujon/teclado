@@ -4251,7 +4251,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         ('a'..'z').forEach { lower ->
             val letter = lower.toString()
-            val chip = makeBarBtn(letter.uppercaseChar().toString(), "#292C33") {
+            val chip = makeBarBtn(lower.uppercaseChar().toString(), "#292C33") {
                 selectedCornerLetter = letter
                 refreshLetterButtons()
                 refreshCornerFields()

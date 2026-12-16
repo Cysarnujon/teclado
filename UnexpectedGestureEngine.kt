@@ -197,9 +197,8 @@ internal object UnexpectedGestureEngine {
         val result = mutableMapOf<String, MutableList<String>>()
         entries.orEmpty().forEach { entry ->
             val parts = entry.split('|', limit = 3)
-            if (parts.size == 3) {
-                val slot = parts[1].toIntOrNull()
-                if (parts[0].isNotEmpty() && slot in 0..3 && parts[2].isNotBlank()) {
+            if (parts.size == 3 && parts[0].isNotEmpty() && parts[2].isNotBlank()) {
+                parts[1].toIntOrNull()?.takeIf { it in 0..3 }?.let { slot ->
                     result.getOrPut(parts[0]) { MutableList(CORNER_COUNT) { "" } }[slot] = parts[2]
                 }
             }
