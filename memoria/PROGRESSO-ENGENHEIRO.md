@@ -42,7 +42,7 @@
 | 22 | Tema padrão CinzaEscuro + polish (spec CINZA-ESCURO) | Concluído | `KeyboardThemeCatalog.kt` (preset novo); `SuperKeyboardService.kt` (fallbacks, ramos de cor, pressed/elevação/raio/padding) | `a788e3e665cb7b685f2b9e675b6b0ae2f5adb4aa` | 49709357723 | success |
 | 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | `2857455` (compile failure 49716493852 — sombreamento de `background`) corrigido no commit F2 `4a94e76` | 49716493852 **failure** → 49716803645 | success (após correção) |
 | 24 | F2 Cabeçalho da Faixa + cartão de fonte | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme` título 15sp bold, células 48×48 c/ pill, cartão fonte) | `4a94e76e10d6eb508cd0033fa334bf1a700c932f` | 49716803645 | success |
-| 25 | F3 Linhas/segmentados da Faixa (cápsula B/I/U, chips, pressionado sutil, separadores 54dp) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`ribbonListRow`/`ribbonRowIcon`/`ribbonSeparator`/`segmentedRow`, helpers de cor por tema) | pendente (commit F3) | pendente | pendente |
+| 25 | F3 Linhas/segmentados da Faixa (cápsula B/I/U, chips, pressionado sutil, separadores 54dp) | Concluído | `SuperKeyboardService.kt` (`ribbonListRow`/`ribbonRowIcon`/`ribbonSeparator`/`segmentedRow`, helpers de cor por tema) | `b351085648040fd257f98f48468d64a8f327564d` | 49717200565 | success |
 
 ## Detalhes por item
 
