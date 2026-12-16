@@ -29,8 +29,8 @@
 | 9 | Editor de cantos customizáveis (Oficina) | Concluído | `UnexpectedGestureEngine.kt` (prioridade/codec puros dos cantos); `SuperKeyboardService.kt` (campo `cornerShortcutOverrides`, carga onCreate/reload, `persistCornerShortcuts`, gesto/long-press/desenho efetivos, editor em `openWorkshopGestures`); `tests/UnexpectedGestureEngineTest.kt` | `cc61f39d418550cca4f534793125917369964e0b` (+ correção de compilação `d8851845f46cd8606943f9dd6ed607160fa62cf1`) | 49680124699 **failure** (compile: 2 erros) → corrigido em 49680396226 | success (após correção) |
 | 10 | Bug: teclado não abre nos campos de cantos | Concluído | `SuperKeyboardService.kt` (`onStartInputView` guarda de editor interno + foco/showSoftInput nos campos) | `a10f8fcaf04a8d852948511196b03a783fb55d39` | 49687460209 | success |
 | 11 | Expansão p/ 8 direções editáveis — lógica pura v2 + migração | Concluído | `UnexpectedGestureEngine.kt` (`resolveGestureValue`, `effectiveGlyphs`, `effectiveGestureAlternatives`, codec v2, `migrateCornerOverrides`); `tests/UnexpectedGestureEngineTest.kt` | `d5bce923d5e84b4f25041efc5ce575d8a695e6b8` | 49688426670 | success |
-| 13 | Bug: popup de acentos por cima da tecla ao segurar | Concluído (CI a registrar) | `WorkshopGesturePolicy.kt` (`clampPopupX`/`alternativeItemWidthDp`); `SuperKeyboardService.kt` (`showAlternativeStrip`); `tests/WorkshopGesturePolicyTest.kt` | pendente (commit do fix do popup) | pendente | pendente |
-| 12 | Expansão p/ 8 direções — integração no serviço (editor/persistência commit/verbatim) | A iniciar | - | - | - | - |
+| 13 | Bug: popup de acentos por cima da tecla ao segurar | Concluído | `WorkshopGesturePolicy.kt` (`clampPopupX`/`alternativeItemWidthDp`); `SuperKeyboardService.kt` (`showAlternativeStrip`); `tests/WorkshopGesturePolicyTest.kt` | `f6456249d9c3f9a27861440bfeefc765808faae8` | 49689109945 | success |
+| 12 | Expansão p/ 8 direções — integração no serviço (editor/persistência commit/verbatim) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (carga/migração, `persistGestureShortcuts` c/ commit, gesto `resolveGestureValue` verbatim, desenho/long-press efetivos, editor 8 campos em `openWorkshopGestures`) | pendente (commit da integração) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -156,5 +156,11 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Correção (mesmo padrão do popup flutuante):** `isClippingEnabled=false`, posicionamento manual via `showAtLocation` com X clampado por `WorkshopGesturePolicy.clampPopupX` (centralizado na tecla, preso às bordas da tela) e Y logo acima da tecla; largura por item adaptativa (`alternativeItemWidthDp`, 34–62dp) p/ a faixa inteira caber. Tempo (430ms), seleção por deslize, dismiss ao soltar/novo popup e mapa de alternativas intocados.
 - **Testes:** `clampPopupX` e `alternativeItemWidthDp` em `tests/WorkshopGesturePolicyTest.kt`.
 - Sem validação em dispositivo (segurar A na fileira do meio e Q na de cima conferem no aparelho).
+
+### Expansão 8 direções — integração no serviço
+- Campo renomeado p/ `gestureShortcutOverrides` (8 slots = direções). Carga única `loadGestureShortcutOverrides` nos dois pontos (onCreate + reload): lê v2 (`workshop_gesture_shortcuts_v1`) **e** v1 (`workshop_corner_shortcuts_v1`), migra cantos p/ direções 7/1/5/3, v2 vence por direção; havendo legado, grava o v2 com `commit()` e só então apaga a chave antiga.
+- Execução uniforme: gesto via `resolveGestureValue` (override **verbatim** — sem maiusculização; default mantém a caixa do Shift), desenho via `effectiveGlyphs`, long-press via `effectiveGestureAlternatives`.
+- Editor renomeado visivelmente p/ **“Atalhos das teclas”**, 8 campos com setas (↑↗→↘↓↙←↖), dica = default da direção. Salvar/restaurar (tecla e todos) persistem com `commit()` síncrono: Toast de sucesso só após escrita confirmada; em falha, reverte em memória (padrão dos favoritos).
+- Sem validação em dispositivo (editor com 8 campos, gesto verbatim e migração de quem já tinha cantos — conferem no aparelho do dono).
 
 
