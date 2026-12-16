@@ -360,7 +360,7 @@ internal object UnexpectedGestureEngine {
             val uppercaseKey = key.length == 1 && key[0].isUpperCase()
             return custom.map { item ->
                 if (uppercaseKey && item.length == 1 && item[0].isLowerCase()) {
-                    item.uppercaseChar().toString()
+                    item.first().uppercaseChar().toString()
                 } else {
                     item
                 }

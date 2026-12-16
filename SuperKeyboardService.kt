@@ -4326,6 +4326,7 @@ class SuperKeyboardService : InputMethodService() {
                 ?: UnexpectedGestureEngine.longPressAlternativesFor(
                     selectedCornerLetter, gestureShortcutOverrides, emptyMap()
                 ).toMutableList()
+        var refreshLongPressEditorList: () -> Unit = {}
         fun saveLongPressList(work: List<String>) {
             val previous = longPressShortcutOverrides[selectedCornerLetter]?.toList()
             if (work.isEmpty()) {
@@ -4342,7 +4343,7 @@ class SuperKeyboardService : InputMethodService() {
                 Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar a lista", Toast.LENGTH_SHORT).show()
             }
         }
-        fun refreshLongPressEditorList() {
+        refreshLongPressEditorList = {
             longPressListContainer.removeAllViews()
             val isCustom = longPressShortcutOverrides.containsKey(selectedCornerLetter)
             longPressModeLabel.text = if (isCustom) {
