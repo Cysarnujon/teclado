@@ -7834,8 +7834,8 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         ribbonCategoryScroll.layoutParams = FrameLayout.LayoutParams(
-            dp(156), dp(220), Gravity.START or Gravity.TOP
-        ).apply { topMargin = dp(42) }
+            dp(if (ribbonExpanded) 216 else 156), dp(220), Gravity.START or Gravity.TOP
+        ).apply { topMargin = if (ribbonExpanded) dp(48) else dp(42) }
         ribbonOptionScroll.layoutParams = FrameLayout.LayoutParams(
             dp(190), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.TOP
         ).apply { leftMargin = dp(56) }
@@ -8459,12 +8459,6 @@ class SuperKeyboardService : InputMethodService() {
             setStroke(dp(1), line)
         }
         ribbonCategoryRail.removeAllViews()
-        if (ribbonExpanded) {
-            (ribbonCategoryScroll.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                params.width = dp(216)
-                params.topMargin = dp(48)
-            }
-        }
         // Expandido: menu vertical das abas estilo Word (ids internos intactos).
         // Compacto: lista interna de categorias atual, sem mudança.
         val railEntries: List<Triple<String, String, Boolean>> = if (ribbonExpanded) {
