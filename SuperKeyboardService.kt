@@ -114,6 +114,7 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var ribbonUndoButton: Button
     private lateinit var ribbonRedoButton: Button
     private lateinit var ribbonCloseButton: Button
+    private var ribbonHeaderPillApplied = false
     private var expandedRibbonSubpanel: String? = null
     private lateinit var ribbonFontSelector: Button
     private lateinit var ribbonSizeSelector: Button
@@ -812,6 +813,78 @@ class SuperKeyboardService : InputMethodService() {
             // Um botão no slot END por modo: recolher (Faixa) ou fechar (painéis).
             ribbonCloseButton.text = if (showRibbonTools) "⌄" else "✕"
             ribbonCloseButton.contentDescription = if (showRibbonTools) "Recolher Faixa" else "Fechar"
+            // Título da aba (só Faixa): 15sp bold na cor do token do tema.
+            if (showRibbonTools) {
+                ribbonCategorySelector.textSize = 15f
+                ribbonCategorySelector.setTypeface(null, Typeface.BOLD)
+                ribbonCategorySelector.setTextColor(
+                    Color.parseColor(
+                        when (keyboardTheme) {
+                            "Claro", "Google" -> "#2563EB"
+                            else -> "#7DD3FC"
+                        }
+                    )
+                )
+            } else {
+                ribbonCategorySelector.textSize = 13f
+                ribbonCategorySelector.setTypeface(null, Typeface.NORMAL)
+            }
+            // Células do topo: 48×48 com pill só na Faixa; sólidos ao sair.
+            if (showRibbonTools != ribbonHeaderPillApplied) {
+                ribbonHeaderPillApplied = showRibbonTools
+                val headerLight = keyboardTheme == "Claro" || keyboardTheme == "Google"
+                val strokeColor = if (headerLight) Color.parseColor("#DADCE0") else Color.parseColor("#3F3F46")
+                fun solidBackground(fillHex: String): GradientDrawable = GradientDrawable().apply {
+                    setColor(Color.parseColor(fillHex))
+                    cornerRadius = dp(11).toFloat()
+                    setStroke(dp(1), strokeColor)
+                }
+                fun pillBackground(): android.graphics.drawable.StateListDrawable =
+                    android.graphics.drawable.StateListDrawable().apply {
+                        addState(
+                            intArrayOf(android.R.attr.state_pressed),
+                            GradientDrawable().apply {
+                                setColor(
+                                    Color.parseColor(
+                                        when (keyboardTheme) {
+                                            "Claro" -> "#DBEAFE"
+                                            "Google" -> "#DCE8FC"
+                                            "CinzaEscuro" -> "#3A4048"
+                                            "Azul" -> "#1E40AF"
+                                            "Roxo" -> "#4C1D95"
+                                            else -> "#3F4756"
+                                        }
+                                    )
+                                )
+                                cornerRadius = dp(12).toFloat()
+                            }
+                        )
+                        addState(
+                            intArrayOf(),
+                            GradientDrawable().apply {
+                                setColor(Color.TRANSPARENT)
+                                cornerRadius = dp(12).toFloat()
+                            }
+                        )
+                    }
+                val cellWidth = if (showRibbonTools) dp(48) else dp(40)
+                listOf(ribbonUndoButton, ribbonRedoButton, ribbonCloseButton).forEach { button ->
+                    (button.layoutParams as? FrameLayout.LayoutParams)?.width = cellWidth
+                }
+                (ribbonRedoButton.layoutParams as? FrameLayout.LayoutParams)?.rightMargin =
+                    if (showRibbonTools) dp(52) else dp(44)
+                (ribbonUndoButton.layoutParams as? FrameLayout.LayoutParams)?.rightMargin =
+                    if (showRibbonTools) dp(104) else dp(88)
+                if (showRibbonTools) {
+                    ribbonUndoButton.background = pillBackground()
+                    ribbonRedoButton.background = pillBackground()
+                    ribbonCloseButton.background = pillBackground()
+                } else {
+                    ribbonUndoButton.background = solidBackground("#292C33")
+                    ribbonRedoButton.background = solidBackground("#292C33")
+                    ribbonCloseButton.background = solidBackground("#7F1D1D")
+                }
+            }
             dpHead.requestLayout()
         }
         if (showTitle) ribbonCategoryScroll.visibility = View.GONE
@@ -8194,12 +8267,51 @@ class SuperKeyboardService : InputMethodService() {
                     val lastSize = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
                         .getInt("ribbon_last_size_pt_v1", 12)
                     val fontName = activeFontStyleName.ifBlank { "Padrão do sistema" }
+                    val ribbonCellColor = Color.parseColor(
+                        when (keyboardTheme) {
+                            "Claro", "Google" -> "#F1F3F4"
+                            "CinzaEscuro" -> "#2E3238"
+                            "Azul" -> "#1E40AF"
+                            "Roxo" -> "#4C1D95"
+                            else -> "#292C33"
+                        }
+                    )
+                    val accentSoftColor = Color.parseColor(
+                        when (keyboardTheme) {
+                            "Claro", "Google" -> "#DCE8FC"
+                            "Azul" -> "#1E40AF"
+                            "Roxo" -> "#4C1D95"
+                            else -> "#29466F"
+                        }
+                    )
+                    // Cartão único fonte+tamanho (56dp), chip "Aa" decorativo à esquerda.
                     val fontRow = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        minimumHeight = dp(56)
-                        setPadding(dp(12), dp(4), dp(12), dp(4))
+                        setPadding(dp(10), dp(4), dp(6), dp(4))
+                        background = GradientDrawable().apply {
+                            setColor(ribbonCellColor)
+                            cornerRadius = dp(12).toFloat()
+                            setStroke(dp(1), line)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+                        ).apply { setMargins(dp(12), dp(6), dp(12), dp(6)) }
                     }
+                    fontRow.addView(TextView(this).apply {
+                        text = "Aa"
+                        textSize = 13f
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                        gravity = Gravity.CENTER
+                        setTextColor(if (light) Color.parseColor("#202124") else Color.WHITE)
+                        background = GradientDrawable().apply {
+                            setColor(accentSoftColor)
+                            cornerRadius = dp(8).toFloat()
+                        }
+                        layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+                            rightMargin = dp(10)
+                        }
+                    })
                     fontRow.addView(TextView(this).apply {
                         text = fontName
                         textSize = 14f
@@ -8212,7 +8324,7 @@ class SuperKeyboardService : InputMethodService() {
                     })
                     fontRow.addView(TextView(this@SuperKeyboardService).apply {
                         text = "$lastSize pt ▾"
-                        textSize = 14f
+                        textSize = 13f
                         gravity = Gravity.CENTER
                         val enabled = richTextHost
                         setTextColor(
@@ -8223,13 +8335,25 @@ class SuperKeyboardService : InputMethodService() {
                                 else -> Color.parseColor("#8A8F98")
                             }
                         )
+                        background = GradientDrawable().apply {
+                            setColor(
+                                if (enabled) accentSoftColor else when {
+                                    keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+                                    light -> Color.WHITE
+                                    else -> Color.parseColor("#202127")
+                                }
+                            )
+                            cornerRadius = dp(10).toFloat()
+                        }
                         contentDescription = if (enabled) {
                             "Tamanho da fonte: último escolhido, $lastSize pt. Trocar tamanho"
                         } else {
                             "Tamanho da fonte: último escolhido, $lastSize pt. Indisponível neste aplicativo"
                         }
                         alpha = 1f
-                        layoutParams = LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.MATCH_PARENT)
+                        layoutParams = LinearLayout.LayoutParams(dp(84), dp(48)).apply {
+                            setMargins(0, dp(4), 0, dp(4))
+                        }
                         if (enabled) setOnClickListener { showRibbonPickerPanel("tamanho") }
                     })
                     dropdownGrid.addView(fontRow)
@@ -8546,7 +8670,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCategoryScroll.setBackgroundColor(surface)
         ribbonCategorySelector.bringToFront()
         ribbonCategorySelector.setTextColor(
-            if (ribbonExpanded) Color.parseColor(if (light) "#2563EB" else "#7DD3FC") else ink
+            if (ribbonExpanded) ribbonCategorySelector.currentTextColor else ink
         )
         ribbonCategorySelector.background = GradientDrawable().apply {
             setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
@@ -9046,7 +9170,7 @@ class SuperKeyboardService : InputMethodService() {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
                 // Sem caixa: transparente (ou accent-suave nos globais); pill só ao pressionar.
-                background = android.graphics.drawable.StateListDrawable().apply {
+                this.background = android.graphics.drawable.StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_pressed), pillPressedDrawable)
                     addState(intArrayOf(), if (isGlobalAccent) pillAccentDrawable else pillTransparentDrawable)
                 }

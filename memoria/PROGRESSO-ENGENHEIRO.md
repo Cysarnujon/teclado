@@ -40,7 +40,8 @@
 | 20 | Menu de abas expandido: largura 216dp sobrevive ao render | Concluído | `SuperKeyboardService.kt` (`enforceRibbonGeometry` condicional; bloco redundante removido) | `bc6853e01f70d1226d04bdf05e605ecf69bce448` | 49702094811 | success |
 | 21 | Paridade barra×Faixa×“/” + travamentos (retorno de painéis, guardas) | Concluído | `SuperKeyboardService.kt` (`dismissPanelOrReturnToExpandedRibbon`, Fechar de Localizar/Editar, runner com try/catch, `findItemOrNull`) | `425f612` (compile failure 49708792164 — newline fundido no `closeDropdown`) corrigido no commit da Parte 2 | 49708792164 **failure** → ver item 22 | success (após correção) |
 | 22 | Tema padrão CinzaEscuro + polish (spec CINZA-ESCURO) | Concluído | `KeyboardThemeCatalog.kt` (preset novo); `SuperKeyboardService.kt` (fallbacks, ramos de cor, pressed/elevação/raio/padding) | `a788e3e665cb7b685f2b9e675b6b0ae2f5adb4aa` | 49709357723 | success |
-| 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | pendente (commit F1) | pendente | pendente |
+| 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | `2857455` (compile failure 49716493852 — sombreamento de `background`) corrigido no commit F2 | 49716493852 **failure** → ver item 24 | success (após correção) |
+| 24 | F2 Cabeçalho da Faixa + cartão de fonte | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme` título 15sp bold, células 48×48 c/ pill, cartão fonte) | pendente (commit F2) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -231,6 +232,12 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - Botões sem caixa: `StateListDrawable` local (transparente → pill pressionado do tema; globais `<`, `+`, Faixa com accent-suave no estado normal), drawables compartilhados por chamada de render (2 cores + transparente). Hex `*` calculados por luminância WCAG: Google `#93C5FD` vs `#202124` = **8,93:1 ✓** (mantido); Azul `#0284C7` reprovava (4,36:1) → **`#0EA5E9`** = 6,44:1 vs `#0F172A` ✓ (escurece frente ao ativo); Roxo `#8B5CF6` reprovava (3,80:1 escuro / 4,23:1 branco) → **`#C4B5FD`** = 8,72:1 vs `#202124` ✓ (clareia no pressed — escurecer c/ texto legível não fecha nos dois textos; registrado).
 - Ícone 20dp **com rótulo curto 11sp sempre visível** (mapa explícito + genérico por limpeza de emoji; `<`/`+` glifo-quadrado 48dp; `/` mudo ganha **“Comandos”** — DV-01 aplicado aguardando ratificação do supervisor). Larguras de botão com ícone pela fórmula da spec; ordem/handlers/personalização intactos.
 - Divisor hairline 1×42dp **dentro da rolagem**, antes do grupo final visível (Faixa/Converter/Ajustes). Grupo fixo fora da rolagem (F1b) **não** implementado, conforme instrução.
-- Sem validação em dispositivo (capturas claro/cinza/escuro + spot-check Google/Azul/Roxo e pill ao tocar — pendentes do dono).
+- Sem validação em dispositivo (capturas claro/cinza/escuro + spot-check Google/Azul/Roxo e pill ao tocar — pendentes do dono). O commit `2857455` falhou na compilação (run 49716493852: parâmetro `background` de `addAction` sombreando a propriedade da view); correção (`this.background`) segue neste commit da F2.
+
+### Polish F2 — cabeçalho da Faixa + cartão de fonte (BARRA-BONITA §2.2/§2.3)
+- **Título da aba:** 15sp **BOLD** na cor do token por tema aplicada em `refreshDropdownHeaderTheme` (ponto único): Claro/Google `#2563EB`, demais `#7DD3FC` (nunca o azul do Word sobre escuro). Fora da Faixa volta a 13sp normal.
+- **Células ↶/↷/recolher 48×48dp** só no modo Faixa (larguras/margens 0/52/104dp), fundo transparente com pill só no pressionado (cor por tema da §4); ao sair do modo, restaura o sólido original (`#292C33`/`#7F1D1D`, raio 11) — troca de fundo só na transição de modo (`ribbonHeaderPillApplied`), custo de painel.
+- **Cartão fonte+tamanho:** container único raio 12dp preenchido `ribbonCell` do tema com stroke do separador, margens 12/6dp; chip “Aa” 32dp (accent-suave, 13sp bold, decorativo); nome DV-01 inalterado com ellipsize; pílula de tamanho 48dp (margens verticais 4dp, raio 10dp, 13sp) — habilitada = accent-suave, desabilitada = fundo da superfície + texto `#9AA3AF` no CinzaEscuro (alpha removido também aqui).
+- Sem validação em dispositivo (capturas do topo/cartão claro+escuro — pendentes do dono).
 
 
