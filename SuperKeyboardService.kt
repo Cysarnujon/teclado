@@ -1831,7 +1831,7 @@ class SuperKeyboardService : InputMethodService() {
                                         val result = WorkshopGesturePolicy.cursorSteps(
                                             segmentDx, segmentDy,
                                             spaceRemainderX, spaceRemainderY,
-                                            cursorStepPx
+                                            cursorStepPx.toFloat()
                                         )
                                         spaceRemainderX = result.remainderX
                                         spaceRemainderY = result.remainderY
