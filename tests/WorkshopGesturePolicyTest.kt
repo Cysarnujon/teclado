@@ -48,6 +48,56 @@ class WorkshopGesturePolicyTest {
     }
 
     @Test
+    fun wheelPlacementClampsWholeCircleInsideScreen() {
+        // Tecla no canto sup. esquerdo: centro desloca p/ dentro, círculo inteiro cabe.
+        val corner = WorkshopGesturePolicy.wheelPlacement(
+            anchorCenterX = 10, anchorCenterY = 10,
+            desiredDiameterPx = 280, minDiameterPx = 96,
+            screenWidthPx = 400, screenHeightPx = 800, marginPx = 8
+        )!!
+        assertEquals(148, corner.centerX)
+        assertEquals(148, corner.centerY)
+        assertEquals(140, corner.radius)
+        // Tecla na fileira de baixo: centro sobe p/ caber.
+        val bottom = WorkshopGesturePolicy.wheelPlacement(200, 790, 280, 96, 400, 800, 8)!!
+        assertEquals(652, bottom.centerY)
+        // Tela minúscula demais: abaixo do mínimo legível → null (volta p/ barra).
+        assertEquals(
+            null,
+            WorkshopGesturePolicy.wheelPlacement(50, 50, 280, 96, 100, 800, 8)
+        )
+    }
+
+    @Test
+    fun wheelSectorIndexStartsAtTopClockwiseWithDeadZone() {
+        assertEquals(0, WorkshopGesturePolicy.wheelSectorIndex(0f, -100f, 30f))
+        assertEquals(1, WorkshopGesturePolicy.wheelSectorIndex(50f, -87f, 30f))
+        assertEquals(3, WorkshopGesturePolicy.wheelSectorIndex(100f, 0f, 30f))
+        assertEquals(6, WorkshopGesturePolicy.wheelSectorIndex(0f, 100f, 30f))
+        assertEquals(9, WorkshopGesturePolicy.wheelSectorIndex(-100f, 0f, 30f))
+        assertEquals(-1, WorkshopGesturePolicy.wheelSectorIndex(5f, 5f, 30f))
+    }
+
+    @Test
+    fun wheelSlotsPutEditLastOrCenter() {
+        val (slots11, center11) = WorkshopGesturePolicy.wheelSlots(listOf("a", "b"), "✎ Editar")
+        assertEquals(false, center11)
+        assertEquals(12, slots11.size)
+        assertEquals("a", slots11[0])
+        assertEquals("✎ Editar", slots11[2])
+        assertEquals(null, slots11[3])
+
+        val twelve = (1..12).map { "i$it" }
+        val (slots12, center12) = WorkshopGesturePolicy.wheelSlots(twelve, "✎ Editar")
+        assertEquals(true, center12)
+        assertEquals(twelve, slots12)
+
+        val (emptySlots, emptyCenter) = WorkshopGesturePolicy.wheelSlots(emptyList(), "✎ Editar")
+        assertEquals(false, emptyCenter)
+        assertEquals("✎ Editar", emptySlots[0])
+    }
+
+    @Test
     fun cursorStepsBelowThresholdAndPureHorizontal() {
         val below = WorkshopGesturePolicy.cursorSteps(20f, 0f, 0f, 0f, 36f)
         assertEquals(0, below.rightSteps)

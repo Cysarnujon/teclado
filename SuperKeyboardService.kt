@@ -266,6 +266,15 @@ class SuperKeyboardService : InputMethodService() {
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var activeAlternativePopup: PopupWindow? = null
+    private var activeWheelPopup: PopupWindow? = null
+    private var activeWheelView: ShortcutWheelView? = null
+    private var activeWheelValues: List<String?> = emptyList()
+    private var activeWheelEditAtCenter = false
+    private var activeWheelCenterX = 0
+    private var activeWheelCenterY = 0
+    private var activeWheelDeadZonePx = 0f
+    private var activeWheelSelected = -1
+    private var gesturePopupStyle = "barra"
     private var activeAlternativeViews: List<TextView> = emptyList()
     private var activeAlternativeValues: List<String> = emptyList()
     private var activeAlternativeBounds: List<RectF> = emptyList()
@@ -417,6 +426,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", "barra") ?: "barra"
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
             val parts = entry.split("|", limit = 2)
@@ -1006,6 +1016,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", "barra") ?: "barra"
         learnedWords.clear()
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         learnedNextWords.clear()
@@ -1780,7 +1791,11 @@ class SuperKeyboardService : InputMethodService() {
                         }
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
-                            showAlternativeStrip(btn, alternatives)
+                            if (gesturePopupStyle == "roda") {
+                                showAlternativeWheel(btn, alternatives)
+                            } else {
+                                showAlternativeStrip(btn, alternatives)
+                            }
                         }
                     }
                     if (letterKey) btn.post {
@@ -1816,7 +1831,11 @@ class SuperKeyboardService : InputMethodService() {
                             }
                             MotionEvent.ACTION_MOVE -> {
                                 if (longPressTriggered) {
-                                    updateAlternativeSelection(event.rawX, event.rawY)
+                                    if (activeWheelPopup != null) {
+                                        updateWheelSelection(event.rawX, event.rawY)
+                                    } else {
+                                        updateAlternativeSelection(event.rawX, event.rawY)
+                                    }
                                     return@setOnTouchListener true
                                 }
                                 if (kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
@@ -1861,6 +1880,20 @@ class SuperKeyboardService : InputMethodService() {
                             }
                             MotionEvent.ACTION_UP -> {
                                 repeatHandler.removeCallbacks(longPressAction)
+                                if (longPressTriggered && activeWheelPopup != null) {
+                                    val selectedWheel = activeWheelSelected
+                                    val wheelValues = activeWheelValues
+                                    val wheelEditKey = activeAlternativeEditKey ?: key
+                                    dismissAlternativeStrip()
+                                    when {
+                                        selectedWheel == -2 -> openShortcutEditorActivity(wheelEditKey)
+                                        selectedWheel >= 0 -> executeWheelValue(wheelValues.getOrNull(selectedWheel), wheelEditKey)
+                                        else -> Unit // centro sem Editar: cancela sem digitar
+                                    }
+                                    v.isPressed = false
+                                    swipePath.clear()
+                                    return@setOnTouchListener true
+                                }
                                 if (longPressTriggered) {
                                     val editIndex = activeAlternativeValues.lastIndex.takeIf { it >= 0 }
                                     if (activeAlternativeEditKey != null && editIndex != null && UnexpectedGestureEngine.isEditPopupIndex(activeAlternativeIndex, activeAlternativeValues.size)) {
@@ -4756,6 +4789,44 @@ class SuperKeyboardService : InputMethodService() {
             "Sensibilidade do cursor ao deslizar no espaço", "cursor_step_dp", 6, 30, 1, "dp",
             { WorkshopGesturePolicy.cursorStepDp(it) }
         )
+
+        // Estilo do popup ao segurar (barra atual ou roda circular).
+        page.addView(TextView(this).apply {
+            text = "Mostrar atalhos ao segurar"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(16), dp(8), dp(8))
+        })
+        val popupStyleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), 0, dp(8), dp(8))
+        }
+        listOf("barra" to "Barra horizontal", "roda" to "Roda circular").forEach { (value, label) ->
+            val selected = gesturePopupStyle == value
+            popupStyleRow.addView(makeBarBtn(
+                (if (selected) "✓ " else "") + label,
+                if (selected) "#2563EB" else "#292C33",
+                if (selected) Color.WHITE else Color.WHITE
+            ) {
+                if (gesturePopupStyle != value) {
+                    gesturePopupStyle = value
+                    prefs.edit().putString("workshop_gesture_popup_style_v1", value).apply()
+                    Toast.makeText(
+                        this@SuperKeyboardService,
+                        if (value == "roda") "Estilo: Roda circular" else "Estilo: Barra horizontal",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    openWorkshopGestures()
+                }
+            }.apply {
+                textSize = 13f
+                minHeight = dp(48)
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                }
+            })
+        }
+        page.addView(popupStyleRow)
 
         // ----- Atalhos das teclas: texto livre nas 8 direções de cada letra.
         page.addView(TextView(this).apply {
@@ -11097,6 +11168,245 @@ class SuperKeyboardService : InputMethodService() {
         return Normalizer.normalize(sb.toString(), Normalizer.Form.NFC)
     }
 
+    /**
+     * Roda circular de atalhos (apresentação alternativa da mesma lista do popup):
+     * 12 setores em ordem horária desde o topo; seleção é estado desenhado aqui,
+     * sem lookup de mapa no draw (slots/glifos pré-montados pelo serviço).
+     */
+    private inner class ShortcutWheelView(context: Context) : View(context) {
+        var slotValues: List<String?> = emptyList()
+        var slotDisplays: List<String?> = emptyList()
+        var editAtCenter: Boolean = false
+        var selectedIndex: Int = -1
+            set(value) {
+                field = value
+                invalidate()
+            }
+        var deadRadiusPx: Float = 0f
+        var surfaceColor: Int = Color.WHITE
+        var inkColor: Int = Color.BLACK
+        var accentColor: Int = Color.BLUE
+        var accentTextColor: Int = Color.WHITE
+        var separatorColor: Int = Color.GRAY
+
+        private val wheelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = VisualType.medium()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val centerX = width / 2f
+            val centerY = height / 2f
+            val radius = minOf(width, height) / 2f
+            if (radius <= 0f) return
+            val rect = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
+            // Fundo do círculo (superfície elevada do tema).
+            wheelPaint.style = Paint.Style.FILL
+            wheelPaint.alpha = 255
+            wheelPaint.color = surfaceColor
+            canvas.drawCircle(centerX, centerY, radius, wheelPaint)
+            // Setores.
+            for (slot in 0..11) {
+                val value = slotValues.getOrNull(slot)
+                val selected = selectedIndex == slot
+                wheelPaint.color = when {
+                    value == null -> separatorColor
+                    selected -> accentColor
+                    else -> Color.TRANSPARENT
+                }
+                wheelPaint.alpha = if (value == null) 70 else 255
+                canvas.drawArc(rect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
+            }
+            wheelPaint.alpha = 255
+            // Separadores radiais (hairlines).
+            wheelPaint.style = Paint.Style.STROKE
+            wheelPaint.strokeWidth = dp(1).toFloat()
+            wheelPaint.color = separatorColor
+            for (slot in 0..11) {
+                val angle = Math.toRadians((-90 + slot * 30).toDouble())
+                val fromX = centerX + (deadRadiusPx * kotlin.math.cos(angle)).toFloat()
+                val fromY = centerY + (deadRadiusPx * kotlin.math.sin(angle)).toFloat()
+                val toX = centerX + (radius * kotlin.math.cos(angle)).toFloat()
+                val toY = centerY + (radius * kotlin.math.sin(angle)).toFloat()
+                canvas.drawLine(fromX, fromY, toX, toY, wheelPaint)
+            }
+            // Miolo: Editorial central quando 12 itens; senão disco neutro.
+            wheelPaint.style = Paint.Style.FILL
+            wheelPaint.color = if (selectedIndex == -2) accentColor else separatorColor
+            wheelPaint.alpha = if (selectedIndex == -2) 255 else 60
+            canvas.drawCircle(centerX, centerY, deadRadiusPx, wheelPaint)
+            wheelPaint.alpha = 255
+            // Rótulos dos setores no meio do anel.
+            val middleRadius = (deadRadiusPx + radius) / 2f
+            for (slot in 0..11) {
+                val display = slotDisplays.getOrNull(slot) ?: continue
+                val selected = selectedIndex == slot
+                wheelPaint.color = if (selected) accentTextColor else inkColor
+                wheelPaint.textSize = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    when {
+                        display.length <= 2 -> 15f
+                        display.length <= 4 -> 13f
+                        else -> 11f
+                    },
+                    resources.displayMetrics
+                )
+                val angle = Math.toRadians((-90 + slot * 30 + 15).toDouble())
+                val lx = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
+                val ly = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
+                val metrics = wheelPaint.fontMetrics
+                canvas.drawText(display, lx, ly - (metrics.ascent + metrics.descent) / 2f, wheelPaint)
+            }
+            if (editAtCenter) {
+                wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
+                wheelPaint.textSize = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics
+                )
+                val metrics = wheelPaint.fontMetrics
+                canvas.drawText(
+                    "✎ Editar", centerX,
+                    centerY - (metrics.ascent + metrics.descent) / 2f,
+                    wheelPaint
+                )
+            }
+        }
+    }
+
+    private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
+        val metrics = resources.displayMetrics
+        val desiredDiameter = minOf(dp(280), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
+        val anchorScreen = IntArray(2)
+        anchor.getLocationOnScreen(anchorScreen)
+        val anchorCenterX = anchorScreen[0] + anchor.width / 2
+        val anchorCenterY = anchorScreen[1] + anchor.height / 2
+        val placement = WorkshopGesturePolicy.wheelPlacement(
+            anchorCenterX = anchorCenterX,
+            anchorCenterY = anchorCenterY,
+            desiredDiameterPx = desiredDiameter,
+            minDiameterPx = dp(96),
+            screenWidthPx = metrics.widthPixels,
+            screenHeightPx = metrics.heightPixels,
+            marginPx = dp(8)
+        )
+        if (placement == null) {
+            // Não coube legível: volta p/ a barra em vez de não mostrar nada.
+            showAlternativeStrip(anchor, alternatives)
+            return
+        }
+        val (slots, editAtCenter) = WorkshopGesturePolicy.wheelSlots(
+            alternatives, UnexpectedGestureEngine.EDIT_POPUP_LABEL
+        )
+        val glyphsById = currentAssignableCommands().associate { it.id to it.glyph }
+        val displays = slots.map { value ->
+            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
+        }
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val wheelView = ShortcutWheelView(this).apply {
+            slotValues = slots
+            slotDisplays = displays
+            this.editAtCenter = editAtCenter
+            deadRadiusPx = placement.radius * 0.30f
+            surfaceColor = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+                light -> Color.WHITE
+                else -> Color.parseColor("#202127")
+            }
+            inkColor = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+                light -> Color.parseColor("#202124")
+                else -> Color.WHITE
+            }
+            accentColor = ribbonAccentColor()
+            accentTextColor = ribbonAccentTextColor()
+            separatorColor = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
+                light -> Color.parseColor("#DADCE0")
+                else -> Color.parseColor("#41444D")
+            }
+        }
+        val diameter = placement.radius * 2
+        val popup = PopupWindow(wheelView, diameter, diameter, false).apply {
+            isClippingEnabled = false
+            isOutsideTouchable = false
+            isTouchable = true
+            elevation = dp(2).toFloat()
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+        }
+        activeWheelPopup = popup
+        activeWheelView = wheelView
+        activeWheelValues = slots
+        activeWheelEditAtCenter = editAtCenter
+        activeWheelCenterX = placement.centerX
+        activeWheelCenterY = placement.centerY
+        activeWheelDeadZonePx = placement.radius * 0.30f
+        activeWheelSelected = -1
+        activeAlternativeEditKey = anchor.tag?.toString()
+        activeAlternativeValues = slots.filterNotNull()
+        // Coordenadas relativas à janela do token (nunca coordenadas de tela cruas):
+        // origem da janela = posição na tela menos posição na janela da âncora.
+        val windowLocation = IntArray(2)
+        anchor.getLocationInWindow(windowLocation)
+        val offsetX = anchorScreen[0] - windowLocation[0]
+        val offsetY = anchorScreen[1] - windowLocation[1]
+        val windowCenterX = placement.centerX - offsetX
+        val windowCenterY = placement.centerY - offsetY
+        popup.showAtLocation(
+            anchor, Gravity.TOP or Gravity.START,
+            windowCenterX - placement.radius,
+            windowCenterY - placement.radius
+        )
+        wheelView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                val picked = wheelSelectionAt(event.rawX, event.rawY)
+                if (picked >= 0 || picked == -2) {
+                    val pickedKey = activeAlternativeEditKey.orEmpty()
+                    val pickedValues = activeWheelValues
+                    dismissAlternativeStrip()
+                    if (picked == -2) {
+                        openShortcutEditorActivity(pickedKey)
+                    } else {
+                        executeWheelValue(pickedValues.getOrNull(picked), pickedKey)
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    private fun wheelSelectionAt(rawX: Float, rawY: Float): Int {
+        val dx = rawX - activeWheelCenterX
+        val dy = rawY - activeWheelCenterY
+        val sector = WorkshopGesturePolicy.wheelSectorIndex(dx, dy, activeWheelDeadZonePx)
+        return if (sector == -1 && activeWheelEditAtCenter) -2 else sector
+    }
+
+    private fun updateWheelSelection(rawX: Float, rawY: Float) {
+        val selected = wheelSelectionAt(rawX, rawY)
+        if (selected != activeWheelSelected) {
+            activeWheelSelected = selected
+            activeWheelView?.selectedIndex = selected
+        }
+    }
+
+    private fun executeWheelValue(value: String?, editKey: String) {
+        if (value.isNullOrBlank()) return
+        if (value == UnexpectedGestureEngine.EDIT_POPUP_LABEL) {
+            openShortcutEditorActivity(editKey)
+            return
+        }
+        when (val resolved = RibbonCommandCatalog.resolveShortcutValue(value)) {
+            is RibbonCommandCatalog.ShortcutValue.Key -> sendDownUpKeyEvents(resolved.keyCode)
+            is RibbonCommandCatalog.ShortcutValue.Comando -> executeAssignableCommand(resolved.id)
+            is RibbonCommandCatalog.ShortcutValue.Texto -> {
+                if (resolved.text.isNotBlank()) {
+                    commitTypedText(resolved.text)
+                    updateSuggestions()
+                }
+            }
+        }
+    }
+
     private fun showAlternativeStrip(anchor: View, alternatives: List<String>) {
         dismissAlternativeStrip()
         // Último item é ação (abrir o editor da tecla), nunca texto digitado.
@@ -11235,6 +11545,12 @@ class SuperKeyboardService : InputMethodService() {
     private fun dismissAlternativeStrip() {
         activeAlternativePopup?.dismiss()
         activeAlternativePopup = null
+        activeWheelPopup?.dismiss()
+        activeWheelPopup = null
+        activeWheelView = null
+        activeWheelValues = emptyList()
+        activeWheelEditAtCenter = false
+        activeWheelSelected = -1
         activeAlternativeViews = emptyList()
         activeAlternativeValues = emptyList()
         activeAlternativeBounds = emptyList()
