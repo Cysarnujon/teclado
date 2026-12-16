@@ -4268,26 +4268,18 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(8), dp(16), dp(8), dp(2))
         })
         page.addView(TextView(this).apply {
-            text = "Escolha uma tecla (letra, dígito ou símbolo) e escreva o texto de cada direção (vazio mantém o símbolo padrão, mostrado como dica no campo). " +
+            text = "Escolha uma tecla (letra, dígito ou símbolo) e toque em Editar atalhos para escrever o texto de cada direção (vazio mantém o símbolo padrão, mostrado como dica no campo). " +
                 "Vale para o gesto na direção, para a pressão longa e para o desenho na tecla."
             textSize = 12f
             setPadding(dp(8), dp(2), dp(8), dp(8))
         })
         var selectedShortcutKey = "a"
-        val cornerFields = mutableListOf<EditText>()
         val directionLabels = listOf(
             "↑ Cima", "↗ Sup. direito", "→ Direita", "↘ Inf. direito",
             "↓ Baixo", "↙ Inf. esquerdo", "← Esquerda", "↖ Sup. esquerdo"
         )
         fun defaultDirectionHint(letter: String, direction: Int): String =
             UnexpectedGestureEngine.alternativesFor(letter).getOrNull(direction).orEmpty()
-        fun refreshCornerFields() {
-            cornerFields.forEachIndexed { direction, field ->
-                field.setText(gestureShortcutOverrides[selectedShortcutKey]?.getOrNull(direction).orEmpty())
-                field.hint = defaultDirectionHint(selectedShortcutKey, direction)
-                field.setSelection(field.text.length)
-            }
-        }
         fun refreshKeyboardAfterCornerChange() {
             if (::keysContainer.isInitialized) renderKeyboardKeys()
         }
@@ -4299,22 +4291,6 @@ class SuperKeyboardService : InputMethodService() {
         val longPressModeLabel = TextView(this).apply {
             textSize = 12f
             setPadding(dp(8), 0, dp(8), dp(4))
-        }
-        val longPressAddField = EditText(this@SuperKeyboardService).apply {
-            hint = "Novo item"
-            isSingleLine = true
-            isFocusable = true
-            isFocusableInTouchMode = true
-            textSize = 16f
-            minHeight = dp(42)
-            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            setOnFocusChangeListener { v, hasFocus ->
-                if (hasFocus) {
-                    (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                        ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
-                }
-            }
         }
         fun currentLongPressList(): MutableList<String> =
             longPressShortcutOverrides[selectedShortcutKey]?.toMutableList()
@@ -4374,6 +4350,123 @@ class SuperKeyboardService : InputMethodService() {
                 longPressListContainer.addView(row)
             }
         }
+        /**
+         * Edição de texto em AlertDialog (janela separada): dentro do painel do
+         * próprio IME o painel ocupa a janela inteira e as fileiras somem — no
+         * diálogo, o teclado sobe normalmente ao tocar nos campos.
+         */
+        fun openShortcutEditorDialog() {
+            val key = selectedShortcutKey
+            val content = LinearLayout(this@SuperKeyboardService).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+            }
+            val dialogFields = mutableListOf<EditText>()
+            for (row in 0..3) {
+                val rowLayout = LinearLayout(this@SuperKeyboardService).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                for (col in 0..1) {
+                    val direction = row * 2 + col
+                    val cell = LinearLayout(this@SuperKeyboardService).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                        ).apply { setMargins(dp(3), 0, dp(3), 0) }
+                    }
+                    cell.addView(TextView(this@SuperKeyboardService).apply {
+                        text = directionLabels[direction]
+                        textSize = 11f
+                    })
+                    val field = EditText(this@SuperKeyboardService).apply {
+                        isSingleLine = true
+                        isFocusable = true
+                        isFocusableInTouchMode = true
+                        textSize = 16f
+                        minHeight = dp(42)
+                        filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        setText(gestureShortcutOverrides[key]?.getOrNull(direction).orEmpty())
+                        hint = defaultDirectionHint(key, direction)
+                        setSelection(text.length)
+                        setOnFocusChangeListener { v, hasFocus ->
+                            if (hasFocus) {
+                                (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                                    ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                            }
+                        }
+                    }
+                    dialogFields.add(field)
+                    cell.addView(field)
+                    rowLayout.addView(cell)
+                }
+                content.addView(rowLayout)
+            }
+            content.addView(TextView(this@SuperKeyboardService).apply {
+                text = "Ao segurar '${key.uppercase()}': ${currentLongPressList().joinToString(" ")}"
+                textSize = 12f
+                setPadding(dp(8), dp(12), dp(8), dp(4))
+            })
+            val newItemField = EditText(this@SuperKeyboardService).apply {
+                hint = "Novo item ao segurar (opcional)"
+                isSingleLine = true
+                isFocusable = true
+                isFocusableInTouchMode = true
+                textSize = 16f
+                minHeight = dp(42)
+                filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setOnFocusChangeListener { v, hasFocus ->
+                    if (hasFocus) {
+                        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                            ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+            }
+            content.addView(newItemField)
+            val scroll = ScrollView(this@SuperKeyboardService).apply { addView(content) }
+            android.app.AlertDialog.Builder(this@SuperKeyboardService)
+                .setTitle("Editar atalhos de '${key.uppercase()}'")
+                .setView(scroll)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar") { _, _ ->
+                    val previous = gestureShortcutOverrides[key]?.toList()
+                    val values = dialogFields.map { it.text.toString().trim().take(6) }
+                    if (values.all { it.isBlank() }) {
+                        gestureShortcutOverrides.remove(key)
+                    } else {
+                        gestureShortcutOverrides[key] = values.toMutableList()
+                    }
+                    if (persistGestureShortcuts()) {
+                        Toast.makeText(
+                            this@SuperKeyboardService,
+                            "Atalhos de '${key.uppercase()}' salvos",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        if (previous == null) gestureShortcutOverrides.remove(key)
+                        else gestureShortcutOverrides[key] = previous.toMutableList()
+                        Toast.makeText(
+                            this@SuperKeyboardService,
+                            "Não foi possível salvar os atalhos",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    val newItem = newItemField.text.toString().trim().take(6)
+                    if (newItem.isNotBlank()) {
+                        val work = currentLongPressList()
+                        if (work.size >= 12) {
+                            Toast.makeText(this@SuperKeyboardService, "Máximo de 12 itens ao segurar", Toast.LENGTH_SHORT).show()
+                        } else {
+                            work.add(newItem)
+                            saveLongPressList(work)
+                        }
+                    }
+                    refreshKeyboardAfterCornerChange()
+                    refreshLongPressEditorList()
+                }
+                .show()
+        }
         val letterButtons = mutableListOf<Pair<String, Button>>()
         fun refreshLetterButtons() {
             letterButtons.forEach { (letter, button) ->
@@ -4382,6 +4475,13 @@ class SuperKeyboardService : InputMethodService() {
                     cornerRadius = dp(11).toFloat()
                 }
             }
+        }
+        val editShortcutsButton = workshopButton("Editar atalhos de 'A'", "8 direções e novo item ao segurar") {
+            openShortcutEditorDialog()
+        }
+        fun refreshEditButtonLabel() {
+            (editShortcutsButton.getChildAt(0) as? TextView)?.text =
+                "Editar atalhos de '${selectedShortcutKey.uppercase()}'"
         }
         val letterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4413,7 +4513,7 @@ class SuperKeyboardService : InputMethodService() {
             val chip = makeBarBtn(key.uppercase(), "#292C33") {
                 selectedShortcutKey = key
                 refreshLetterButtons()
-                refreshCornerFields()
+                refreshEditButtonLabel()
                 refreshLongPressEditorList()
             }.apply {
                 minHeight = dp(42)
@@ -4427,81 +4527,15 @@ class SuperKeyboardService : InputMethodService() {
             isHorizontalScrollBarEnabled = false
             addView(letterRow)
         })
-        for (row in 0..3) {
-            val rowLayout = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(8), 0, dp(8), dp(4))
-            }
-            for (col in 0..1) {
-                val direction = row * 2 + col
-                val cell = LinearLayout(this@SuperKeyboardService).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                    ).apply { setMargins(dp(3), 0, dp(3), 0) }
-                }
-                cell.addView(TextView(this@SuperKeyboardService).apply {
-                    text = directionLabels[direction]
-                    textSize = 11f
-                })
-                val field = EditText(this@SuperKeyboardService).apply {
-                    isSingleLine = true
-                    isFocusable = true
-                    isFocusableInTouchMode = true
-                    textSize = 16f
-                    minHeight = dp(42)
-                    filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-                    setPadding(dp(8), dp(6), dp(8), dp(6))
-                    // Dentro da janela do próprio IME, pedir o teclado ao focar
-                    // explicitamente (o toque nem sempre dispara o showSoftInput).
-                    setOnFocusChangeListener { v, hasFocus ->
-                        if (hasFocus) {
-                            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                                ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
-                        }
-                    }
-                }
-                cornerFields.add(field)
-                cell.addView(field)
-                rowLayout.addView(cell)
-            }
-            page.addView(rowLayout)
-        }
+        page.addView(editShortcutsButton)
         refreshLetterButtons()
-        refreshCornerFields()
+        refreshEditButtonLabel()
         refreshLongPressEditorList()
-        page.addView(workshopButton("Salvar atalhos desta tecla", "Texto vazio em uma direção mantém o símbolo padrão") {
-            val previous = gestureShortcutOverrides[selectedShortcutKey]?.toList()
-            val values = cornerFields.map { it.text.toString().trim().take(6) }
-            if (values.all { it.isBlank() }) {
-                gestureShortcutOverrides.remove(selectedShortcutKey)
-            } else {
-                gestureShortcutOverrides[selectedShortcutKey] = values.toMutableList()
-            }
-            if (persistGestureShortcuts()) {
-                refreshCornerFields()
-                refreshKeyboardAfterCornerChange()
-                Toast.makeText(
-                    this@SuperKeyboardService,
-                    "Atalhos de '${selectedShortcutKey.uppercase()}' salvos",
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                if (previous == null) gestureShortcutOverrides.remove(selectedShortcutKey)
-                else gestureShortcutOverrides[selectedShortcutKey] = previous.toMutableList()
-                refreshCornerFields()
-                Toast.makeText(
-                    this@SuperKeyboardService,
-                    "Não foi possível salvar os atalhos",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        })
         page.addView(workshopButton("Restaurar atalhos desta tecla", "Voltar as 8 direções ao padrão") {
             val previous = gestureShortcutOverrides[selectedShortcutKey]?.toList()
             gestureShortcutOverrides.remove(selectedShortcutKey)
             if (persistGestureShortcuts()) {
-                refreshCornerFields()
+                refreshEditButtonLabel()
                 refreshKeyboardAfterCornerChange()
                 Toast.makeText(
                     this@SuperKeyboardService,
@@ -4510,7 +4544,7 @@ class SuperKeyboardService : InputMethodService() {
                 ).show()
             } else {
                 if (previous != null) gestureShortcutOverrides[selectedShortcutKey] = previous.toMutableList()
-                refreshCornerFields()
+                refreshEditButtonLabel()
                 Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar os atalhos", Toast.LENGTH_SHORT).show()
             }
         })
@@ -4523,13 +4557,13 @@ class SuperKeyboardService : InputMethodService() {
                     val backup = gestureShortcutOverrides.mapValues { it.value.toMutableList() }
                     gestureShortcutOverrides.clear()
                     if (persistGestureShortcuts()) {
-                        refreshCornerFields()
+                        refreshEditButtonLabel()
                         refreshKeyboardAfterCornerChange()
                         Toast.makeText(this@SuperKeyboardService, "Todos os atalhos restaurados", Toast.LENGTH_SHORT).show()
                     } else {
                         gestureShortcutOverrides.clear()
                         gestureShortcutOverrides.putAll(backup)
-                        refreshCornerFields()
+                        refreshEditButtonLabel()
                         Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar os atalhos", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -4548,33 +4582,11 @@ class SuperKeyboardService : InputMethodService() {
         })
         page.addView(longPressModeLabel)
         page.addView(longPressListContainer)
-        val addRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, dp(8), dp(8))
-        }
-        longPressAddField.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            .apply { setMargins(0, 0, dp(6), 0) }
-        addRow.addView(longPressAddField)
-        addRow.addView(makeBarBtn("Adicionar", "#2563EB") {
-            val newItem = longPressAddField.text.toString().trim().take(6)
-            if (newItem.isBlank()) {
-                Toast.makeText(this@SuperKeyboardService, "Digite o item primeiro", Toast.LENGTH_SHORT).show()
-            } else {
-                val work = currentLongPressList()
-                if (work.size >= 12) {
-                    Toast.makeText(this@SuperKeyboardService, "Máximo de 12 itens", Toast.LENGTH_SHORT).show()
-                } else {
-                    work.add(newItem)
-                    longPressAddField.setText("")
-                    saveLongPressList(work)
-                }
-            }
-        }.apply {
-            minHeight = dp(42)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42))
+        page.addView(TextView(this).apply {
+            text = "Para adicionar um item, toque em Editar atalhos da tecla acima e use o campo “Novo item ao segurar”."
+            textSize = 12f
+            setPadding(dp(8), dp(2), dp(8), dp(8))
         })
-        page.addView(addRow)
         page.addView(workshopButton("Restaurar acentos desta tecla", "Voltar a lista padrão do mapa") {
             val previous = longPressShortcutOverrides[selectedShortcutKey]?.toList()
             longPressShortcutOverrides.remove(selectedShortcutKey)
