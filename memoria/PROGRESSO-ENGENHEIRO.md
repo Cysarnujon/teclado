@@ -48,6 +48,8 @@
 | 28 | PROFISSIONAL P2 — barra stadium/medium + sugestões integradas | Concluído | `SuperKeyboardService.kt` (`renderToolsRow` pill 24dp/medium+tracking/labelColor Cinza; `renderSuggestionsNow` itens de texto c/ hairlines) | `1a5183b143b8bfb7a69930832370a0a874f20a7b` | 49722808300 | success |
 | 29 | PROFISSIONAL P3 — Faixa + iconografia mono (stroke proporcional, sparkle, faixa, Copiados→copy, emoji fora) | Concluído | `SuperKeyboardService.kt` (`ribbonIconDrawable`, `ribbonRowIcon`, título 16sp semibold); `RibbonCommandCatalog.kt` (kind copiados) | `9ee9b88a5230978dcbe1416c5253e5e3730c21ec` | 49723464028 | success |
 | 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | `6e6dcf8dd4d747aeb28b9d3c42f48a379c9441b2` | 49724598890 | success |
+| 31 | Barra: Faixa só seta transparente + Converter fora do default (vai p/ Ajustes) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`addAction` navGlyph Faixa, defaults da barra, entrada Conversor em `showKeyboardSettings`) | pendente (commit do Item 1) | pendente | pendente |
+| 32 | Editar atalhos direto do popup (item Editar + Activity própria) | A iniciar | - | - | - | - |
 
 ## Detalhes por item
 
@@ -285,5 +287,11 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Sliders de Gestos** tintados com o accent do tema (progresso + thumb); **chips A–Z** do seletor com célula do tema/raio `R_CHIP`, selecionado accent sólido com texto do par validado, 15sp semibold, altura 48dp.
 - **Destrutivos:** os três “✕” sólidos (lista do Tipo 1, snippets e copiados da Central) viraram **“Remover” ghost** em texto vermelho do tema (13sp medium, 40dp, mín. 72dp, sólido destrutivo+branco ao pressionar) via helper único `styleDestructiveGhost`.
 - Sem validação em dispositivo (capturas: editor refeito visualmente, Oficina/Gestos, fechar ghost — pendentes do dono; Issue #10 segue registrada).
+
+### Nova leva (branch `feature/barra-faixa-atalhos-direto` a partir da main mergeada d0cd9b9)
+#### Item 1 — Botão Faixa só seta + Converter dentro de Ajustes
+- **Faixa:** caso especial documentado no `addAction` da barra — descrição `"Faixa"` vira glifo-quadrado **⌄ sem rótulo**, fundo transparente como os demais (pill só ao pressionar), `contentDescription` continua `"Faixa"`. O item fixo não tem `itemKey` de dimensões (personalização da Oficina não se aplica a ele além da visibilidade, que segue respeitada). Ação (`toggleRibbonExpanded`) idêntica.
+- **Converter:** removido só do **conjunto default** de `toolbar_main_visible_actions_v1` (`ribbon/settings`); quem salvou o conjunto com `convert` continua vendo o botão. Nova entrada em Ajustes → MODO OFICINA: **“Conversor — Converter áudios, vídeos e imagens”**, mesmo `Intent` da barra. Converter segue alcançável pela Faixa (Inserir) e pelo “/”.
+- Sem validação em dispositivo (barra sem Converter por padrão e Faixa só com a seta — conferem nas capturas do dono).
 
 

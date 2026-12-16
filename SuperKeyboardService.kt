@@ -4030,6 +4030,9 @@ class SuperKeyboardService : InputMethodService() {
 
         section("MODO OFICINA")
         setting("Abrir painel completo de personalização") { openWorkshop() }
+        setting("Conversor — Converter áudios, vídeos e imagens") {
+            startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
 
         section("IDIOMA E LAYOUT")
         KeyboardLayoutCatalog.layouts.forEach { option ->
@@ -9440,6 +9443,7 @@ class SuperKeyboardService : InputMethodService() {
                 val navGlyph = when (description) {
                     "Próxima categoria de comandos" -> "<"
                     "Adicionar ferramentas" -> "+"
+                    "Faixa" -> "⌄"
                     else -> null
                 }
                 val shortLabel = shortToolbarLabel(description)
@@ -9550,7 +9554,7 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        val defaults = linkedSetOf("ribbon", "convert", "settings")
+        val defaults = linkedSetOf("ribbon", "settings")
         val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
             .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
             .minus("organize").minus("organizer").minus("mode").minus("hide")
@@ -9563,7 +9567,7 @@ class SuperKeyboardService : InputMethodService() {
                 contentDescription = null
             })
         }
-        if ("ribbon" in visible) addAction("⌄", "Faixa", accentBg) { toggleRibbonExpanded() }
+        if ("ribbon" in visible) addAction("⌄", "Faixa", buttonBg) { toggleRibbonExpanded() }
         if ("convert" in visible) addAction("⇄", "Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
