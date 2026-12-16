@@ -33,7 +33,7 @@
 | 12 | Expansão p/ 8 direções — integração no serviço (editor/persistência commit/verbatim) | Concluído | `SuperKeyboardService.kt` (carga/migração, `persistGestureShortcuts` c/ commit, gesto `resolveGestureValue` verbatim, desenho/long-press efetivos, editor 8 campos em `openWorkshopGestures`) | `e6ea89defbe2e538790842c86105ac46edf0304c` | 49689772438 | success |
 | 14 | Edição do Tipo 1 (lista do long-press por tecla) | Concluído | `UnexpectedGestureEngine.kt` (`longPressAlternativesFor` + codec); `SuperKeyboardService.kt` (seção “Ao segurar a tecla”); `tests/UnexpectedGestureEngineTest.kt` | `ab34b1a664cd5554f106da0ab7c9c14608be1809` (+ correção de compilação `035b6b3143fed73e4bb9ad2efafa3e284954ec98`) | 49690450438 **failure** (compile) → corrigido em 49690747726 | success (após correção) |
 | 15 | Atalhos 8 direções em dígitos/símbolos — substrato (mapa+gesto+desenho) | Concluído | `UnexpectedGestureEngine.kt` (mapas de dígitos/símbolos, codec v2 c/ prefixo, filtros de slots vazios); `SuperKeyboardService.kt` (gesto/long-press generalizados); testes em `UnexpectedGestureEngineTest.kt` | `a43f9b3c4ef3d8a2c550ea5f44ffd6fe67b642b3` | 49691622898 | success |
-| 16 | Atalhos em dígitos/símbolos — seletor do editor expandido | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`openWorkshopGestures`: seletor gerado dos catálogos, seção “Ao segurar a tecla” vale p/ tecla selecionada) | pendente (commit do editor) | pendente | pendente |
+| 16 | Atalhos em dígitos/símbolos — seletor do editor expandido | Concluído | `SuperKeyboardService.kt` (`openWorkshopGestures`: seletor gerado dos catálogos, seção “Ao segurar a tecla” vale p/ tecla selecionada) | `c34307980aeb145b5827e582bdf7d4af2865e421` | 49692070698 | success |
 
 ## Detalhes por item
 
