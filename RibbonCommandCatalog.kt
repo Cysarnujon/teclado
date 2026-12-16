@@ -157,4 +157,25 @@ internal object RibbonCommandCatalog {
         titleBefore != titleAfter ||
             firstChildBefore !== firstChildAfter ||
             childCountBefore != childCountAfter
+
+    /**
+     * Abas da Faixa expandida (visual estilo Word), mapeadas para os ids
+     * internos atuais das categorias — nenhum id ou chave de comando muda.
+     * Sem abas fictícias: só entram abas exibidas com comandos reais atrás.
+     */
+    data class WordTab(val id: String, val label: String, val categoryIds: List<String>)
+
+    val wordTabs: List<WordTab> = listOf(
+        WordTab("inicio", "Página Inicial", listOf("texto", "paragrafo")),
+        WordTab("inserir", "Inserir", listOf("inserir")),
+        WordTab("blocos", "Blocos prontos", listOf("blocos")),
+        WordTab("conexoes", "Links e notas", listOf("conexoes")),
+        WordTab("documentos", "Documentos e citações", listOf("markdown", "referencias")),
+        WordTab("revisao", "Revisão e ajuda", listOf("revisao")),
+    )
+
+    fun wordTabForCategory(categoryId: String): WordTab =
+        wordTabs.firstOrNull { categoryId in it.categoryIds } ?: wordTabs.first()
+
+    fun wordTabLabel(categoryId: String): String = wordTabForCategory(categoryId).label
 }

@@ -111,6 +111,10 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var ribbonCategoryScroll: ScrollView
     private lateinit var ribbonCommandsScroll: ScrollView
     private lateinit var ribbonCategorySelector: Button
+    private lateinit var ribbonUndoButton: Button
+    private lateinit var ribbonRedoButton: Button
+    private lateinit var ribbonCloseButton: Button
+    private var expandedRibbonSubpanel: String? = null
     private lateinit var ribbonFontSelector: Button
     private lateinit var ribbonSizeSelector: Button
     private lateinit var ribbonPickerControls: LinearLayout
@@ -512,6 +516,28 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(closeRibbonButton, FrameLayout.LayoutParams(
             dp(40), dp(38), Gravity.RIGHT or Gravity.CENTER_VERTICAL
         ))
+        ribbonCloseButton = closeRibbonButton
+        // Desfazer/refazer do topo da Faixa expandida (mesmos atalhos atuais).
+        ribbonRedoButton = makeBarBtn("↷", "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Y) }.apply {
+            contentDescription = "Refazer"
+            visibility = View.GONE
+            textSize = 17f
+            minWidth = dp(40); minimumWidth = dp(40); minHeight = dp(38)
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        dpHead.addView(ribbonRedoButton, FrameLayout.LayoutParams(
+            dp(40), dp(38), Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        ).apply { rightMargin = dp(44) })
+        ribbonUndoButton = makeBarBtn("↶", "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Z) }.apply {
+            contentDescription = "Desfazer"
+            visibility = View.GONE
+            textSize = 17f
+            minWidth = dp(40); minimumWidth = dp(40); minHeight = dp(38)
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        dpHead.addView(ribbonUndoButton, FrameLayout.LayoutParams(
+            dp(40), dp(38), Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        ).apply { rightMargin = dp(88) })
         dropdownPanel.addView(dpHead)
 
         // A lista de categorias e os comandos usam a mesma área útil.
@@ -756,6 +782,25 @@ class SuperKeyboardService : InputMethodService() {
         refreshDropdownHeaderTheme()
         dropdownTitle.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
         ribbonCategorySelector.visibility = if (showTitle) View.GONE else View.VISIBLE
+        // Desfazer/refazer só no topo da Faixa expandida (páginas de categoria).
+        if (::ribbonUndoButton.isInitialized) {
+            val showRibbonTools = ribbonExpanded && !showTitle
+            ribbonUndoButton.visibility = if (showRibbonTools) View.VISIBLE else View.GONE
+            ribbonRedoButton.visibility = if (showRibbonTools) View.VISIBLE else View.GONE
+            // Topo da Faixa: botões de 48dp; demais painéis voltam a 38dp.
+            val headerHeight = if (showRibbonTools) dp(48) else dp(38)
+            listOf(ribbonUndoButton, ribbonRedoButton, ribbonCloseButton).forEach { button ->
+                (button.layoutParams as? FrameLayout.LayoutParams)?.height = headerHeight
+            }
+            (ribbonCategorySelector.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.height = headerHeight
+                params.width = if (showRibbonTools) dp(150) else dp(112)
+            }
+            // Um botão no slot END por modo: recolher (Faixa) ou fechar (painéis).
+            ribbonCloseButton.text = if (showRibbonTools) "⌄" else "✕"
+            ribbonCloseButton.contentDescription = if (showRibbonTools) "Recolher Faixa" else "Fechar"
+            dpHead.requestLayout()
+        }
         if (showTitle) ribbonCategoryScroll.visibility = View.GONE
         if (!ribbonExpanded && !settingsPageActive) {
             alignDropdownToToolbar()
@@ -7453,6 +7498,10 @@ class SuperKeyboardService : InputMethodService() {
             ribbonExpanded = false
             ribbonCategoriesExpanded = false
             ribbonCategoryScroll.visibility = View.GONE
+            if (::ribbonUndoButton.isInitialized) {
+                ribbonUndoButton.visibility = View.GONE
+                ribbonRedoButton.visibility = View.GONE
+            }
             closeDropdown()
             renderTabs()
             return
@@ -7800,80 +7849,8 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     // Faixa nativa com seletor de categorias recolhível.
-    private fun openWordRibbonCategory(categoryId: String) {
-        activeRibbonCategory = categoryId
-        activeRibbonPicker = ""
-        ribbonOptionScroll.visibility = View.GONE
-        ribbonPickerControls.visibility = View.GONE
-        prepareDropdownHeader(false)
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
-        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
-        val surface = if (light) Color.WHITE else Color.parseColor("#202127")
-        dropdownTitle.text = ""
-        dropdownGrid.removeAllViews()
-        dropdownPanel.setBackgroundColor(surface)
-        dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
-        dropdownTitle.setTextColor(ink)
-        ribbonCategorySelector.text = ribbonCategoryLabel(activeRibbonCategory) + if (ribbonCategoriesExpanded) " ▴" else " ▾"
-        ribbonCategorySelector.contentDescription = "Selecionar categoria: " + ribbonCategoryLabel(activeRibbonCategory)
-        ribbonFontSelector.text = "Aa  Fontes ▾"
-        ribbonSizeSelector.text = "↕  Tamanho ▾"
-        listOf(ribbonFontSelector, ribbonSizeSelector).forEach { selector ->
-            selector.setTextColor(ink)
-            selector.background = GradientDrawable().apply {
-                setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
-                cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), line)
-            }
-        }
-        ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
-        ribbonOptionScroll.visibility = if (activeRibbonPicker.isNotEmpty()) View.VISIBLE else View.GONE
-        ribbonCategorySelector.bringToFront()
-        ribbonCommandsScroll.visibility = View.VISIBLE
-        ribbonCategoryScroll.setBackgroundColor(surface)
-        ribbonCategorySelector.bringToFront()
-        ribbonCategorySelector.setTextColor(ink)
-        ribbonCategorySelector.background = GradientDrawable().apply {
-            setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
-            cornerRadius = dp(5).toFloat()
-            setStroke(dp(1), line)
-        }
-        ribbonCategoryRail.removeAllViews()
-        val categories = listOf(
-            "texto" to "Texto",
-            "paragrafo" to "Parágrafo",
-            "blocos" to "Blocos",
-            "inserir" to "Inserir",
-            "conexoes" to "Conexões",
-            "markdown" to "Markdown",
-            "referencias" to "Referências",
-            "revisao" to "Revisão"
-        )
-        categories.forEach { (id, label) ->
-            val selected = activeRibbonCategory == id
-            val categoryButton = makeBarBtn(
-                (if (selected) "✓ " else "") + label,
-                if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
-                ink
-            ) {
-                activeRibbonCategory = id
-                ribbonCategoriesExpanded = false
-                openWordRibbonCategory(id)
-            }.apply {
-                gravity = Gravity.CENTER_VERTICAL
-                textSize = 13f
-                setTypeface(null, Typeface.NORMAL)
-                maxLines = 1
-                minHeight = dp(34)
-                setPadding(dp(10), dp(2), dp(10), dp(2))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply {
-                    setMargins(dp(1), dp(1), dp(1), dp(1))
-                }
-            }
-            ribbonCategoryRail.addView(categoryButton)
-        }
+    /** Grupos de comandos de uma categoria interna (lógica atual da Faixa, sem render). */
+    private fun ribbonGroupsForCategory(categoryId: String): List<ToolGroup> {
         val selectedTab = getTabs().firstOrNull { it.id == categoryId }
         val sourceGroups = (selectedTab?.groups ?: emptyList()).toMutableList()
         // Os quatro atalhos de formatação rápida pertencem à categoria Texto,
@@ -7921,9 +7898,620 @@ class SuperKeyboardService : InputMethodService() {
             if (items.isNotEmpty()) sourceGroups.add(ToolGroup(title, items.map { it.label to it.action }))
         }
         val seenRibbonCommands = mutableSetOf<String>()
-        val organizedGroups = sourceGroups.mapNotNull { group ->
+        return sourceGroups.mapNotNull { group ->
             val uniqueItems = group.items.filter { seenRibbonCommands.add(commandDedupKey(it.first)) }
             if (uniqueItems.isEmpty()) null else ToolGroup(group.title, uniqueItems)
+        }
+    }
+
+    // ----- Faixa expandida estilo Word: lista por aba (só ribbonExpanded).
+
+    private fun ribbonMergedGroups(tab: RibbonCommandCatalog.WordTab): List<ToolGroup> {
+        val seen = mutableSetOf<String>()
+        return tab.categoryIds.flatMap { ribbonGroupsForCategory(it) }.mapNotNull { group ->
+            val items = group.items.filter { seen.add(commandDedupKey(it.first)) }
+            if (items.isEmpty()) null else ToolGroup(group.title, items)
+        }
+    }
+
+    private fun ribbonRichOnlyGroup(title: String): Boolean =
+        title.startsWith("Família tipográfica") || title.startsWith("Espaçamento entre linhas")
+
+    private fun ribbonSeparator(lineColor: Int): View = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+            setMargins(dp(12), 0, dp(12), 0)
+        }
+        setBackgroundColor(lineColor)
+    }
+
+    private fun ribbonRowIcon(label: String, uniqueKeys: Set<String>, ink: Int): View {
+        val box = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+        }
+        if (hasUniqueRibbonIcon(label, uniqueKeys)) {
+            ribbonIconDrawable(label, ink, dp(22))?.let { drawable ->
+                box.addView(ImageView(this@SuperKeyboardService).apply {
+                    setImageDrawable(drawable)
+                    scaleType = ImageView.ScaleType.CENTER
+                    contentDescription = null
+                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                return box
+            }
+        }
+        val glyph = if (label.isNotEmpty() && !label.codePointAt(0).let { Character.isLetterOrDigit(it) }) {
+            String(Character.toChars(label.codePointAt(0)))
+        } else {
+            "•"
+        }
+        box.addView(TextView(this).apply {
+            text = glyph
+            textSize = 15f
+            setTextColor(ink)
+            gravity = Gravity.CENTER
+        })
+        return box
+    }
+
+    private fun ribbonListRow(
+        title: String,
+        iconView: View? = null,
+        subtitle: String? = null,
+        chevron: Boolean = false,
+        enabled: Boolean = true,
+        contentDescription: String = title,
+        action: (() -> Unit)? = null
+    ): LinearLayout {
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val disabledText = if (light) Color.parseColor("#6B7280") else Color.parseColor("#8A8F98")
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(if (subtitle != null) 60 else 52)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            isClickable = enabled && action != null
+            isFocusable = false
+            alpha = if (enabled) 1f else 0.55f
+            this.contentDescription = if (enabled) contentDescription
+                else "$contentDescription indisponível neste aplicativo"
+            if (enabled && action != null) setOnClickListener { action() }
+        }
+        if (iconView != null) row.addView(iconView)
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        texts.addView(TextView(this).apply {
+            text = title
+            textSize = 15f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(if (enabled) ink else disabledText)
+        })
+        if (subtitle != null) {
+            texts.addView(TextView(this@SuperKeyboardService).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(disabledText)
+            })
+        }
+        row.addView(texts)
+        if (chevron) {
+            row.addView(TextView(this).apply {
+                text = "›"
+                textSize = 18f
+                setTextColor(muted)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+        }
+        return row
+    }
+
+    private fun runExpandedRibbonAction(action: () -> Unit) {
+        val titleBefore = dropdownTitle.text?.toString().orEmpty()
+        val firstChildBefore = dropdownGrid.getChildAt(0)
+        val childCountBefore = dropdownGrid.childCount
+        action()
+        val replaced = RibbonCommandCatalog.replacedDropdownContent(
+            titleBefore,
+            dropdownTitle.text?.toString().orEmpty(),
+            firstChildBefore,
+            dropdownGrid.getChildAt(0),
+            childCountBefore,
+            dropdownGrid.childCount
+        )
+        if (!replaced) renderExpandedRibbonPage()
+    }
+
+    private fun renderExpandedSubpanel(
+        tab: RibbonCommandCatalog.WordTab,
+        heading: String,
+        sections: List<Pair<String?, List<Triple<String, () -> Unit, Boolean>>>>
+    ) {
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        dropdownGrid.addView(ribbonListRow(
+            title = "‹ ${tab.label}",
+            contentDescription = "Voltar para ${tab.label}"
+        ) {
+            expandedRibbonSubpanel = null
+            renderExpandedRibbonPage()
+        })
+        dropdownGrid.addView(ribbonSeparator(line))
+        dropdownGrid.addView(TextView(this).apply {
+            text = heading
+            setTextColor(muted)
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(12), dp(10), dp(12), dp(4))
+        })
+        sections.forEach { (sectionTitle, items) ->
+            if (sectionTitle != null) {
+                dropdownGrid.addView(TextView(this@SuperKeyboardService).apply {
+                    text = sectionTitle
+                    setTextColor(muted)
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    letterSpacing = 0.04f
+                    setPadding(dp(12), dp(10), dp(12), dp(4))
+                })
+            }
+            val uniqueKeys = uniqueRibbonIconKeys(items.map { it.first })
+            items.forEach { (label, action, disabled) ->
+                val icon = ribbonRowIcon(label, uniqueKeys, if (light) Color.parseColor("#202124") else Color.WHITE)
+                val cleanTitle = label.dropWhile { !it.isLetterOrDigit() }.trim().ifBlank { label }
+                dropdownGrid.addView(ribbonListRow(
+                    title = cleanTitle,
+                    iconView = icon,
+                    subtitle = if (disabled) "Requer editor rico" else null,
+                    enabled = !disabled,
+                    contentDescription = label
+                ) { runExpandedRibbonAction(action) })
+                dropdownGrid.addView(ribbonSeparator(line))
+            }
+        }
+    }
+
+    private fun renderExpandedRibbonPage() {
+        val tab = RibbonCommandCatalog.wordTabForCategory(activeRibbonCategory)
+        val groups = ribbonMergedGroups(tab)
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        dropdownGrid.removeAllViews()
+
+        fun groupByPrefix(prefix: String): ToolGroup? = groups.firstOrNull { it.title.startsWith(prefix) }
+        fun itemsTriples(groupTitles: List<String>): List<Triple<String, () -> Unit, Boolean>> =
+            groupTitles.flatMap { prefix ->
+                val group = groupByPrefix(prefix) ?: return@flatMap emptyList()
+                val disabled = ribbonRichOnlyGroup(group.title) && !richTextHost
+                group.items.map { Triple(it.first, it.second, disabled) }
+            }
+        fun findItem(prefix: String, vararg parts: String): Pair<String, () -> Unit> {
+            val found = groupByPrefix(prefix)?.items?.firstOrNull { item ->
+                parts.any { part -> item.first.contains(part) }
+            }
+            return found ?: (parts.first() to {})
+        }
+
+        when (val subpanel = expandedRibbonSubpanel) {
+            null -> {
+                if (tab.id == "inicio") {
+                    // Fonte + tamanho (56dp): estilo Unicode ativo ou padrão; último tamanho escolhido.
+                    val lastSize = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                        .getInt("ribbon_last_size_pt_v1", 12)
+                    val fontName = activeFontStyleName.ifBlank { "Padrão do sistema" }
+                    val fontRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = dp(56)
+                        setPadding(dp(12), dp(4), dp(12), dp(4))
+                    }
+                    fontRow.addView(TextView(this).apply {
+                        text = fontName
+                        textSize = 14f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(ink)
+                        contentDescription = "Fonte atual: $fontName. Trocar fonte"
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                        setOnClickListener { showRibbonPickerPanel("fontes") }
+                    })
+                    fontRow.addView(TextView(this@SuperKeyboardService).apply {
+                        text = "$lastSize pt ▾"
+                        textSize = 14f
+                        gravity = Gravity.CENTER
+                        val enabled = richTextHost
+                        setTextColor(
+                            if (enabled) ink else Color.parseColor(if (light) "#6B7280" else "#8A8F98")
+                        )
+                        contentDescription = if (enabled) {
+                            "Tamanho da fonte: último escolhido, $lastSize pt. Trocar tamanho"
+                        } else {
+                            "Tamanho da fonte: último escolhido, $lastSize pt. Indisponível neste aplicativo"
+                        }
+                        alpha = if (enabled) 1f else 0.55f
+                        layoutParams = LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.MATCH_PARENT)
+                        if (enabled) setOnClickListener { showRibbonPickerPanel("tamanho") }
+                    })
+                    dropdownGrid.addView(fontRow)
+                    if (!richTextHost) {
+                        dropdownGrid.addView(TextView(this@SuperKeyboardService).apply {
+                            text = "Só muda em apps com formatação rica"
+                            textSize = 11f
+                            setTextColor(Color.parseColor(if (light) "#6B7280" else "#8A8F98"))
+                            setPadding(dp(12), 0, dp(12), dp(6))
+                        })
+                    }
+                    dropdownGrid.addView(ribbonSeparator(line))
+
+                    // Negrito / Itálico / Sublinhado / Tachado (estado real: activeInlineStyles).
+                    val formatRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        setPadding(dp(8), dp(4), dp(8), dp(4))
+                    }
+                    val formatCells = listOf(
+                        Triple("N", "Negrito", Typeface.BOLD),
+                        Triple("I", "Itálico", Typeface.BOLD_ITALIC),
+                        Triple("S", "Sublinhado", Typeface.BOLD),
+                        Triple("S", "Riscado", Typeface.BOLD)
+                    )
+                    formatCells.forEach { (glyph, style, typeface) ->
+                        val extraFlags = when (style) {
+                            "Sublinhado" -> Paint.UNDERLINE_TEXT_FLAG
+                            "Riscado" -> Paint.STRIKE_THRU_TEXT_FLAG
+                            else -> 0
+                        }
+                        val active = activeInlineStyles.contains(style)
+                        val cellLabel = if (style == "Riscado") "Tachado" else style
+                        formatRow.addView(TextView(this@SuperKeyboardService).apply {
+                            text = glyph
+                            textSize = 20f
+                            typeface = Typeface.create(Typeface.DEFAULT, typeface)
+                            if (extraFlags != 0) paintFlags = paintFlags or extraFlags
+                            gravity = Gravity.CENTER
+                            setTextColor(ink)
+                            contentDescription = if (active) "$cellLabel ligado" else "$cellLabel desligado"
+                            background = GradientDrawable().apply {
+                                setColor(Color.parseColor(if (active) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F1F3F4" else "#292C33")))
+                                cornerRadius = dp(10).toFloat()
+                                setStroke(dp(1), line)
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+                                setMargins(dp(3), 0, dp(3), 0)
+                            }
+                            setOnClickListener {
+                                toggleInlineStyle(style)
+                                renderExpandedRibbonPage()
+                            }
+                        })
+                    }
+                    dropdownGrid.addView(formatRow)
+
+                    // Realce / Cor da Fonte / Limpar Formatação (handlers atuais).
+                    fun cleanLabel(label: String): Pair<String, String> {
+                        if (label.isEmpty()) return "•" to label
+                        val cp = label.codePointAt(0)
+                        return if (!Character.isLetterOrDigit(cp)) {
+                            String(Character.toChars(cp)) to label.substring(Character.charCount(cp)).trim().ifBlank { label }
+                        } else {
+                            "•" to label
+                        }
+                    }
+                    fun directRow(found: Pair<String, () -> Unit>, fallbackTitle: String, fallbackAction: () -> Unit, chevron: Boolean) {
+                        val hasItem = found.second !== {} && found.first != fallbackTitle
+                        val label = if (hasItem) found.first else fallbackTitle
+                        val action = if (hasItem) found.second else fallbackAction
+                        val (icon, clean) = cleanLabel(label)
+                        dropdownGrid.addView(ribbonListRow(
+                            title = clean,
+                            iconView = ribbonRowIcon(label, uniqueRibbonIconKeys(listOf(label)), ink),
+                            chevron = chevron,
+                            contentDescription = label
+                        ) { runExpandedRibbonAction(action) })
+                        if (icon.isEmpty()) Unit
+                    }
+                    directRow(findItem("Cor", "Cor de fundo"), "Realce", { showTextColorPicker("background_color") }, chevron = true)
+                    directRow(findItem("Cor", "Cor de letra"), "Cor da Fonte", { showTextColorPicker("text_color") }, chevron = true)
+                    directRow(findItem("Estilos do texto", "Limpar estilo"), "Limpar Formatação", { sendRichTextCommand("clear") { transformSel { stripUnicodeStyles(it) } } }, chevron = false)
+
+                    dropdownGrid.addView(ribbonSeparator(line))
+                    dropdownGrid.addView(ribbonListRow(
+                        title = "Mais Formatação", chevron = true, contentDescription = "Mais Formatação"
+                    ) { expandedRibbonSubpanel = "mais-formatacao"; renderExpandedRibbonPage() })
+                    dropdownGrid.addView(ribbonListRow(
+                        title = "Marcadores e numeração", chevron = true, contentDescription = "Marcadores e numeração"
+                    ) { expandedRibbonSubpanel = "marcadores"; renderExpandedRibbonPage() })
+
+                    // Segmentado de recuo (2 células reais) e alinhamento (3, sem justificar).
+                    fun segmentedRow(cells: List<Triple<String, String, () -> Unit>>) {
+                        val container = LinearLayout(this@SuperKeyboardService).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            background = GradientDrawable().apply {
+                                setColor(Color.TRANSPARENT)
+                                cornerRadius = dp(10).toFloat()
+                                setStroke(dp(1), line)
+                            }
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+                            ).apply { setMargins(dp(12), dp(6), dp(12), dp(6)) }
+                        }
+                        cells.forEachIndexed { index, (iconLabel, desc, action) ->
+                            val cell = LinearLayout(this@SuperKeyboardService).apply {
+                                gravity = Gravity.CENTER
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                                contentDescription = desc
+                                isClickable = true
+                                setOnClickListener { runExpandedRibbonAction(action) }
+                            }
+                            val drawable = ribbonIconDrawable(iconLabel, ink, dp(22))
+                            if (drawable != null) {
+                                cell.addView(ImageView(this@SuperKeyboardService).apply {
+                                    setImageDrawable(drawable)
+                                    scaleType = ImageView.ScaleType.CENTER
+                                    contentDescription = null
+                                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                            } else {
+                                cell.addView(TextView(this@SuperKeyboardService).apply {
+                                    text = iconLabel
+                                    textSize = 15f
+                                    setTextColor(ink)
+                                    gravity = Gravity.CENTER
+                                })
+                            }
+                            container.addView(cell)
+                            if (index < cells.lastIndex) {
+                                container.addView(View(this@SuperKeyboardService).apply {
+                                    layoutParams = LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT)
+                                    setBackgroundColor(line)
+                                })
+                            }
+                        }
+                        dropdownGrid.addView(container)
+                    }
+                    val indentGroup = groupByPrefix("Recuo & Organização")
+                    val decreaseIndent = indentGroup?.items?.firstOrNull { it.first.contains("Diminuir recuo") }
+                        ?: ("Diminuir recuo" to { applyParagraphCommand("outdent") { transformSel { it.lines().joinToString("\n") { line -> line.removePrefix("    ") } } } })
+                    val increaseIndent = indentGroup?.items?.firstOrNull { it.first.contains("Aumentar recuo") }
+                        ?: ("Aumentar recuo" to { applyParagraphCommand("indent") { commitText("    ") } })
+                    segmentedRow(listOf(
+                        Triple(decreaseIndent.first, "Diminuir recuo", decreaseIndent.second),
+                        Triple(increaseIndent.first, "Aumentar recuo", increaseIndent.second)
+                    ))
+                    val alignGroup = groupByPrefix("Alinhamento")
+                    fun alignItem(part: String, fallbackLabel: String, fallback: () -> Unit): Pair<String, () -> Unit> =
+                        alignGroup?.items?.firstOrNull { it.first.contains(part) } ?: (fallbackLabel to fallback)
+                    segmentedRow(listOf(
+                        alignItem("esquerda", "Alinhar à esquerda") { applyParagraphCommand("align", "left") { applyHtmlAlignment("left") } }
+                            .let { Triple(it.first, "Alinhar à esquerda", it.second) },
+                        alignItem("Centralizar", "Centralizar") { applyParagraphCommand("align", "center") { applyHtmlAlignment("center") } }
+                            .let { Triple(it.first, "Centralizar", it.second) },
+                        alignItem("direita", "Alinhar à direita") { applyParagraphCommand("align", "right") { applyHtmlAlignment("right") } }
+                            .let { Triple(it.first, "Alinhar à direita", it.second) }
+                    ))
+
+                    dropdownGrid.addView(ribbonSeparator(line))
+                    dropdownGrid.addView(ribbonListRow(
+                        title = "Formatação de Parágrafo", chevron = true, contentDescription = "Formatação de Parágrafo"
+                    ) { expandedRibbonSubpanel = "formatacao-paragrafo"; renderExpandedRibbonPage() })
+                    dropdownGrid.addView(ribbonListRow(
+                        title = "Estilos", chevron = true, contentDescription = "Estilos"
+                    ) { expandedRibbonSubpanel = "estilos"; renderExpandedRibbonPage() })
+                    dropdownGrid.addView(ribbonListRow(
+                        title = "Localizar", contentDescription = "Localizar e substituir"
+                    ) { runExpandedRibbonAction { showFindReplaceDialog() } })
+
+                    // Grupos restantes continuam alcançáveis em 1 toque (subpainel próprio).
+                    val consumedPrefixes = listOf(
+                        "Formatação rápida", "Estilos do texto", "Texto+", "Listas & Tarefas",
+                        "Recuo & Organização", "Alinhamento", "Espaçamento entre linhas",
+                        "Títulos de parágrafo", "Família tipográfica", "Cor",
+                        "Organização de linhas", "Estrutura e separação"
+                    )
+                    val remaining = groups.filter { group -> consumedPrefixes.none { group.title.startsWith(it) } }
+                    if (remaining.isNotEmpty()) {
+                        dropdownGrid.addView(ribbonSeparator(line))
+                        remaining.forEach { group ->
+                            val disabled = ribbonRichOnlyGroup(group.title) && !richTextHost
+                            dropdownGrid.addView(ribbonListRow(
+                                title = group.title.replace(" ▾", ""),
+                                iconView = ribbonRowIcon(group.title, emptySet(), ink),
+                                subtitle = if (disabled) "Requer editor rico" else null,
+                                chevron = true,
+                                enabled = !disabled,
+                                contentDescription = group.title.replace(" ▾", "")
+                            ) { expandedRibbonSubpanel = group.title; renderExpandedRibbonPage() })
+                        }
+                    }
+                } else {
+                    // Demais abas: uma linha por grupo atual.
+                    groups.forEach { group ->
+                        val disabled = ribbonRichOnlyGroup(group.title) && !richTextHost
+                        dropdownGrid.addView(ribbonListRow(
+                            title = group.title.replace(" ▾", ""),
+                            iconView = ribbonRowIcon(group.title, emptySet(), ink),
+                            subtitle = if (disabled) "Requer editor rico" else null,
+                            chevron = true,
+                            enabled = !disabled,
+                            contentDescription = group.title.replace(" ▾", "")
+                        ) { expandedRibbonSubpanel = group.title; renderExpandedRibbonPage() })
+                        dropdownGrid.addView(ribbonSeparator(line))
+                    }
+                    if (groups.isEmpty()) {
+                        dropdownGrid.addView(TextView(this).apply {
+                            text = "Use o modo de seleção ou navegação para ajustar a visualização do teclado."
+                            setTextColor(muted)
+                            textSize = 13f
+                            setPadding(dp(12), dp(18), dp(12), dp(18))
+                        })
+                    }
+                }
+            }
+            "marcadores" -> renderExpandedSubpanel(
+                tab, "Marcadores e numeração",
+                listOf(null to itemsTriples(listOf("Listas & Tarefas")))
+            )
+            "mais-formatacao" -> renderExpandedSubpanel(
+                tab, "Mais Formatação",
+                listOf(
+                    "Texto+" to itemsTriples(listOf("Texto+")),
+                    "Família do texto" to itemsTriples(listOf("Família tipográfica"))
+                )
+            )
+            "formatacao-paragrafo" -> renderExpandedSubpanel(
+                tab, "Formatação de Parágrafo",
+                listOf(
+                    "Alinhamento" to itemsTriples(listOf("Alinhamento")),
+                    "Recuo e organização" to itemsTriples(listOf("Recuo & Organização", "Organização de linhas")),
+                    "Espaçamento entre linhas" to itemsTriples(listOf("Espaçamento entre linhas")),
+                    "Títulos de parágrafo" to itemsTriples(listOf("Títulos de parágrafo", "Estrutura e separação"))
+                )
+            )
+            "estilos" -> renderExpandedSubpanel(
+                tab, "Estilos",
+                listOf(
+                    "Títulos de parágrafo" to itemsTriples(listOf("Títulos de parágrafo")),
+                    "Títulos e código" to itemsTriples(listOf("Títulos e código"))
+                )
+            )
+            else -> {
+                val group = groups.firstOrNull { it.title == subpanel }
+                if (group == null) {
+                    expandedRibbonSubpanel = null
+                    renderExpandedRibbonPage()
+                    return
+                }
+                val disabled = ribbonRichOnlyGroup(group.title) && !richTextHost
+                renderExpandedSubpanel(
+                    tab, group.title.replace(" ▾", ""),
+                    listOf(null to group.items.map { Triple(it.first, it.second, disabled) })
+                )
+            }
+        }
+
+        dropdownPanel.visibility = View.VISIBLE
+        enforceRibbonGeometry()
+        ribbonBody.requestLayout()
+        dropdownGrid.requestLayout()
+        ctxScroll.visibility = View.GONE
+        candidateScroll.visibility = View.GONE
+        tabsScroll.visibility = View.GONE
+        toolsScroll.visibility = View.INVISIBLE
+        keysContainer.visibility = View.INVISIBLE
+        extraToolbarRows.visibility = View.INVISIBLE
+    }
+
+    private fun openWordRibbonCategory(categoryId: String) {
+        val previousWordTabId = RibbonCommandCatalog.wordTabForCategory(activeRibbonCategory).id
+        activeRibbonCategory = categoryId
+        if (RibbonCommandCatalog.wordTabForCategory(categoryId).id != previousWordTabId) {
+            expandedRibbonSubpanel = null
+        }
+        activeRibbonPicker = ""
+        ribbonOptionScroll.visibility = View.GONE
+        ribbonPickerControls.visibility = View.GONE
+        prepareDropdownHeader(false)
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
+        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        val surface = if (light) Color.WHITE else Color.parseColor("#202127")
+        dropdownTitle.text = ""
+        dropdownGrid.removeAllViews()
+        dropdownPanel.setBackgroundColor(surface)
+        dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
+        dropdownTitle.setTextColor(ink)
+        ribbonCategorySelector.text = (
+            if (ribbonExpanded) RibbonCommandCatalog.wordTabLabel(activeRibbonCategory)
+            else ribbonCategoryLabel(activeRibbonCategory)
+            ) + if (ribbonCategoriesExpanded) " ▴" else " ▾"
+        ribbonCategorySelector.contentDescription =
+            (if (ribbonExpanded) "Selecionar aba: " else "Selecionar categoria: ") +
+                (if (ribbonExpanded) RibbonCommandCatalog.wordTabLabel(activeRibbonCategory)
+                else ribbonCategoryLabel(activeRibbonCategory))
+        ribbonFontSelector.text = "Aa  Fontes ▾"
+        ribbonSizeSelector.text = "↕  Tamanho ▾"
+        listOf(ribbonFontSelector, ribbonSizeSelector).forEach { selector ->
+            selector.setTextColor(ink)
+            selector.background = GradientDrawable().apply {
+                setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), line)
+            }
+        }
+        ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
+        ribbonOptionScroll.visibility = if (activeRibbonPicker.isNotEmpty()) View.VISIBLE else View.GONE
+        ribbonCategorySelector.bringToFront()
+        ribbonCommandsScroll.visibility = View.VISIBLE
+        ribbonCategoryScroll.setBackgroundColor(surface)
+        ribbonCategorySelector.bringToFront()
+        ribbonCategorySelector.setTextColor(
+            if (ribbonExpanded) Color.parseColor(if (light) "#2563EB" else "#7DD3FC") else ink
+        )
+        ribbonCategorySelector.background = GradientDrawable().apply {
+            setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
+            cornerRadius = dp(5).toFloat()
+            setStroke(dp(1), line)
+        }
+        ribbonCategoryRail.removeAllViews()
+        if (ribbonExpanded) {
+            (ribbonCategoryScroll.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.width = dp(216)
+                params.topMargin = dp(48)
+            }
+        }
+        // Expandido: menu vertical das abas estilo Word (ids internos intactos).
+        // Compacto: lista interna de categorias atual, sem mudança.
+        val railEntries: List<Triple<String, String, Boolean>> = if (ribbonExpanded) {
+            val activeTabId = RibbonCommandCatalog.wordTabForCategory(activeRibbonCategory).id
+            RibbonCommandCatalog.wordTabs.map { Triple(it.categoryIds.first(), it.label, it.id == activeTabId) }
+        } else {
+            listOf(
+                "texto" to "Texto",
+                "paragrafo" to "Parágrafo",
+                "blocos" to "Blocos",
+                "inserir" to "Inserir",
+                "conexoes" to "Conexões",
+                "markdown" to "Markdown",
+                "referencias" to "Referências",
+                "revisao" to "Revisão"
+            ).map { Triple(it.first, it.second, it.first == activeRibbonCategory) }
+        }
+        railEntries.forEach { (id, label, selected) ->
+            val categoryButton = makeBarBtn(
+                (if (selected) "✓ " else "") + label,
+                if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
+                ink
+            ) {
+                activeRibbonCategory = id
+                ribbonCategoriesExpanded = false
+                openWordRibbonCategory(id)
+            }.apply {
+                gravity = Gravity.CENTER_VERTICAL
+                textSize = 13f
+                setTypeface(null, Typeface.NORMAL)
+                maxLines = 1
+                minHeight = dp(34)
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(if (ribbonExpanded) 48 else 36)
+                ).apply {
+                    setMargins(dp(1), dp(1), dp(1), dp(1))
+                }
+            }
+            ribbonCategoryRail.addView(categoryButton)
+        }
+        val organizedGroups = ribbonGroupsForCategory(categoryId)
+
+        // Faixa expandida: lista estilo Word (a compacta continua nos tiles).
+        if (ribbonExpanded) {
+            renderExpandedRibbonPage()
+            return
         }
 
         if (organizedGroups.isEmpty()) {
@@ -9053,6 +9641,9 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun applyRichTextSize(sizePt: Int) {
+        // Último tamanho escolhido (exibido na Faixa; não é leitura do host).
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putInt("ribbon_last_size_pt_v1", sizePt).apply()
         if (!sendRichTextCommand("size_pt", sizePt.toString())) {
             Toast.makeText(
                 this,
