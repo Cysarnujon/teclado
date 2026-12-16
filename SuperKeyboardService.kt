@@ -11274,6 +11274,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
+        dismissAlternativeStrip()
         val metrics = resources.displayMetrics
         val desiredDiameter = minOf(dp(280), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
         val anchorScreen = IntArray(2)
