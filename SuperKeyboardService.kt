@@ -8161,7 +8161,7 @@ class SuperKeyboardService : InputMethodService() {
                         Triple("S", "Sublinhado", Typeface.BOLD),
                         Triple("S", "Riscado", Typeface.BOLD)
                     )
-                    formatCells.forEach { (glyph, style, typeface) ->
+                    formatCells.forEach { (glyph, style, faceStyle) ->
                         val extraFlags = when (style) {
                             "Sublinhado" -> Paint.UNDERLINE_TEXT_FLAG
                             "Riscado" -> Paint.STRIKE_THRU_TEXT_FLAG
@@ -8172,7 +8172,7 @@ class SuperKeyboardService : InputMethodService() {
                         formatRow.addView(TextView(this@SuperKeyboardService).apply {
                             text = glyph
                             textSize = 20f
-                            typeface = Typeface.create(Typeface.DEFAULT, typeface)
+                            typeface = Typeface.create(Typeface.DEFAULT, faceStyle)
                             if (extraFlags != 0) paintFlags = paintFlags or extraFlags
                             gravity = Gravity.CENTER
                             setTextColor(ink)
