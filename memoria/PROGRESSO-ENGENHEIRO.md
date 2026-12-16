@@ -26,7 +26,7 @@
 | 6 | Padronizar tamanhos do teclado | Concluído | `KeyboardKeyCatalog.kt:9-41`; `SuperKeyboardService.kt:1292,1306,1351-1357,5403,5419,5929,6174`; `tests/KeyboardLayoutRowsCatalogTest.kt:127-173` | `1ba9b7828288a2e5321bd433ba70d85916b293dc` | 49567993001 | success |
 | 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | Concluído | `UnexpectedGestureEngine.kt:58-77`; `SuperKeyboardService.kt:1422-1432,4059-4075`; `tests/UnexpectedGestureEngineTest.kt:33-72` | `06bff1ef0cd19890ef62e3d042702e80d290bf3f` (+ correção de teste `1c5c3bc91718ea27a0389a9c581028e3355c42e5`) | 49569064724 **failure** (1 teste, `ß`→`SS`) → corrigido em 49569484497 | success (após correção) |
 | 8 | Tipo B: glifos secundários nos cantos das teclas | Concluído | `UnexpectedGestureEngine.kt:79-86`; `SuperKeyboardService.kt:1277-1328,1387,1412-1418`; testes em commit seguinte | `d3ad4f812e120ac08e536bf551572090e9b902d8` | 49679416130 | success |
-| 9 | Editor de cantos customizáveis (Oficina) | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt` (prioridade/codec puros dos cantos); `SuperKeyboardService.kt` (campo `cornerShortcutOverrides`, carga onCreate/reload, `persistCornerShortcuts`, gesto/long-press/desenho efetivos, editor em `openWorkshopGestures`); `tests/UnexpectedGestureEngineTest.kt` | pendente (commit do editor) | pendente | pendente |
+| 9 | Editor de cantos customizáveis (Oficina) | Concluído | `UnexpectedGestureEngine.kt` (prioridade/codec puros dos cantos); `SuperKeyboardService.kt` (campo `cornerShortcutOverrides`, carga onCreate/reload, `persistCornerShortcuts`, gesto/long-press/desenho efetivos, editor em `openWorkshopGestures`); `tests/UnexpectedGestureEngineTest.kt` | `cc61f39d418550cca4f534793125917369964e0b` (+ correção de compilação `d8851845f46cd8606943f9dd6ed607160fa62cf1`) | 49680124699 **failure** (compile: 2 erros) → corrigido em 49680396226 | success (após correção) |
 
 ## Detalhes por item
 
@@ -139,6 +139,7 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Prioridade executada:** gesto diagonal consulta `resolveWithCornerOverrides` (custom primeiro; cardinal só mapa) pelo mesmo caminho de digitação; long-press usa `effectiveAlternatives` (custom no lugar do default da diagonal, sem duplicar); desenho usa `effectiveCornerGlyphs` (custom inclusive em canto sem default).
 - **Limitações conscientes:** editor só para letras A–Z (dígitos/pontuação fora — o gesto direcional só roda em teclas de letra da camada 0); bordas cardinais sem editor próprio; cantos inserem TEXTO (sem ações programáticas tipo Ctrl/Fn).
 - **Testes:** 5 casos novos em `tests/UnexpectedGestureEngineTest.kt` (prioridade só no canto certo, vazio→default, cantos não se misturam, custom sem default, efetivos p/ desenho/long-press, round-trip do codec c/ `|` e entradas corrompidas).
+- **CI:** commit `cc61f39` falhou na compilação (run 49680124699: `String.uppercaseChar` inexistente no seletor de letras + smart-cast do slot no codec); correção em `d885184`, run 49680396226 **verde**. Desenho (commit `d3ad4f8`, run 49679416130) verde de primeira.
 - Sem validação em dispositivo (digitar nos campos, gesto diagonal com custom, glifo após salvar — pendentes do teste do dono).
 
 
