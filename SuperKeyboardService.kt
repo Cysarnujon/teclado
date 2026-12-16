@@ -1500,18 +1500,10 @@ class SuperKeyboardService : InputMethodService() {
                     var longPressTriggered = false
                     var touchCancelled = false
                     val longPressAction = Runnable {
-                        // Letras usam o mesmo mapa do gesto direcional (fonte única no
-                        // engine); pontuação mantém suas alternativas próprias antigas.
-                        val alternatives = when (key) {
-                            "." -> listOf(",", "?", "!", "…")
-                            "," -> listOf(";", ":", "(", ")", "\"")
-                            "?" -> listOf("¿", "‽")
-                            "!" -> listOf("¡", "‼")
-                            "0" -> listOf("°", "º")
-                            else -> UnexpectedGestureEngine.longPressAlternativesFor(
-                                key, gestureShortcutOverrides, longPressShortcutOverrides
-                            )
-                        }
+                        // Fonte única: mapa do engine (+ overrides dos dois tipos).
+                        val alternatives = UnexpectedGestureEngine.longPressAlternativesFor(
+                            key, gestureShortcutOverrides, longPressShortcutOverrides
+                        )
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
                             showAlternativeStrip(btn, alternatives)
@@ -1533,11 +1525,14 @@ class SuperKeyboardService : InputMethodService() {
                                 longPressTriggered = false
                                 touchStartX = event.rawX
                                 touchStartY = event.rawY
-                                if (letterKey || key in listOf(".", ",", "?", "!", "0")) {
+                                if (letterKey || UnexpectedGestureEngine.hasAlternatives(key) ||
+                                    gestureShortcutOverrides.containsKey(key.lowercase()) ||
+                                    longPressShortcutOverrides.containsKey(key.lowercase())
+                                ) {
                                     repeatHandler.postDelayed(longPressAction, workshopGestureValue("long_press_ms").toLong())
                                 }
                                 if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
-                                if (letterKey && keyLayer == 0) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
+                                if (key.length == 1) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
@@ -1556,7 +1551,7 @@ class SuperKeyboardService : InputMethodService() {
                                         spaceLastX += if (delta < 0) -cursorStepPx * steps else cursorStepPx * steps
                                     }
                                 }
-                                if (letterKey && keyLayer == 0) {
+                                if (key.length == 1) {
                                     val last = swipePath.lastOrNull()
                                     if (last == null || kotlin.math.hypot((event.rawX-last.x).toDouble(),(event.rawY-last.y).toDouble()) > dp(12)) swipePath.add(PointF(event.rawX,event.rawY))
                                 }
@@ -1586,7 +1581,7 @@ class SuperKeyboardService : InputMethodService() {
                                 val distance = path.zipWithNext().sumOf { kotlin.math.hypot((it.second.x-it.first.x).toDouble(),(it.second.y-it.first.y).toDouble()) }
                                 val swiped = letterKey && keyLayer == 0 && path.size >= 4 &&
                                     distance > dp(workshopGestureValue("swipe_distance_dp"))
-                                val directionalAlternative = if (letterKey && keyLayer == 0 && path.size >= 2 && !swiped) {
+                                val directionalAlternative = if (key.length == 1 && path.size >= 2 && !swiped) {
                                     val first = path.first()
                                     val last = path.last()
                                     // 8 direções: override do dono (verbatim) vence o

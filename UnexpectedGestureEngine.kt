@@ -69,6 +69,70 @@ internal object UnexpectedGestureEngine {
         "T" to listOf("Ŧ", "Ţ", "Ť", "Þ"),
         "v" to listOf("ṽ", "ν", "ʋ"),
         "V" to listOf("Ṽ", "Ν", "Ʋ"),
+        // Dígitos: ↑ = símbolo shiftado clássico; ↗ = sobrescrito; ↘/↓ = fração,
+        // ordinal ou símbolo da família (só onde comum). Lista vazia = sem default.
+        "1" to listOf("!", "¹", "", "ª"),
+        "2" to listOf("@", "²", "", "½"),
+        "3" to listOf("#", "³", "", "⅓"),
+        "4" to listOf("$", "⁴", "", "¼"),
+        "5" to listOf("%", "⁵", "", "", "¢"),
+        "6" to listOf("^", "⁶", "", "⅙"),
+        "7" to listOf("&", "⁷"),
+        "8" to listOf("*", "⁸", "", "⅛"),
+        "9" to listOf("(", "⁹"),
+        "0" to listOf(")", "⁰", "", "°", "º"),
+        // Pontuação com conjunto que já existia no long-press (fonte única agora).
+        "." to listOf("…", ",", "?", "", "!"),
+        "," to listOf(";", ":", ")", "", "", "", "(", "\""),
+        "?" to listOf("", "¿", "", "", "", "", "", "‽"),
+        "!" to listOf("", "¡", "", "", "", "", "", "‼"),
+        // Símbolos das camadas 1/3/4: ↑ = variante da família; →/← = vizinhos
+        // na mesma fileira do catálogo (fechando o ciclo). Vazios = sem default.
+        "@" to listOf("", "", "#", "", "", "", "/"),
+        "#" to listOf("", "", "$", "", "", "", "@"),
+        "$" to listOf("", "", "_", "", "", "", "#"),
+        "_" to listOf("", "", "&", "", "", "", "$"),
+        "&" to listOf("", "", "-", "", "", "", "_"),
+        "-" to listOf("−", "", "+", "", "", "", "&"),
+        "+" to listOf("±", "", "(", "", "", "", "-"),
+        "(" to listOf("", "", ")", "", "", "", "+"),
+        ")" to listOf("", "", "/", "", "", "", "("),
+        "/" to listOf("÷", "", "\\", "", "", "", ")"),
+        "\\" to listOf("", "", "|", "", "", "", "/"),
+        "|" to listOf("", "", "•", "", "", "", "\\"),
+        "•" to listOf("", "", "√", "", "", "", "|"),
+        "√" to listOf("", "", "π", "", "", "", "•"),
+        "π" to listOf("", "", "÷", "", "", "", "√"),
+        "÷" to listOf("/", "", "×", "", "", "", "π"),
+        "×" to listOf("*", "", "¶", "", "", "", "÷"),
+        "¶" to listOf("", "", "∆", "", "", "", "×"),
+        "∆" to listOf("", "", "£", "", "", "", "¶"),
+        "£" to listOf("", "", "¢", "", "", "", "∆"),
+        "¢" to listOf("", "", "€", "", "", "", "£"),
+        "€" to listOf("", "", "¥", "", "", "", "¢"),
+        "¥" to listOf("", "", "^", "", "", "", "€"),
+        "^" to listOf("", "", "=", "", "", "", "¥"),
+        "°" to listOf("º", "", "{", "", "", "", "^"),
+        "=" to listOf("≠", "", "{", "", "", "", "°"),
+        "{" to listOf("", "", "}", "", "", "", "="),
+        "}" to listOf("", "", "\\", "", "", "", "{"),
+        "[" to listOf("", "", "]", "", "", "", "✓"),
+        "]" to listOf("", "", "", "", "", "", "["),
+        "%" to listOf("‰", "", "©"),
+        "©" to listOf("", "", "®", "", "", "", "%"),
+        "®" to listOf("", "", "™", "", "", "", "©"),
+        "™" to listOf("", "", "✓", "", "", "", "®"),
+        "✓" to listOf("", "", "[", "", "", "", "™"),
+        "~" to listOf("", "", "`", "", "", "", "∆"),
+        "`" to listOf("", "", "|", "", "", "", "~"),
+        "\"" to listOf("«", "", "»"),
+        "'" to listOf("\"", "", "", "", "", "", ";"),
+        ":" to listOf(";", "", "=", "", "", "", ""),
+        ";" to listOf(":", "", "", "", "", "", ":"),
+        "*" to listOf("•", "", "\"", "", "", "", "="),
+        "−" to listOf("-"),
+        "º" to listOf("°"),
+        "ª" to listOf("°"),
     )
 
     /** Alternativas da tecla (mesma fonte do gesto direcional), para o long-press e a ajuda. */
@@ -83,7 +147,9 @@ internal object UnexpectedGestureEngine {
      * na caixa atual do render (maiúsculas retornam variantes maiúsculas).
      */
     fun cornerGlyphsFor(key: String): List<Pair<Int, String>> =
-        alternatives[key].orEmpty().mapIndexed { direction, glyph -> direction to glyph }
+        alternatives[key].orEmpty().mapIndexedNotNull { direction, glyph ->
+            if (glyph.isBlank()) null else direction to glyph
+        }
 
     /**
      * Retorna null para movimentos curtos ou teclas sem alternativas.
@@ -240,7 +306,7 @@ internal object UnexpectedGestureEngine {
         if (hypot(dx.toDouble(), dy.toDouble()) < minDistancePx.toDouble()) return null
         val direction = directionIndex(dx, dy)
         customGlyphFor(key, direction, overrides)?.let { return it }
-        val glyph = alternatives[key]?.getOrNull(direction) ?: return null
+        val glyph = alternatives[key]?.getOrNull(direction)?.takeIf { it.isNotBlank() } ?: return null
         return if (uppercaseResult) glyph.replaceFirstChar { it.uppercaseChar() } else glyph
     }
 
@@ -250,7 +316,9 @@ internal object UnexpectedGestureEngine {
         overrides: Map<String, List<String>>
     ): List<Pair<Int, String>> {
         val result = sortedMapOf<Int, String>()
-        alternatives[key].orEmpty().forEachIndexed { direction, glyph -> result[direction] = glyph }
+        alternatives[key].orEmpty().forEachIndexed { direction, glyph ->
+            if (glyph.isNotBlank()) result[direction] = glyph
+        }
         for (direction in 0..7) {
             customGlyphFor(key, direction, overrides)?.let { result[direction] = it }
         }
@@ -263,27 +331,57 @@ internal object UnexpectedGestureEngine {
         overrides: Map<String, List<String>>
     ): List<String> =
         (0..7).mapNotNull { direction ->
-            customGlyphFor(key, direction, overrides) ?: alternatives[key]?.getOrNull(direction)
+            customGlyphFor(key, direction, overrides)
+                ?: alternatives[key]?.getOrNull(direction)?.takeIf { it.isNotBlank() }
         }
 
-    /** Codifica overrides v2 (slot = direção 0-7) no mesmo formato de StringSet do v1. */
+    /**
+     * Codifica overrides v2 (slot = direção 0-7) com prefixo de tamanho da
+     * chave: `"<tam>|<tecla>|<direção>|<texto>"` — suporta a tecla `|`.
+     */
     fun encodeDirectionOverrides(overrides: Map<String, List<String>>): Set<String> =
         overrides.flatMap { (key, directions) ->
-            if ('|' in key) emptyList()
+            val normalizedKey = key.lowercase()
+            if (normalizedKey.isEmpty()) emptyList()
             else directions.mapIndexedNotNull { direction, text ->
                 if (text.isBlank() || direction !in 0..7) null
-                else "${key.lowercase()}|$direction|$text"
+                else "${normalizedKey.length}|$normalizedKey|$direction|$text"
             }
         }.toSet()
 
-    /** Decodifica overrides v2; entradas corrompidas ou direção fora de 0..7 são ignoradas. */
+    /** Decodifica overrides v2 (prefixado ou clássico legado); corrompidos são ignorados. */
     fun decodeDirectionOverrides(entries: Set<String>?): Map<String, List<String>> {
         val result = mutableMapOf<String, MutableList<String>>()
+        fun put(key: String, direction: Int, text: String) {
+            if (key.isNotEmpty() && direction in 0..7 && text.isNotBlank()) {
+                result.getOrPut(key.lowercase()) { MutableList(DIRECTION_COUNT) { "" } }[direction] = text
+            }
+        }
         entries.orEmpty().forEach { entry ->
-            val parts = entry.split('|', limit = 3)
-            if (parts.size == 3 && parts[0].isNotEmpty() && parts[2].isNotBlank()) {
-                parts[1].toIntOrNull()?.takeIf { it in 0..7 }?.let { direction ->
-                    result.getOrPut(parts[0]) { MutableList(DIRECTION_COUNT) { "" } }[direction] = parts[2]
+            // Formato novo com prefixo de tamanho.
+            val firstPipe = entry.indexOf('|')
+            var decoded = false
+            if (firstPipe > 0) {
+                val keyLength = entry.substring(0, firstPipe).toIntOrNull()
+                if (keyLength != null && keyLength > 0) {
+                    val keyStart = firstPipe + 1
+                    val keyEnd = keyStart + keyLength
+                    if (keyEnd < entry.length && entry[keyEnd] == '|') {
+                        val parts = entry.substring(keyEnd + 1).split('|', limit = 2)
+                        if (parts.size == 2) {
+                            parts[0].toIntOrNull()?.let { direction ->
+                                put(entry.substring(keyStart, keyEnd), direction, parts[1])
+                                decoded = true
+                            }
+                        }
+                    }
+                }
+            }
+            if (!decoded) {
+                // Formato clássico "<tecla>|<direção>|<texto>" (gravado antes desta versão).
+                val parts = entry.split('|', limit = 3)
+                if (parts.size == 3) {
+                    parts[1].toIntOrNull()?.let { direction -> put(parts[0], direction, parts[2]) }
                 }
             }
         }

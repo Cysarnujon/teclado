@@ -32,8 +32,8 @@ class UnexpectedGestureEngineTest {
 
     @Test fun ignoresShortGesturesAndUnsupportedKeys() {
         assertNull(UnexpectedGestureEngine.resolve("a", 0f, 0f, 5f, 5f, 20f))
-        assertNull(UnexpectedGestureEngine.resolve("7", 0f, 0f, 50f, 0f, 20f))
-        assertNull(UnexpectedGestureEngine.resolve("7", 0f, 0f, 50f, 50f, 20f))
+        assertNull(UnexpectedGestureEngine.resolve("á", 0f, 0f, 50f, 0f, 20f))
+        assertNull(UnexpectedGestureEngine.resolve("á", 0f, 0f, 50f, 50f, 20f))
     }
 
     @Test fun completesPreviouslyMissingConsonants() {
@@ -103,7 +103,7 @@ class UnexpectedGestureEngineTest {
         assertEquals(0 to "Á", UnexpectedGestureEngine.cornerGlyphsFor("A").first())
         assertEquals(8, UnexpectedGestureEngine.cornerGlyphsFor("E").size)
         assertEquals(listOf(0 to "Ƒ"), UnexpectedGestureEngine.cornerGlyphsFor("F"))
-        listOf("7", " ", "?123", "ESPAÇO", "á", "⌫").forEach { key ->
+        listOf(" ", "?123", "ESPAÇO", "á", "⌫").forEach { key ->
             assertEquals("sem mapa p/ '$key'", emptyList<Pair<Int, String>>(), UnexpectedGestureEngine.cornerGlyphsFor(key))
         }
     }
@@ -331,6 +331,80 @@ class UnexpectedGestureEngineTest {
         assertEquals(
             listOf("x", "★", "ab", "É"),
             UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), longPressOverrides)
+        )
+    }
+
+    @Test fun digitDefaultsAreConsistentAcrossGestureDrawingAndLongPress() {
+        assertEquals(
+            listOf(0 to "!", 1 to "¹", 3 to "ª"),
+            UnexpectedGestureEngine.cornerGlyphsFor("1")
+        )
+        assertEquals("!", UnexpectedGestureEngine.resolveGestureValue("1", 0f, 0f, 0f, -50f, 20f, emptyMap(), uppercaseResult = false))
+        assertEquals(
+            listOf("!", "¹", "ª"),
+            UnexpectedGestureEngine.longPressAlternativesFor("1", emptyMap(), emptyMap())
+        )
+        val zeroLongPress = UnexpectedGestureEngine.longPressAlternativesFor("0", emptyMap(), emptyMap())
+        assertEquals(")", zeroLongPress.first())
+        assertEquals(true, zeroLongPress.containsAll(listOf("°", "º")))
+        ('0'..'9').forEach { digit ->
+            val key = digit.toString()
+            assertEquals("dígito $key sem mapa", true, UnexpectedGestureEngine.hasAlternatives(key))
+            assertEquals(
+                "gesto×long-press divergem p/ $key",
+                UnexpectedGestureEngine.effectiveGestureAlternatives(key, emptyMap()),
+                UnexpectedGestureEngine.longPressAlternativesFor(key, emptyMap(), emptyMap())
+            )
+        }
+    }
+
+    @Test fun symbolDefaultsMatchGestureDrawingAndLongPress() {
+        assertEquals("?", UnexpectedGestureEngine.resolveGestureValue(".", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
+        assertEquals(
+            setOf("…", ",", "?", "!"),
+            UnexpectedGestureEngine.longPressAlternativesFor(".", emptyMap(), emptyMap()).toSet()
+        )
+        assertEquals(
+            setOf(";", ":", "(", ")", "\""),
+            UnexpectedGestureEngine.longPressAlternativesFor(",", emptyMap(), emptyMap()).toSet()
+        )
+        assertEquals(
+            setOf("¿", "‽"),
+            UnexpectedGestureEngine.longPressAlternativesFor("?", emptyMap(), emptyMap()).toSet()
+        )
+        assertEquals(
+            setOf("¡", "‼"),
+            UnexpectedGestureEngine.longPressAlternativesFor("!", emptyMap(), emptyMap()).toSet()
+        )
+    }
+
+    @Test fun overridesWinOnDigitAndSymbolAndAccessKeysStayEmpty() {
+        val digitOverrides = mapOf("1" to listOf("★", "", "", "", "", "", "", ""))
+        assertEquals("★", UnexpectedGestureEngine.resolveGestureValue("1", 0f, 0f, 0f, -50f, 20f, digitOverrides, uppercaseResult = true))
+        assertEquals("★", UnexpectedGestureEngine.effectiveGlyphs("1", digitOverrides).toMap()[0])
+        assertEquals("★", UnexpectedGestureEngine.longPressAlternativesFor("1", digitOverrides, emptyMap()).first())
+
+        val symbolOverrides = mapOf("." to listOf("", "", "★", "", "", "", "", ""))
+        assertEquals("★", UnexpectedGestureEngine.resolveGestureValue(".", 0f, 0f, 50f, 0f, 20f, symbolOverrides, uppercaseResult = false))
+        assertEquals("…", UnexpectedGestureEngine.resolveGestureValue(".", 0f, 0f, 0f, -50f, 20f, symbolOverrides, uppercaseResult = false))
+
+        listOf("ESPAÇO", "⌫", "?123", "ABC", "↵", "⇧").forEach { key ->
+            assertEquals("acesso $key com glifos", emptyList<Pair<Int, String>>(), UnexpectedGestureEngine.effectiveGlyphs(key, emptyMap()))
+            assertNull(UnexpectedGestureEngine.resolveGestureValue(key, 0f, 0f, 0f, -50f, 20f, emptyMap(), uppercaseResult = false))
+        }
+    }
+
+    @Test fun directionCodecHandlesPipeKeyAndLegacyEntries() {
+        val overrides = mapOf("|" to listOf("§", "", "", "", "", "", "", ""), "a" to listOf("", "", "", "", "", "", "", "sol"))
+        val decoded = UnexpectedGestureEngine.decodeDirectionOverrides(
+            UnexpectedGestureEngine.encodeDirectionOverrides(overrides)
+        )
+        assertEquals(listOf("§", "", "", "", "", "", "", ""), decoded["|"])
+        assertEquals(listOf("", "", "", "", "", "", "", "sol"), decoded["a"])
+        // Formato clássico gravado antes continua legível.
+        assertEquals(
+            mapOf("a" to listOf("", "", "", "", "", "", "", "sol")),
+            UnexpectedGestureEngine.decodeDirectionOverrides(setOf("a|7|sol"))
         )
     }
 }
