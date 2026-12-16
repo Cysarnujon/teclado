@@ -43,7 +43,8 @@
 | 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | `2857455` (compile failure 49716493852 — sombreamento de `background`) corrigido no commit F2 `4a94e76` | 49716493852 **failure** → 49716803645 | success (após correção) |
 | 24 | F2 Cabeçalho da Faixa + cartão de fonte | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme` título 15sp bold, células 48×48 c/ pill, cartão fonte) | `4a94e76e10d6eb508cd0033fa334bf1a700c932f` | 49716803645 | success |
 | 25 | F3 Linhas/segmentados da Faixa (cápsula B/I/U, chips, pressionado sutil, separadores 54dp) | Concluído | `SuperKeyboardService.kt` (`ribbonListRow`/`ribbonRowIcon`/`ribbonSeparator`/`segmentedRow`, helpers de cor por tema) | `b351085648040fd257f98f48468d64a8f327564d` | 49717200565 | success |
-| 26 | PROFISSIONAL P0 — tokens/escala, elevações 2dp, raios de containers, espaçamentos | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`VisualSpacing`/`VisualRadius`/`VisualType`, `stateListBg`, elevações, paddings) | pendente (commit P0) | pendente | pendente |
+| 26 | PROFISSIONAL P0 — tokens/escala, elevações 2dp, raios de containers, espaçamentos | Concluído | `SuperKeyboardService.kt` (`VisualSpacing`/`VisualRadius`/`VisualType`, `stateListBg`, elevações, paddings) | `2ef9281` (compile failure 49721961381 — sobrecarga de `Typeface.create`) corrigido no commit P1 | 49721961381 **failure** → ver item 27 | success (após correção) |
+| 27 | PROFISSIONAL P1 — teclado 8dp/medium + glifos com clip/clamp | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`ShortcutKeyButton` clip cacheado + clamp por medida, escala de tecla) | pendente (commit P1) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -255,6 +256,11 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - Elevações unificadas em **2dp** (menus flutuantes, seletor, painel, popups de alternativas/seleção) — teclado/barra/linhas seguem 0.
 - Raios de containers principais → `R_PANEL` (12dp): `dpHead`, menus de categoria/opções/picker.
 - Espaçamentos da grade nos literais mapeados: container de teclas laterais/baixo p/ S1/S2 (topo mantido em 6dp — **divergência registrada**: a tabela pede 8dp, mas a altura do IME está congelada no +6dp já aceito; topo 8dp cresceria +2dp sem compensação aprovada), `dropdownPanel` 8/4, grid da Faixa 4, linhas da Faixa verticais 6→8dp.
-- Sem validação em dispositivo (sombra suave 2dp e respiros conferem nas capturas do dono).
+- Sem validação em dispositivo (sombra suave 2dp e respiros conferem nas capturas do dono). CI do commit `2ef9281` falhou na compilação (run 49721961381: sobrecarga inexistente de `Typeface.create` com peso) — correção (`"sans-serif"` como nome da família) segue neste commit da P1.
+
+### PROFISSIONAL P1 — teclado + glifos com clip (item 2 bloqueante do checklist)
+- Tecla: raio único **8dp** (`VisualRadius.KEY`, normal e pressionada), `includeFontPadding=false`, gravity CENTER, letra principal **17sp medium** (escala do usuário multiplicando), rótulos de acesso **13sp medium** incluindo o Enter (sai do grupo de letra), glifos ⇧/⇪ em 17sp medium, camada 4 a **24sp**.
+- Glifos de canto **nunca vazam**: `ShortcutKeyButton` ganha clip arredondado cacheado (`cornerClipPath` recalculado só em `onSizeChanged`, inset 2dp, raio KEY) aplicado antes de desenhar; posição clampada pela **medida do glifo** (`halfW`/`halfHeight` + S1 de respiro, mínimo S2 da borda) nos dois eixos; tamanho com piso de **8sp** e teto de 9sp; com `keyFontScale ≥ 170`, glifos centrais (0/4) caem para alpha 110.
+- Sem validação em dispositivo (item 2 do checklist §7: fonte do sistema 1,3× segurando `A` — glifos dentro da caixa arredondada, conferível só no aparelho).
 
 

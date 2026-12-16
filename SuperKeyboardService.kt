@@ -89,14 +89,14 @@ internal object VisualRadius {
 internal object VisualType {
     fun medium(): Typeface =
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            Typeface.create(Typeface.SANS_SERIF, 500, false)
+            Typeface.create("sans-serif", 500, false)
         } else {
             Typeface.DEFAULT_BOLD
         }
 
     fun semibold(): Typeface =
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            Typeface.create(Typeface.SANS_SERIF, 600, false)
+            Typeface.create("sans-serif", 600, false)
         } else {
             Typeface.BOLD
         }
@@ -1481,6 +1481,22 @@ class SuperKeyboardService : InputMethodService() {
             typeface = Typeface.DEFAULT
         }
 
+        /** Clip arredondado da tecla (inset 2dp), cacheado e refeito só no resize. */
+        private var cornerClipPath: Path? = null
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val inset = dp(2).toFloat()
+            cornerClipPath = Path().apply {
+                addRoundRect(
+                    inset, inset,
+                    (w - inset).coerceAtLeast(inset), (h - inset).coerceAtLeast(inset),
+                    dp(VisualRadius.KEY).toFloat(), dp(VisualRadius.KEY).toFloat(),
+                    Path.Direction.CW
+                )
+            }
+        }
+
         fun configureCornerPaint(color: Int, sizeSp: Float) {
             cornerPaint.color = color
             cornerPaint.alpha = 165 // ~65% da cor do texto principal
@@ -1493,23 +1509,41 @@ class SuperKeyboardService : InputMethodService() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (cornerGlyphs.isEmpty()) return
-            val padX = dp(5).toFloat()
-            val metrics = cornerPaint.fontMetrics
-            val topBaseline = dp(3).toFloat() - metrics.ascent
-            val bottomBaseline = height - dp(3).toFloat() + metrics.descent
-            val centerBaseline = height / 2f - (metrics.ascent + metrics.descent) / 2f
-            cornerGlyphs.forEach { (direction, glyph) ->
-                val x = when (direction) {
-                    1, 2, 3 -> width - padX
-                    5, 6, 7 -> padX
-                    else -> width / 2f
+            // Glifos nunca vazam da caixa arredondada da tecla.
+            val clip = cornerClipPath
+            val savedState = if (clip != null) {
+                val state = canvas.save()
+                canvas.clipPath(clip)
+                state
+            } else -1
+            try {
+                val padX = dp(5).toFloat()
+                val metrics = cornerPaint.fontMetrics
+                val halfHeight = (metrics.descent - metrics.ascent) / 2f
+                cornerGlyphs.forEach { (direction, glyph) ->
+                    // Fonte grande do app: glifos de centro mais discretos.
+                    cornerPaint.alpha = if (keyFontScale >= 170 && (direction == 0 || direction == 4)) 110 else 165
+                    val halfW = cornerPaint.measureText(glyph) / 2f
+                    val insetX = maxOf(dp(VisualSpacing.S2).toFloat(), halfW + dp(VisualSpacing.S1).toFloat())
+                    val desiredX = when (direction) {
+                        1, 2, 3 -> width - padX
+                        5, 6, 7 -> padX
+                        else -> width / 2f
+                    }
+                    val x = desiredX.coerceIn(insetX, (width - insetX).coerceAtLeast(insetX))
+                    val desiredCenterY = when (direction) {
+                        0, 1, 7 -> dp(3).toFloat() + halfHeight
+                        3, 4, 5 -> height - dp(3).toFloat() - halfHeight
+                        else -> height / 2f
+                    }
+                    val insetY = maxOf(dp(VisualSpacing.S2).toFloat(), halfHeight + dp(VisualSpacing.S1).toFloat())
+                    val centerY = desiredCenterY.coerceIn(insetY, (height - insetY).coerceAtLeast(insetY))
+                    val baseline = centerY - (metrics.ascent + metrics.descent) / 2f
+                    canvas.drawText(glyph, x, baseline, cornerPaint)
                 }
-                val y = when (direction) {
-                    0, 1, 7 -> topBaseline
-                    3, 4, 5 -> bottomBaseline
-                    else -> centerBaseline
-                }
-                canvas.drawText(glyph, x, y, cornerPaint)
+                cornerPaint.alpha = 165
+            } finally {
+                if (savedState >= 0) canvas.restoreToCount(savedState)
             }
         }
     }
@@ -1598,18 +1632,21 @@ class SuperKeyboardService : InputMethodService() {
                     setTextColor(textColor)
                     val baseFontSize = when {
                         // Exceção da grade calculada: dígitos maiores na camada 4.
-                        keyLayer == 4 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 27f
-                        // Rótulos textuais de acesso (inclui "123") em tamanho único.
-                        key == "ESPAÇO" || key == "?123" || key == "123" || key == "ABC" || key == "1234" || key == "!?#" -> 12f
-                        else -> 16f
+                        keyLayer == 4 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 24f
+                        // Rótulos textuais de acesso (inclui "123" e o Enter) em tamanho único.
+                        key == "ESPAÇO" || key == "?123" || key == "123" || key == "ABC" || key == "1234" || key == "!?#" || key == "↵" -> 13f
+                        else -> 17f
                     }
                     textSize = baseFontSize * keyFontScale / 100f
+                    typeface = VisualType.medium()
+                    includeFontPadding = false
+                    gravity = Gravity.CENTER
                     // Glifos secundários do mesmo mapa do gesto (vazio sem mapa);
-                    // tamanho nunca maior que metade da letra principal (máx. 9sp).
+                    // tamanho com piso de 8sp e teto de 9sp sobre a escala do app.
                     cornerGlyphs = UnexpectedGestureEngine.effectiveGlyphs(key, gestureShortcutOverrides)
                     configureCornerPaint(
                         textColor,
-                        (baseFontSize * keyFontScale / 100f * 0.5f).coerceAtMost(9f)
+                        (baseFontSize * keyFontScale / 100f * 0.5f).coerceIn(8f, 9f)
                     )
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
@@ -1631,7 +1668,7 @@ class SuperKeyboardService : InputMethodService() {
                     } else {
                         GradientDrawable().apply { setColor(keyStartColor) }
                     }
-                    val keyRadius = dp(6).toFloat()
+                    val keyRadius = dp(VisualRadius.KEY).toFloat()
                     keyDrawable.cornerRadius = keyRadius
                     val outline = customPaletteComponents["Contorno das teclas"]
                     if (!outline.isNullOrBlank()) runCatching { keyDrawable.setStroke(dp(1), Color.parseColor(outline)) }
