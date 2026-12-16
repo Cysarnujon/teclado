@@ -4480,7 +4480,7 @@ class SuperKeyboardService : InputMethodService() {
             openShortcutEditorDialog()
         }
         fun refreshEditButtonLabel() {
-            (editShortcutsButton.getChildAt(0) as? TextView)?.text =
+            ((editShortcutsButton as? ViewGroup)?.getChildAt(0) as? TextView)?.text =
                 "Editar atalhos de '${selectedShortcutKey.uppercase()}'"
         }
         val letterRow = LinearLayout(this).apply {
@@ -9845,17 +9845,19 @@ class SuperKeyboardService : InputMethodService() {
         row.measure(View.MeasureSpec.makeMeasureSpec(screenWidth, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(dp(56), View.MeasureSpec.AT_MOST))
         val popupWidth = row.measuredWidth.coerceAtMost(screenWidth - dp(8)).coerceAtLeast(dp(48))
         popup.width = popupWidth
-        // Ancoragem manual acima da tecla: centralizada nela e clampada às
-        // bordas da tela (o popup flutuante de seleção usa o mesmo padrão) —
-        // teclas das pontas e a fileira de cima ficam por cima, sem cortar.
+        // Ancoragem direta à tecla (mecanismo original): offsets calculados do
+        // clamp já testado — centralizado na tecla, preso às bordas da tela e
+        // acima dela. (showAtLocation com coordenadas de tela nascia fora da
+        // janela do IME; não reutilizar.)
         val popupHeight = dp(48)
         val anchorLocation = IntArray(2)
         anchor.getLocationOnScreen(anchorLocation)
-        val popupX = WorkshopGesturePolicy.clampPopupX(
+        val desiredX = WorkshopGesturePolicy.clampPopupX(
             anchorLocation[0] + anchor.width / 2, popupWidth, screenWidth
         )
-        val popupY = anchorLocation[1] - popupHeight - dp(6)
-        popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, popupX, popupY)
+        val xoff = desiredX - anchorLocation[0]
+        val yoff = -(anchor.height + popupHeight + dp(6))
+        popup.showAsDropDown(anchor, xoff, yoff, Gravity.TOP or Gravity.START)
         row.post {
             activeAlternativeBounds = activeAlternativeViews.map { item ->
                 val p = IntArray(2)

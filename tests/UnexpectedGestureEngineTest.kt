@@ -407,4 +407,15 @@ class UnexpectedGestureEngineTest {
             UnexpectedGestureEngine.decodeDirectionOverrides(setOf("a|7|sol"))
         )
     }
+
+    @Test fun longPressPopupHasAccentsForVowelsInBothCases() {
+        val lower = UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), emptyMap())
+        assertEquals(true, lower.containsAll(listOf("á", "à", "â", "ã", "ä")))
+        val upper = UnexpectedGestureEngine.longPressAlternativesFor("A", emptyMap(), emptyMap())
+        assertEquals(true, upper.containsAll(listOf("Á", "À", "Â", "Ã", "Ä")))
+        listOf("e", "i", "o", "u", "c").forEach { key ->
+            assertEquals(false, UnexpectedGestureEngine.longPressAlternativesFor(key, emptyMap(), emptyMap()).isEmpty())
+            assertEquals(false, UnexpectedGestureEngine.longPressAlternativesFor(key.uppercase(), emptyMap(), emptyMap()).isEmpty())
+        }
+    }
 }
