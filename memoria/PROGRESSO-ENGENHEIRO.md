@@ -46,7 +46,8 @@
 | 26 | PROFISSIONAL P0 — tokens/escala, elevações 2dp, raios de containers, espaçamentos | Concluído | `SuperKeyboardService.kt` (`VisualSpacing`/`VisualRadius`/`VisualType`, `stateListBg`, elevações, paddings) | `2ef9281` (compile failure 49721961381 — sobrecarga de `Typeface.create`) corrigido no commit P1 | 49721961381 **failure** → ver item 27 | success (após correção) |
 | 27 | PROFISSIONAL P1 — teclado 8dp/medium + glifos com clip/clamp | Concluído | `SuperKeyboardService.kt` (`ShortcutKeyButton` clip cacheado + clamp por medida, escala de tecla) | `ccc9bb3` (compile failure 49722207683 — `Typeface.create` c/ peso) corrigido no commit P2 | 49722207683 **failure** → ver item 28 | success (após correção) |
 | 28 | PROFISSIONAL P2 — barra stadium/medium + sugestões integradas | Concluído | `SuperKeyboardService.kt` (`renderToolsRow` pill 24dp/medium+tracking/labelColor Cinza; `renderSuggestionsNow` itens de texto c/ hairlines) | `1a5183b143b8bfb7a69930832370a0a874f20a7b` | 49722808300 | success |
-| 29 | PROFISSIONAL P3 — Faixa + iconografia mono (stroke proporcional, sparkle, faixa, Copiados→copy, emoji fora) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`ribbonIconDrawable`, `ribbonRowIcon`, título 16sp semibold); `RibbonCommandCatalog.kt` (kind copiados) | pendente (commit P3) | pendente | pendente |
+| 29 | PROFISSIONAL P3 — Faixa + iconografia mono (stroke proporcional, sparkle, faixa, Copiados→copy, emoji fora) | Concluído | `SuperKeyboardService.kt` (`ribbonIconDrawable`, `ribbonRowIcon`, título 16sp semibold); `RibbonCommandCatalog.kt` (kind copiados) | `9ee9b88a5230978dcbe1416c5253e5e3730c21ec` | 49723464028 | success |
+| 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | pendente (commit P4) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -276,5 +277,13 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Emoji fora do chrome:** fallback de `ribbonRowIcon` sem glifo-emoji (marcador `•` dentro do chip), prefixo 🛠 fora dos títulos da Oficina, headings da Central sem emoji (“Biblioteca de emojis”, “Histórico local de textos”) e abas do painel de caracteres sem prefixo — rótulos de comando (ids/dedup) intactos. Emoji fica só como conteúdo (painel de caracteres) e nas teclas 😀/🌐.
 - **Chip/raios:** chip de ícone com raio `R_CHIP` (8dp); inset de pressionado das linhas 6→4dp (S1); título da aba em **16sp semibold** (helper) no modo Faixa.
 - Sem validação em dispositivo (capturas do topo/Página Inicial/submenu nos dois temas — pendentes do dono).
+
+### PROFISSIONAL P4 — painéis/Oficina tokenizados (trava do editor respeitada)
+- **Header padrão:** `dropdownTitle` em **16sp semibold** via helper no `refreshDropdownHeaderTheme` (ponto único); fechar vira **ghost** nos painéis (transparente, ✕ 16sp muted, pill de pressionado) — o quadrado vermelho sólido saiu do slot END fora da Faixa; na Faixa o pill já existia.
+- **Editor de atalhos:** estrutura em `AlertDialog` separado **mantida** (trava do supervisor — inline full-screen e diálogo branco interrompido já provados no aparelho; nada de página inline). Só restyle: janela na superfície do tema (raio `R_PANEL`), campos com fundo tokenizado `ribbonCell` + stroke do separador, texto/hint nos tokens ink/muted, altura 48dp, padding horizontal S3; **Salvar** accent sólido com o par validado do tema, **Cancelar** ghost. Persistência/commit/reversão intactos.
+- **Cartões da Oficina (`workshopButton`):** raio `R_PANEL`, preenchimento `ribbonCell`, hairline do separador, padding 16/12, margens S1, título **15sp semibold**, detalhe **12sp muted** do tema (sem cinzas crus).
+- **Sliders de Gestos** tintados com o accent do tema (progresso + thumb); **chips A–Z** do seletor com célula do tema/raio `R_CHIP`, selecionado accent sólido com texto do par validado, 15sp semibold, altura 48dp.
+- **Destrutivos:** os três “✕” sólidos (lista do Tipo 1, snippets e copiados da Central) viraram **“Remover” ghost** em texto vermelho do tema (13sp medium, 40dp, mín. 72dp, sólido destrutivo+branco ao pressionar) via helper único `styleDestructiveGhost`.
+- Sem validação em dispositivo (capturas: editor refeito visualmente, Oficina/Gestos, fechar ghost — pendentes do dono; Issue #10 segue registrada).
 
 

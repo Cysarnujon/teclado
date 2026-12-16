@@ -797,6 +797,8 @@ class SuperKeyboardService : InputMethodService() {
             cornerRadius = dp(VisualRadius.PANEL).toFloat()
         }
         dropdownTitle.setTextColor(if (light) Color.parseColor("#202124") else Color.WHITE)
+        dropdownTitle.textSize = 16f
+        dropdownTitle.typeface = VisualType.semibold()
         dropdownPanel.setBackgroundColor(
             when {
                 keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
@@ -907,10 +909,26 @@ class SuperKeyboardService : InputMethodService() {
                     ribbonUndoButton.background = pillBackground()
                     ribbonRedoButton.background = pillBackground()
                     ribbonCloseButton.background = pillBackground()
+                    ribbonCloseButton.setTextColor(
+                        if (headerLight) Color.parseColor("#202124") else Color.WHITE
+                    )
                 } else {
                     ribbonUndoButton.background = solidBackground("#292C33")
                     ribbonRedoButton.background = solidBackground("#292C33")
-                    ribbonCloseButton.background = solidBackground("#7F1D1D")
+                    // Fechar ghost nos painéis: transparente, ✕ muted, pill ao pressionar.
+                    ribbonCloseButton.background = stateListBg(
+                        normal = Color.TRANSPARENT,
+                        pressed = ribbonPressedSoftColor(),
+                        radiusDp = VisualRadius.PANEL
+                    )
+                    ribbonCloseButton.setTextColor(
+                        when {
+                            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+                            headerLight -> Color.parseColor("#5F6368")
+                            else -> Color.parseColor("#B8BBC3")
+                        }
+                    )
+                    ribbonCloseButton.textSize = 16f
                 }
             }
             dpHead.requestLayout()
@@ -3681,13 +3699,14 @@ class SuperKeyboardService : InputMethodService() {
                                 setMargins(dp(4), dp(2), dp(2), dp(2))
                             }
                         })
-                        row.addView(makeBarBtn("✕", "#7F1D1D") {
+                        row.addView(makeBarBtn("Remover", "#00000000") {
                             val updated = snippetPrefs.getStringSet("floating_saved_snippets_v1", emptySet()).orEmpty().toMutableSet()
                             updated.remove(snippet)
                             snippetPrefs.edit().putStringSet("floating_saved_snippets_v1", updated).apply()
                             showMediaHub("Textos")
                         }.apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            styleDestructiveGhost(this)
+                            layoutParams = LinearLayout.LayoutParams(dp(72), dp(40)).apply {
                                 setMargins(dp(2), dp(2), dp(4), dp(2))
                             }
                         })
@@ -3772,7 +3791,7 @@ class SuperKeyboardService : InputMethodService() {
                                 setMargins(dp(1), dp(2), dp(1), dp(2))
                             }
                         })
-                        row.addView(makeBarBtn("✕", "#7F1D1D") {
+                        row.addView(makeBarBtn("Remover", "#00000000") {
                             val remaining = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }
                                 .filter { it.isNotBlank() && it != value }
                             val edit = prefs.edit()
@@ -3784,7 +3803,8 @@ class SuperKeyboardService : InputMethodService() {
                             edit.apply()
                             showMediaHub("Copiados")
                         }.apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            styleDestructiveGhost(this)
+                            layoutParams = LinearLayout.LayoutParams(dp(72), dp(40)).apply {
                                 setMargins(dp(1), dp(2), dp(4), dp(2))
                             }
                         })
@@ -4161,21 +4181,39 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun workshopButton(label: String, detail: String = "", action: (() -> Unit)? = null): View {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val muted = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+            light -> Color.parseColor("#5F6368")
+            else -> Color.parseColor("#B8BBC3")
+        }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(VisualSpacing.S4), dp(VisualSpacing.S3), dp(VisualSpacing.S4), dp(VisualSpacing.S3))
             background = GradientDrawable().apply {
-                setColor(if (light) Color.WHITE else Color.parseColor("#292C33"))
-                cornerRadius = dp(9).toFloat()
-                setStroke(dp(1), if (light) Color.parseColor("#D8DEE8") else Color.parseColor("#454B57"))
+                setColor(ribbonCellColor())
+                cornerRadius = dp(VisualRadius.PANEL).toFloat()
+                setStroke(
+                    dp(1),
+                    when {
+                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
+                        light -> Color.parseColor("#DADCE0")
+                        else -> Color.parseColor("#41444D")
+                    }
+                )
             }
             addView(TextView(this@SuperKeyboardService).apply {
-                text = label; textSize = 14f; setTypeface(null, Typeface.BOLD)
-                setTextColor(if (light) Color.parseColor("#202124") else Color.WHITE)
+                text = label; textSize = 15f; typeface = VisualType.semibold()
+                setTextColor(
+                    when {
+                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+                        light -> Color.parseColor("#202124")
+                        else -> Color.WHITE
+                    }
+                )
             })
             if (detail.isNotBlank()) addView(TextView(this@SuperKeyboardService).apply {
-                text = detail; textSize = 11f
-                setTextColor(if (light) Color.DKGRAY else Color.LTGRAY)
+                text = detail; textSize = 12f
+                setTextColor(muted)
                 setPadding(0, dp(3), 0, 0)
             })
             val actionable = WorkshopActionPolicy.isActionable(action)
@@ -4183,7 +4221,7 @@ class SuperKeyboardService : InputMethodService() {
             isFocusable = actionable
             action?.let { callback -> setOnClickListener { runWorkshopAction(label, callback) } }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+                .apply { setMargins(dp(VisualSpacing.S1), dp(VisualSpacing.S1), dp(VisualSpacing.S1), dp(VisualSpacing.S1)) }
         }
     }
 
@@ -4482,6 +4520,9 @@ class SuperKeyboardService : InputMethodService() {
             val seek = SeekBar(this).apply {
                 this.max = ((max - min) / step).coerceAtLeast(1)
                 progress = ((current - min) / step).coerceIn(0, this.max)
+                val accentList = android.content.res.ColorStateList.valueOf(ribbonAccentColor())
+                progressTintList = accentList
+                thumbTintList = accentList
                 setPadding(dp(8), 0, dp(8), 0)
             }
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -4590,12 +4631,11 @@ class SuperKeyboardService : InputMethodService() {
                     textSize = 16f
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
-                row.addView(makeBarBtn("✕", "#7F1D1D") {
+                row.addView(makeBarBtn("Remover", "#00000000") {
                     saveLongPressList(currentLongPressList().apply { removeAt(index) })
                 }.apply {
-                    minHeight = dp(42)
-                    minWidth = dp(42)
-                    layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+                    styleDestructiveGhost(this)
+                    layoutParams = LinearLayout.LayoutParams(dp(72), dp(40))
                 })
                 longPressListContainer.addView(row)
             }
@@ -4607,6 +4647,29 @@ class SuperKeyboardService : InputMethodService() {
          */
         fun openShortcutEditorDialog() {
             val key = selectedShortcutKey
+            val dialogLight = keyboardTheme == "Claro" || keyboardTheme == "Google"
+            val fieldInk = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+                dialogLight -> Color.parseColor("#202124")
+                else -> Color.WHITE
+            }
+            val fieldHint = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+                dialogLight -> Color.parseColor("#5F6368")
+                else -> Color.parseColor("#B8BBC3")
+            }
+            fun tokenFieldBackground(): GradientDrawable = GradientDrawable().apply {
+                setColor(ribbonCellColor())
+                cornerRadius = dp(VisualRadius.PANEL).toFloat()
+                setStroke(
+                    dp(1),
+                    when {
+                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
+                        dialogLight -> Color.parseColor("#DADCE0")
+                        else -> Color.parseColor("#41444D")
+                    }
+                )
+            }
             val content = LinearLayout(this@SuperKeyboardService).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -4633,9 +4696,12 @@ class SuperKeyboardService : InputMethodService() {
                         isFocusable = true
                         isFocusableInTouchMode = true
                         textSize = 16f
-                        minHeight = dp(42)
+                        minHeight = dp(48)
                         filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-                        setPadding(dp(8), dp(6), dp(8), dp(6))
+                        setPadding(dp(VisualSpacing.S3), dp(6), dp(VisualSpacing.S3), dp(6))
+                        background = tokenFieldBackground()
+                        setTextColor(fieldInk)
+                        setHintTextColor(fieldHint)
                         setText(gestureShortcutOverrides[key]?.getOrNull(direction).orEmpty())
                         hint = defaultDirectionHint(key, direction)
                         setSelection(text.length)
@@ -4663,9 +4729,12 @@ class SuperKeyboardService : InputMethodService() {
                 isFocusable = true
                 isFocusableInTouchMode = true
                 textSize = 16f
-                minHeight = dp(42)
+                minHeight = dp(48)
                 filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setPadding(dp(VisualSpacing.S3), dp(6), dp(VisualSpacing.S3), dp(6))
+                background = tokenFieldBackground()
+                setTextColor(fieldInk)
+                setHintTextColor(fieldHint)
                 setOnFocusChangeListener { v, hasFocus ->
                     if (hasFocus) {
                         (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
@@ -4715,15 +4784,52 @@ class SuperKeyboardService : InputMethodService() {
                     refreshKeyboardAfterCornerChange()
                     refreshLongPressEditorList()
                 }
-                .show()
+                .show().also { dialog ->
+                    // Restyle tokenizado: superfície do tema (nada de branco de plataforma).
+                    dialog.window?.setBackgroundDrawable(
+                        GradientDrawable().apply {
+                            setColor(
+                                when {
+                                    keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+                                    dialogLight -> Color.WHITE
+                                    else -> Color.parseColor("#202127")
+                                }
+                            )
+                            cornerRadius = dp(VisualRadius.PANEL).toFloat()
+                        }
+                    )
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+                        background = GradientDrawable().apply {
+                            setColor(ribbonAccentColor())
+                            cornerRadius = dp(VisualRadius.PANEL).toFloat()
+                        }
+                        setTextColor(ribbonAccentTextColor())
+                    }
+                    dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.apply {
+                        background = GradientDrawable().apply {
+                            setColor(Color.TRANSPARENT)
+                            cornerRadius = dp(VisualRadius.PANEL).toFloat()
+                        }
+                        setTextColor(fieldInk)
+                    }
+                }
         }
         val letterButtons = mutableListOf<Pair<String, Button>>()
         fun refreshLetterButtons() {
             letterButtons.forEach { (letter, button) ->
+                val selected = letter == selectedShortcutKey
                 button.background = GradientDrawable().apply {
-                    setColor(Color.parseColor(if (letter == selectedShortcutKey) "#2563EB" else "#292C33"))
-                    cornerRadius = dp(11).toFloat()
+                    setColor(if (selected) ribbonAccentColor() else ribbonCellColor())
+                    cornerRadius = dp(VisualRadius.CHIP).toFloat()
                 }
+                button.setTextColor(
+                    if (selected) ribbonAccentTextColor()
+                    else when {
+                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+                        keyboardTheme == "Claro" || keyboardTheme == "Google" -> Color.parseColor("#202124")
+                        else -> Color.WHITE
+                    }
+                )
             }
         }
         val editShortcutsButton = workshopButton("Editar atalhos de 'A'", "8 direções e novo item ao segurar") {
@@ -4766,9 +4872,11 @@ class SuperKeyboardService : InputMethodService() {
                 refreshEditButtonLabel()
                 refreshLongPressEditorList()
             }.apply {
-                minHeight = dp(42)
+                textSize = 15f
+                typeface = VisualType.semibold()
+                minHeight = dp(48)
                 minWidth = dp(42)
-                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(dp(2), 0, dp(2), 0) }
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(48)).apply { setMargins(dp(2), 0, dp(2), 0) }
             }
             letterButtons.add(key to chip)
             letterRow.addView(chip)
@@ -11026,6 +11134,28 @@ class SuperKeyboardService : InputMethodService() {
             setMargins(0, 0, dp(4), 0)
         }
         setOnClickListener { onClick() }
+    }
+
+    /** Botão destrutivo ghost: texto “Remover” vermelho discreto, sólido só ao pressionar. */
+    private fun styleDestructiveGhost(button: Button) {
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val destructive = Color.parseColor(if (light) "#DC2626" else "#F87171")
+        button.background = stateListBg(
+            normal = Color.TRANSPARENT,
+            pressed = Color.parseColor("#DC2626"),
+            radiusDp = VisualRadius.PANEL
+        )
+        button.setTextColor(
+            android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+                intArrayOf(Color.WHITE, destructive)
+            )
+        )
+        button.text = "Remover"
+        button.textSize = 13f
+        button.typeface = VisualType.medium()
+        button.minHeight = dp(40)
+        button.minWidth = dp(72)
     }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
