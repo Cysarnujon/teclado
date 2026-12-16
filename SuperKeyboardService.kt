@@ -176,7 +176,7 @@ class SuperKeyboardService : InputMethodService() {
     private var shiftState = 1 // 0=minúscula, 1=shift 1 letra, 2=caps lock
     private var keyboardLayout = "QWERTY"
     private var keyboardLanguage = "Português"
-    private var keyboardTheme = "Claro"
+    private var keyboardTheme = "CinzaEscuro"
     private val customKeyColors = mutableMapOf<String, String>()
     private val customPaletteComponents = mutableMapOf<String, String>()
     private var customKeyboardBackground = ""
@@ -326,7 +326,7 @@ class SuperKeyboardService : InputMethodService() {
             }
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
-        keyboardTheme = prefs.getString("theme", "Claro") ?: "Claro"
+        keyboardTheme = prefs.getString("theme", "CinzaEscuro") ?: "CinzaEscuro"
         customKeyboardBackground = prefs.getString("custom_keyboard_background", "") ?: ""
         customKeyboardTextColor = prefs.getString("custom_keyboard_text", "") ?: ""
         paletteGradientEnabled = prefs.getBoolean("palette_gradient_enabled", false)
@@ -518,7 +518,7 @@ class SuperKeyboardService : InputMethodService() {
         ))
         ribbonCloseButton = closeRibbonButton
         // Desfazer/refazer do topo da Faixa expandida (mesmos atalhos atuais).
-        ribbonRedoButton = makeBarBtn("↷", "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Y) }.apply {
+        ribbonRedoButton = makeBarBtn("↷", if (keyboardTheme == "CinzaEscuro") "#2E3238" else "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Y) }.apply {
             contentDescription = "Refazer"
             visibility = View.GONE
             textSize = 17f
@@ -528,7 +528,7 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(ribbonRedoButton, FrameLayout.LayoutParams(
             dp(40), dp(38), Gravity.RIGHT or Gravity.CENTER_VERTICAL
         ).apply { rightMargin = dp(44) })
-        ribbonUndoButton = makeBarBtn("↶", "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Z) }.apply {
+        ribbonUndoButton = makeBarBtn("↶", if (keyboardTheme == "CinzaEscuro") "#2E3238" else "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Z) }.apply {
             contentDescription = "Desfazer"
             visibility = View.GONE
             textSize = 17f
@@ -723,7 +723,7 @@ class SuperKeyboardService : InputMethodService() {
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0D0D10"))
-            setPadding(dp(3), dp(6), dp(3), dp(8))
+            setPadding(dp(2), dp(6), dp(2), dp(8))
         }
         keyboardColumn.addView(keysContainer)
 
@@ -756,12 +756,24 @@ class SuperKeyboardService : InputMethodService() {
         if (!::dpHead.isInitialized) return
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         dpHead.background = GradientDrawable().apply {
-            setColor(if (light) Color.parseColor("#F7F8FA") else Color.parseColor("#202127"))
+            setColor(
+                when {
+                    keyboardTheme == "CinzaEscuro" -> Color.parseColor("#202226")
+                    light -> Color.parseColor("#F7F8FA")
+                    else -> Color.parseColor("#202127")
+                }
+            )
             setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#383B43"))
             cornerRadius = dp(10).toFloat()
         }
         dropdownTitle.setTextColor(if (light) Color.parseColor("#202124") else Color.WHITE)
-        dropdownPanel.setBackgroundColor(if (light) Color.WHITE else Color.parseColor("#141418"))
+        dropdownPanel.setBackgroundColor(
+            when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+                light -> Color.WHITE
+                else -> Color.parseColor("#141418")
+            }
+        )
     }
 
     private fun alignDropdownToToolbar() {
@@ -811,7 +823,7 @@ class SuperKeyboardService : InputMethodService() {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
-        keyboardTheme = prefs.getString("theme", "Claro") ?: "Claro"
+        keyboardTheme = prefs.getString("theme", "CinzaEscuro") ?: "CinzaEscuro"
         customKeyboardBackground = prefs.getString("custom_keyboard_background", "") ?: ""
         customKeyboardTextColor = prefs.getString("custom_keyboard_text", "") ?: ""
         paletteGradientEnabled = prefs.getBoolean("palette_gradient_enabled", false)
@@ -1430,6 +1442,7 @@ class SuperKeyboardService : InputMethodService() {
                     key == "↵" -> palette.third
                     key == "⇪" -> palette.third
                     key == "⇧" && shiftState == 1 -> palette.first
+                    keyboardTheme == "CinzaEscuro" && isSpecial -> "#26292F"
                     isSpecial -> palette.first
                     else -> palette.second
                 }
@@ -1443,7 +1456,12 @@ class SuperKeyboardService : InputMethodService() {
                     ?: defaultBg
                 val textColor = runCatching {
                     Color.parseColor(customKeyboardTextColor.ifBlank {
-                        if (keyboardTheme == "Claro" || keyboardTheme == "Google") "#202124" else "#FFFFFF"
+                        when {
+                            keyboardTheme == "CinzaEscuro" && (key == "↵" || key == "⇪") -> "#FFFFFF"
+                            keyboardTheme == "CinzaEscuro" -> "#F1F3F5"
+                            keyboardTheme == "Claro" || keyboardTheme == "Google" -> "#202124"
+                            else -> "#FFFFFF"
+                        }
                     })
                 }.getOrDefault(Color.WHITE)
                 val keyboardBg = runCatching {
@@ -1503,22 +1521,29 @@ class SuperKeyboardService : InputMethodService() {
                     } else {
                         GradientDrawable().apply { setColor(keyStartColor) }
                     }
-                    keyDrawable.cornerRadius = dp(6).toFloat()
+                    val keyRadius = dp(6).toFloat()
+                    keyDrawable.cornerRadius = keyRadius
                     val outline = customPaletteComponents["Contorno das teclas"]
                     if (!outline.isNullOrBlank()) runCatching { keyDrawable.setStroke(dp(1), Color.parseColor(outline)) }
                     val normalDrawable = InsetDrawable(keyDrawable, dp(2))
                     val pressedHex = customPaletteComponents["Teclas pressionadas"]
                     background = if (!pressedHex.isNullOrBlank()) {
                         val states = android.graphics.drawable.StateListDrawable()
-                        val pressed = GradientDrawable().apply { setColor(runCatching { Color.parseColor(pressedHex) }.getOrDefault(Color.BLUE)); cornerRadius = dp(6).toFloat() }
+                        val pressed = GradientDrawable().apply { setColor(runCatching { Color.parseColor(pressedHex) }.getOrDefault(Color.BLUE)); cornerRadius = keyRadius }
+                        states.addState(intArrayOf(android.R.attr.state_pressed), InsetDrawable(pressed, dp(2)))
+                        states.addState(intArrayOf(), normalDrawable)
+                        states
+                    } else if (keyboardTheme == "CinzaEscuro") {
+                        // Pressionada default do preset (custom continua vencendo acima).
+                        val states = android.graphics.drawable.StateListDrawable()
+                        val pressedColor = if (key == "↵" || key == "⇪") "#1D4ED8" else "#3A4048"
+                        val pressed = GradientDrawable().apply { setColor(Color.parseColor(pressedColor)); cornerRadius = keyRadius }
                         states.addState(intArrayOf(android.R.attr.state_pressed), InsetDrawable(pressed, dp(2)))
                         states.addState(intArrayOf(), normalDrawable)
                         states
                     } else normalDrawable
-                    if (keyboardTheme == "Google") {
-                        elevation = dp(1).toFloat()
-                        stateListAnimator = null
-                    }
+                    elevation = 0f
+                    stateListAnimator = null
                     layoutParams = LinearLayout.LayoutParams(
                         0,
                         dp((WorkshopKeySizePolicy.resolve(keyLayer, key, customKeyHeights, rowHeight) *
@@ -1742,12 +1767,21 @@ class SuperKeyboardService : InputMethodService() {
         val panelPalette = when (keyboardTheme) {
             "Google" -> Triple("#D3D9E3", "#FFFFFF", "#AECBFA")
             "Claro" -> Triple("#E5E7EB", "#FFFFFF", "#2563EB")
+            "CinzaEscuro" -> Triple("#202226", "#2E3238", "#2563EB")
             "Azul" -> Triple("#172554", "#1E40AF", "#38BDF8")
             "Roxo" -> Triple("#2E1065", "#4C1D95", "#A78BFA")
             else -> Triple("#0D0D10", "#2C2C34", "#2563EB")
         }
-        val panelTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE
-        val panelMutedTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#5F6368") else Color.LTGRAY
+        val panelTextColor = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+            keyboardTheme == "Claro" || keyboardTheme == "Google" -> Color.parseColor("#202124")
+            else -> Color.WHITE
+        }
+        val panelMutedTextColor = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+            keyboardTheme == "Claro" || keyboardTheme == "Google" -> Color.parseColor("#5F6368")
+            else -> Color.LTGRAY
+        }
         keysContainer.setBackgroundColor(Color.parseColor(panelPalette.first))
         // A biblioteca fica cerca de um dedo mais alta que a área normal das teclas.
         // As barras funcionais externas são ocultadas enquanto o painel de caracteres está aberto.
@@ -2452,6 +2486,7 @@ class SuperKeyboardService : InputMethodService() {
             Color.parseColor(customPaletteComponents["Barra de sugestões"] ?: when (keyboardTheme) {
                 "Google" -> "#D3D9E3"
                 "Claro" -> "#E5E7EB"
+                "CinzaEscuro" -> "#202226"
                 "Azul" -> "#172554"
                 "Roxo" -> "#2E1065"
                 else -> "#15161B"
@@ -2459,6 +2494,7 @@ class SuperKeyboardService : InputMethodService() {
         }.getOrDefault(if (light) Color.LTGRAY else Color.DKGRAY)
         val suggestionButton = when (keyboardTheme) {
             "Google", "Claro" -> "#FFFFFF"
+            "CinzaEscuro" -> "#2E3238"
             "Azul" -> "#1E40AF"
             "Roxo" -> "#4C1D95"
             else -> "#292C34"
@@ -2466,11 +2502,16 @@ class SuperKeyboardService : InputMethodService() {
         val suggestionAccent = when (keyboardTheme) {
             "Google" -> "#AECBFA"
             "Claro" -> "#2563EB"
+            "CinzaEscuro" -> "#2563EB"
             "Azul" -> "#38BDF8"
             "Roxo" -> "#A78BFA"
             else -> "#2563EB"
         }
-        val suggestionText = if (light) Color.parseColor("#202124") else Color.WHITE
+        val suggestionText = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+            light -> Color.parseColor("#202124")
+            else -> Color.WHITE
+        }
         candidateScroll.setBackgroundColor(suggestionSurface)
         candidateRow.setBackgroundColor(suggestionSurface)
         if (settingsPageActive) {
@@ -2508,7 +2549,7 @@ class SuperKeyboardService : InputMethodService() {
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(220, 0)?.toString().orEmpty()
         TypingMathEvaluator.evaluateTrailing(before)?.let { (rawExpr, resultText) ->
-            val mathTextColor = if (keyboardTheme == "Claro") Color.WHITE else suggestionText
+            val mathTextColor = if (keyboardTheme == "Claro" || keyboardTheme == "CinzaEscuro") Color.WHITE else suggestionText
             val mathChip = makeBarBtn("🧮 = $resultText", suggestionAccent, mathTextColor) {
                 val connection = currentInputConnection ?: return@makeBarBtn
                 connection.beginBatchEdit()
@@ -2604,7 +2645,7 @@ class SuperKeyboardService : InputMethodService() {
         candidateScroll.visibility = View.VISIBLE
         choices.take(6).forEach { candidate ->
             val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
-            val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && keyboardTheme == "Claro") Color.WHITE else suggestionText) {
+            val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && (keyboardTheme == "Claro" || keyboardTheme == "CinzaEscuro")) Color.WHITE else suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
                 val previousWord = previous
                 connection.beginBatchEdit()
@@ -3871,8 +3912,9 @@ class SuperKeyboardService : InputMethodService() {
         setting("Organizar posições, fileiras e tamanho das teclas") { openKeyLayoutEditor() }
 
         section("APARÊNCIA")
-        listOf("Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
-            setting("Tema: $option" + if (keyboardTheme == option) " ✓" else "") {
+        listOf("CinzaEscuro", "Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
+            val displayName = if (option == "CinzaEscuro") "Cinza escuro" else option
+            setting("Tema: $displayName" + if (keyboardTheme == option) " ✓" else "") {
                 keyboardTheme = option; saveKeyboardSetting("theme", option); renderKeyboardKeys(); showKeyboardSettings()
             }
         }
@@ -5674,7 +5716,7 @@ class SuperKeyboardService : InputMethodService() {
                 shortcutKeys = loadExtraToolbarRows().flatten(),
                 macros = macros,
                 theme = keyboardTheme,
-                validThemes = setOf("Claro", "Escuro", "Google", "Azul", "Roxo"),
+                validThemes = setOf("CinzaEscuro", "Claro", "Escuro", "Google", "Azul", "Roxo"),
                 sizeValues = sizeValues,
                 invalidLayoutLayers = invalidLayouts,
                 invalidPaletteEntries = invalidPalette
@@ -7967,9 +8009,22 @@ class SuperKeyboardService : InputMethodService() {
         action: (() -> Unit)? = null
     ): LinearLayout {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
-        val disabledText = if (light) Color.parseColor("#6B7280") else Color.parseColor("#8A8F98")
+        val isCinzaEscuro = keyboardTheme == "CinzaEscuro"
+        val ink = when {
+            isCinzaEscuro -> Color.parseColor("#F1F3F5")
+            light -> Color.parseColor("#202124")
+            else -> Color.WHITE
+        }
+        val muted = when {
+            isCinzaEscuro -> Color.parseColor("#A7AEBA")
+            light -> Color.parseColor("#5F6368")
+            else -> Color.parseColor("#B8BBC3")
+        }
+        val disabledText = when {
+            isCinzaEscuro -> Color.parseColor("#9AA3AF")
+            light -> Color.parseColor("#6B7280")
+            else -> Color.parseColor("#8A8F98")
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -7977,7 +8032,7 @@ class SuperKeyboardService : InputMethodService() {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             isClickable = enabled && action != null
             isFocusable = false
-            alpha = if (enabled) 1f else 0.55f
+            alpha = 1f
             this.contentDescription = if (enabled) contentDescription
                 else "$contentDescription indisponível neste aplicativo"
             if (enabled && action != null) setOnClickListener { action() }
@@ -8046,8 +8101,16 @@ class SuperKeyboardService : InputMethodService() {
         sections: List<Pair<String?, List<Triple<String, () -> Unit, Boolean>>>>
     ) {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
-        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        val muted = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+            light -> Color.parseColor("#5F6368")
+            else -> Color.parseColor("#B8BBC3")
+        }
+        val line = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
+            light -> Color.parseColor("#DADCE0")
+            else -> Color.parseColor("#41444D")
+        }
         dropdownGrid.addView(ribbonListRow(
             title = "‹ ${tab.label}",
             contentDescription = "Voltar para ${tab.label}"
@@ -8094,9 +8157,21 @@ class SuperKeyboardService : InputMethodService() {
         val tab = RibbonCommandCatalog.wordTabForCategory(activeRibbonCategory)
         val groups = ribbonMergedGroups(tab)
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
-        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        val ink = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+            light -> Color.parseColor("#202124")
+            else -> Color.WHITE
+        }
+        val muted = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+            light -> Color.parseColor("#5F6368")
+            else -> Color.parseColor("#B8BBC3")
+        }
+        val line = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
+            light -> Color.parseColor("#DADCE0")
+            else -> Color.parseColor("#41444D")
+        }
         dropdownGrid.removeAllViews()
 
         fun groupByPrefix(prefix: String): ToolGroup? = groups.firstOrNull { it.title.startsWith(prefix) }
@@ -8140,14 +8215,19 @@ class SuperKeyboardService : InputMethodService() {
                         gravity = Gravity.CENTER
                         val enabled = richTextHost
                         setTextColor(
-                            if (enabled) ink else Color.parseColor(if (light) "#6B7280" else "#8A8F98")
+                            when {
+                                enabled -> ink
+                                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#9AA3AF")
+                                light -> Color.parseColor("#6B7280")
+                                else -> Color.parseColor("#8A8F98")
+                            }
                         )
                         contentDescription = if (enabled) {
                             "Tamanho da fonte: último escolhido, $lastSize pt. Trocar tamanho"
                         } else {
                             "Tamanho da fonte: último escolhido, $lastSize pt. Indisponível neste aplicativo"
                         }
-                        alpha = if (enabled) 1f else 0.55f
+                        alpha = 1f
                         layoutParams = LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.MATCH_PARENT)
                         if (enabled) setOnClickListener { showRibbonPickerPanel("tamanho") }
                     })
@@ -8430,7 +8510,11 @@ class SuperKeyboardService : InputMethodService() {
         val ink = if (light) Color.parseColor("#202124") else Color.WHITE
         val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
         val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
-        val surface = if (light) Color.WHITE else Color.parseColor("#202127")
+        val surface = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+            light -> Color.WHITE
+            else -> Color.parseColor("#202127")
+        }
         dropdownTitle.text = ""
         dropdownGrid.removeAllViews()
         dropdownPanel.setBackgroundColor(surface)
@@ -8816,10 +8900,18 @@ class SuperKeyboardService : InputMethodService() {
     private fun renderToolsRow() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val surface = runCatching {
-            Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: if (light) "#E8EAED" else "#1B1D23")
+            Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: when {
+                keyboardTheme == "CinzaEscuro" -> "#202226"
+                light -> "#E8EAED"
+                else -> "#1B1D23"
+            })
         }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
         val labelColor = if (light) Color.parseColor("#202124") else Color.WHITE
-        val buttonBg = if (light) "#FFFFFF" else "#292C34"
+        val buttonBg = when {
+            keyboardTheme == "CinzaEscuro" -> "#2E3238"
+            light -> "#FFFFFF"
+            else -> "#292C34"
+        }
         val accentBg = if (light) "#DCE8FC" else "#29466F"
 
         // Viewport e altura da barra são fixos; somente o conteúdo interno rola.
@@ -9361,7 +9453,8 @@ class SuperKeyboardService : InputMethodService() {
     private fun closeDropdown() {
         if (layoutEditorActive) {
             discardLayoutEditorSession()
-        }        openDropdownTitle = ""
+        }
+        openDropdownTitle = ""
         settingsPageActive = false
         dropdownPanel.visibility = View.GONE
         if (!ribbonExpanded) {
