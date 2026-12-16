@@ -77,6 +77,15 @@ internal object UnexpectedGestureEngine {
     fun hasAlternatives(key: String): Boolean = alternatives.containsKey(key)
 
     /**
+     * Glifos secundários desenhados na tecla, na posição da direção do gesto:
+     * pares (direção 0-7, glifo) somente nas direções que têm alternativa.
+     * Mesma fonte do mapa de [resolve] — sem tabela paralela. A chave deve vir
+     * na caixa atual do render (maiúsculas retornam variantes maiúsculas).
+     */
+    fun cornerGlyphsFor(key: String): List<Pair<Int, String>> =
+        alternatives[key].orEmpty().mapIndexed { direction, glyph -> direction to glyph }
+
+    /**
      * Direções em sentido horário, começando no topo:
      * 0=cima, 1=cima-direita, 2=direita, 3=baixo-direita, 4=baixo,
      * 5=baixo-esquerda, 6=esquerda, 7=cima-esquerda.

@@ -1274,6 +1274,57 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * Tecla do teclado com os glifos secundários (Tipo B, estilo Unexpected
+     * Keyboard) desenhados nos cantos/bordas, nas posições das direções do
+     * gesto. Os glifos são pré-calculados no render (mesmo mapa do gesto) e
+     * apenas desenhados aqui — sem lookup no onDraw e sem nós focáveis novos.
+     */
+    private inner class ShortcutKeyButton(context: Context) : Button(context) {
+        var cornerGlyphs: List<Pair<Int, String>> = emptyList()
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        private val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT
+        }
+
+        fun configureCornerPaint(color: Int, sizeSp: Float) {
+            cornerPaint.color = color
+            cornerPaint.alpha = 165 // ~65% da cor do texto principal
+            cornerPaint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, sizeSp, resources.displayMetrics
+            )
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (cornerGlyphs.isEmpty()) return
+            val padX = dp(5).toFloat()
+            val metrics = cornerPaint.fontMetrics
+            val topBaseline = dp(3).toFloat() - metrics.ascent
+            val bottomBaseline = height - dp(3).toFloat() + metrics.descent
+            val centerBaseline = height / 2f - (metrics.ascent + metrics.descent) / 2f
+            cornerGlyphs.forEach { (direction, glyph) ->
+                val x = when (direction) {
+                    1, 2, 3 -> width - padX
+                    5, 6, 7 -> padX
+                    else -> width / 2f
+                }
+                val y = when (direction) {
+                    0, 1, 7 -> topBaseline
+                    3, 4, 5 -> bottomBaseline
+                    else -> centerBaseline
+                }
+                canvas.drawText(glyph, x, y, cornerPaint)
+            }
+        }
+    }
+
     // ==================== RENDERIZAÇÃO DAS TECLAS QWERTY ====================
     // A árvore das teclas só é reconstruída quando o layout/estado visual realmente muda.
     private fun renderKeyboardKeys() {
@@ -1333,7 +1384,7 @@ class SuperKeyboardService : InputMethodService() {
                 }.getOrDefault(Color.DKGRAY)
                 keysContainer.setBackgroundColor(keyboardBg)
 
-                val btn = Button(this).apply {
+                val btn = ShortcutKeyButton(this).apply {
                     tag = key
                     text = when (key) {
                         "ESPAÇO" -> "Espaço"
@@ -1358,6 +1409,13 @@ class SuperKeyboardService : InputMethodService() {
                         else -> 16f
                     }
                     textSize = baseFontSize * keyFontScale / 100f
+                    // Glifos secundários do mesmo mapa do gesto (vazio sem mapa);
+                    // tamanho nunca maior que metade da letra principal (máx. 9sp).
+                    cornerGlyphs = UnexpectedGestureEngine.cornerGlyphsFor(key)
+                    configureCornerPaint(
+                        textColor,
+                        (baseFontSize * keyFontScale / 100f * 0.5f).coerceAtMost(9f)
+                    )
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0)
                     // Aumenta a área real de toque sem alterar o tamanho visual da tecla.

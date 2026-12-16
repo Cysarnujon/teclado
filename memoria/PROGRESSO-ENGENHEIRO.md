@@ -25,6 +25,7 @@
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | `ac02abdcfe7b1ce549833039d872d97f9239e8a6` | 49531712524 | success |
 | 6 | Padronizar tamanhos do teclado | Concluído | `KeyboardKeyCatalog.kt:9-41`; `SuperKeyboardService.kt:1292,1306,1351-1357,5403,5419,5929,6174`; `tests/KeyboardLayoutRowsCatalogTest.kt:127-173` | `1ba9b7828288a2e5321bd433ba70d85916b293dc` | 49567993001 | success |
 | 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | Concluído | `UnexpectedGestureEngine.kt:58-77`; `SuperKeyboardService.kt:1422-1432,4059-4075`; `tests/UnexpectedGestureEngineTest.kt:33-72` | `06bff1ef0cd19890ef62e3d042702e80d290bf3f` (+ correção de teste `1c5c3bc91718ea27a0389a9c581028e3355c42e5`) | 49569064724 **failure** (1 teste, `ß`→`SS`) → corrigido em 49569484497 | success (após correção) |
+| 8 | Tipo B: glifos secundários nos cantos das teclas | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt:79-86`; `SuperKeyboardService.kt:1277-1328,1387,1412-1418`; testes em commit seguinte | pendente (commit principal) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -117,5 +118,17 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - Testes: `tests/UnexpectedGestureEngineTest.kt` — novos casos p/ as 7 letras completadas (direção→caractere), propriedade "toda letra tem gesto e long-press consistentes" (a–z/A–Z); expectativa antiga de `q` sem suporte atualizada p/ `7` (dígito sem mapa), sem remover a cobertura de gesto curto.
 - CI: run 49569064724 **falhou** (1/99 testes — minha asserção de caixa usava `uppercase()` de String, `ß`→`SS` ≠ `ẞ` do mapa); corrigido no commit `1c5c3bc` (asserção via `uppercaseChar` + caso especial `ß/ẞ`) e run 49569484497 **verde**. Nenhuma falha de produção.
 - Sem validação em dispositivo (gestos/long-press/swipe em tela real pendentes do teste do dono).
+
+---
+
+## Tipo B — Glifos secundários nos cantos das teclas
+
+- **Geometria confirmada no `resolve()`** (`UnexpectedGestureEngine.kt:86-103`): `angle = atan2(dy,dx)+90°`, setor = round(angle/45°) mod 8 → **0=cima, 1=cima-direita, 2=direita, 3=baixo-direita, 4=baixo, 5=baixo-esquerda, 6=esquerda, 7=cima-esquerda** (confere com o KDoc e com os testes existentes da vogal). Cantos desenhados: 1=sup. direito, 3=inf. direito, 5=inf. esquerdo, 7=sup. esquerdo; bordas: 0/2/4/6 no centro de cada lado.
+- **Fonte única:** novo `cornerGlyphsFor(key)` no engine (`UnexpectedGestureEngine.kt:79-86`) expõe o mesmo mapa do gesto como pares (direção→glifo), só direções com alternativa, respeitando caixa. `resolve()` intocado.
+- **Desenho:** subclasse interna `ShortcutKeyButton` (`SuperKeyboardService.kt:1277-1328`) com `onDraw` após o `super.onDraw` (texto principal por baixo), glifos pré-calculados no render guardados em campo (`cornerGlyphs`, setado em toda criação em `:1412-1418` — sem lookup no desenho), fonte ≤ metade da letra principal (máx. 9sp), cor do texto com alpha ~65%, sem fundo novo e sem nós focáveis novos (`contentDescription` continua a tecla principal).
+- **Cobertura:** toda tecla renderizada por `renderKeyboardKeys` cujo lookup tem mapa — letras da camada 0 nas duas caixas (Shift/caps redesenha via render), e qualquer letra de outras camadas que case com o mapa. Sem mapa = sem cantos, sem erro: acesso/espaço/enter, dígitos, símbolos, acentos da camada 2 e teclas customizadas. Sem tabela nova de símbolos de dígitos (não existe tabela alinhada por tecla no código — registrado como nota).
+- **Editor da Oficina:** prévia usa chips/`makeBarBtn` em caminho separado (não `ShortcutKeyButton`) e a “prévia real” clona botões como `TextView` — cantos **não** aparecem nessas prévias nesta tarefa (sem refactor forçado).
+- **Testes:** 4 casos novos em `tests/UnexpectedGestureEngineTest.kt` (vogal 8/8 com vetor por direção, esparsas só com a direção existente, caixa, vazio sem mapa, consistência glifo×mapa p/ a–z/A–Z).
+- Sem validação em dispositivo (legibilidade em tela pequena, sobreposição com fonte de sistema grande e contraste claro/escuro pendentes do teste do dono).
 
 
