@@ -43,6 +43,7 @@
 | 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | `2857455` (compile failure 49716493852 — sombreamento de `background`) corrigido no commit F2 `4a94e76` | 49716493852 **failure** → 49716803645 | success (após correção) |
 | 24 | F2 Cabeçalho da Faixa + cartão de fonte | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme` título 15sp bold, células 48×48 c/ pill, cartão fonte) | `4a94e76e10d6eb508cd0033fa334bf1a700c932f` | 49716803645 | success |
 | 25 | F3 Linhas/segmentados da Faixa (cápsula B/I/U, chips, pressionado sutil, separadores 54dp) | Concluído | `SuperKeyboardService.kt` (`ribbonListRow`/`ribbonRowIcon`/`ribbonSeparator`/`segmentedRow`, helpers de cor por tema) | `b351085648040fd257f98f48468d64a8f327564d` | 49717200565 | success |
+| 26 | PROFISSIONAL P0 — tokens/escala, elevações 2dp, raios de containers, espaçamentos | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`VisualSpacing`/`VisualRadius`/`VisualType`, `stateListBg`, elevações, paddings) | pendente (commit P0) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -248,5 +249,12 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Separadores:** `ribbonSeparator` com `startMarginDp` (default 12dp); separadores de itens do subpainel a **54dp** (sob o rótulo, além do chip).
 - Helpers de cor por tema (`ribbonCellColor`/`ribbonAccentColor`/`ribbonAccentTextColor`/`ribbonAccentPressedColor`/`ribbonPressedSoftColor`) no padrão pontual da spec, sem refactor de tokens.
 - Sem validação em dispositivo (capturas: B/I/U ligados, segmentados sem marca, submenu com separadores a 54dp, desabilitado legível — pendentes do dono).
+
+### PROFISSIONAL P0 — tokens/escala + elevações/ráios de containers
+- Objetos `VisualSpacing` (grade 4dp), `VisualRadius` (KEY/CHIP 8, PANEL 12, PILL 24) e `VisualType` (`mediumTypeface`/`semiboldTypeface` via `Typeface.create` API28+ com fallback bold) no topo do `SuperKeyboardService.kt`; helper único `stateListBg(normal, pressed, radius, inset)` (pressionado + focado com stroke accent 2dp onde focável) junto ao `dp()`.
+- Elevações unificadas em **2dp** (menus flutuantes, seletor, painel, popups de alternativas/seleção) — teclado/barra/linhas seguem 0.
+- Raios de containers principais → `R_PANEL` (12dp): `dpHead`, menus de categoria/opções/picker.
+- Espaçamentos da grade nos literais mapeados: container de teclas laterais/baixo p/ S1/S2 (topo mantido em 6dp — **divergência registrada**: a tabela pede 8dp, mas a altura do IME está congelada no +6dp já aceito; topo 8dp cresceria +2dp sem compensação aprovada), `dropdownPanel` 8/4, grid da Faixa 4, linhas da Faixa verticais 6→8dp.
+- Sem validação em dispositivo (sombra suave 2dp e respiros conferem nas capturas do dono).
 
 

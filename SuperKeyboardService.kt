@@ -66,6 +66,42 @@ import java.util.*
 import kotlin.math.max
 import kotlin.math.pow
 
+// ==================== SISTEMA VISUAL (tokens fechados, PROFISSIONAL §2) ====================
+/** Grade de espaçamento 4dp. Exceções declaradas: hairline 1dp, inset de tecla 2dp. */
+internal object VisualSpacing {
+    const val S1 = 4
+    const val S2 = 8
+    const val S3 = 12
+    const val S4 = 16
+    const val S6 = 24
+    const val S8 = 32
+}
+
+/** Escala única de raios: tecla/chip 8, painel/cartão/cápsula 12, pill stadium 24. */
+internal object VisualRadius {
+    const val KEY = 8
+    const val CHIP = 8
+    const val PANEL = 12
+    const val PILL = 24
+}
+
+/** Pesos medium/semibold via família do sistema (sem fonte externa). */
+internal object VisualType {
+    fun medium(): Typeface =
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            Typeface.create(Typeface.SANS_SERIF, 500, false)
+        } else {
+            Typeface.DEFAULT_BOLD
+        }
+
+    fun semibold(): Typeface =
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            Typeface.create(Typeface.SANS_SERIF, 600, false)
+        } else {
+            Typeface.BOLD
+        }
+}
+
 // ==================== TECLADO NATIVO + BARRA DE FERRAMENTAS INTEGRADA ====================
 class SuperKeyboardService : InputMethodService() {
 
@@ -445,7 +481,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#141418"))
-            setPadding(dp(6), dp(5), dp(6), dp(5))
+            setPadding(dp(VisualSpacing.S2), dp(VisualSpacing.S1), dp(VisualSpacing.S2), dp(VisualSpacing.S1))
             visibility = View.GONE
         }
         // Cabeçalho em FrameLayout: START e END são posições físicas claras,
@@ -555,7 +591,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setPadding(dp(VisualSpacing.S1), dp(VisualSpacing.S1), dp(VisualSpacing.S1), dp(VisualSpacing.S1))
             // A grade precisa ocupar a largura inteira do ScrollView; sem isso,
             // o Android pode medir o conteúdo pela largura dos filhos e deixar
             // os comandos concentrados somente no lado direito.
@@ -584,10 +620,10 @@ class SuperKeyboardService : InputMethodService() {
             overScrollMode = View.OVER_SCROLL_ALWAYS
             visibility = View.GONE
             // Menu flutuante: sobrepõe os comandos sem reservar largura para si.
-            elevation = dp(14).toFloat()
+            elevation = dp(2).toFloat()
             background = GradientDrawable().apply {
                 setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.parseColor("#202127"))
-                cornerRadius = dp(6).toFloat()
+                cornerRadius = dp(VisualRadius.PANEL).toFloat()
             }
         }
         ribbonCategoryRail = LinearLayout(this).apply {
@@ -604,10 +640,10 @@ class SuperKeyboardService : InputMethodService() {
             isVerticalScrollBarEnabled = false
             isFillViewport = true
             visibility = View.GONE
-            elevation = dp(16).toFloat()
+            elevation = dp(2).toFloat()
             background = GradientDrawable().apply {
                 setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.parseColor("#202127"))
-                cornerRadius = dp(6).toFloat()
+                cornerRadius = dp(VisualRadius.PANEL).toFloat()
             }
         }
         ribbonOptionRail = LinearLayout(this).apply {
@@ -623,11 +659,11 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP or Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            elevation = dp(18).toFloat()
+            elevation = dp(2).toFloat()
             setPadding(dp(2), dp(3), dp(2), dp(3))
             background = GradientDrawable().apply {
                 setColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.WHITE else Color.parseColor("#202127"))
-                cornerRadius = dp(6).toFloat()
+                cornerRadius = dp(VisualRadius.PANEL).toFloat()
             }
         }
         ribbonFontSelector = makeBarBtn("Aa  Fontes ▾", "#F1F3F4") {
@@ -649,9 +685,9 @@ class SuperKeyboardService : InputMethodService() {
         ribbonPickerControls.addView(ribbonFontSelector)
         ribbonPickerControls.addView(ribbonSizeSelector)
         // Os seletores são exibidos dentro do grupo "Estilos do texto", não como flutuantes na Faixa.
-        ribbonCategorySelector.elevation = dp(8).toFloat()
+        ribbonCategorySelector.elevation = dp(2).toFloat()
         dropdownPanel.addView(ribbonBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        dropdownPanel.elevation = dp(30).toFloat()
+        dropdownPanel.elevation = dp(2).toFloat()
 
         // 2. Faixa Contextual (Aparece ao selecionar texto em qualquer app)
         ctxScroll = HorizontalScrollView(this).apply {
@@ -725,7 +761,7 @@ class SuperKeyboardService : InputMethodService() {
         keysContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0D0D10"))
-            setPadding(dp(2), dp(6), dp(2), dp(8))
+            setPadding(dp(VisualSpacing.S1), dp(6), dp(VisualSpacing.S1), dp(VisualSpacing.S2))
         }
         keyboardColumn.addView(keysContainer)
 
@@ -738,7 +774,7 @@ class SuperKeyboardService : InputMethodService() {
         // Adiciona o painel por último, diretamente no FrameLayout raiz.
         // Assim ele fica acima de todas as linhas do teclado e não participa
         // do cálculo da altura da coluna de teclas.
-        dropdownPanel.elevation = dp(40).toFloat()
+        dropdownPanel.elevation = dp(2).toFloat()
         root.addView(dropdownPanel, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(210), Gravity.TOP
         ))
@@ -766,7 +802,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             )
             setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#383B43"))
-            cornerRadius = dp(10).toFloat()
+            cornerRadius = dp(VisualRadius.PANEL).toFloat()
         }
         dropdownTitle.setTextColor(if (light) Color.parseColor("#202124") else Color.WHITE)
         dropdownPanel.setBackgroundColor(
@@ -1174,7 +1210,7 @@ class SuperKeyboardService : InputMethodService() {
         val popup = floatingSelectionPopup ?: PopupWindow(content, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
             isClippingEnabled = false; isOutsideTouchable = false
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(13).toFloat() })
-            elevation = dp(12).toFloat()
+            elevation = dp(2).toFloat()
         }.also { floatingSelectionPopup = it }
         content.measure(
             View.MeasureSpec.makeMeasureSpec((resources.displayMetrics.widthPixels - dp(16)).coerceAtLeast(dp(220)), View.MeasureSpec.AT_MOST),
@@ -8152,7 +8188,7 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(if (subtitle != null) 60 else 52)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(VisualSpacing.S3), dp(VisualSpacing.S2), dp(VisualSpacing.S3), dp(VisualSpacing.S2))
             isClickable = enabled && action != null
             isFocusable = false
             alpha = 1f
@@ -8759,7 +8795,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownTitle.text = ""
         dropdownGrid.removeAllViews()
         dropdownPanel.setBackgroundColor(surface)
-        dropdownPanel.setPadding(dp(6), dp(5), dp(6), dp(5))
+        dropdownPanel.setPadding(dp(VisualSpacing.S2), dp(VisualSpacing.S1), dp(VisualSpacing.S2), dp(VisualSpacing.S1))
         dropdownTitle.setTextColor(ink)
         ribbonCategorySelector.text = (
             if (ribbonExpanded) RibbonCommandCatalog.wordTabLabel(activeRibbonCategory)
@@ -10859,7 +10895,7 @@ class SuperKeyboardService : InputMethodService() {
             isClippingEnabled = false
             isOutsideTouchable = false
             isTouchable = true
-            elevation = dp(10).toFloat()
+            elevation = dp(2).toFloat()
             setBackgroundDrawable(GradientDrawable().apply {
                 setColor(Color.TRANSPARENT)
                 cornerRadius = dp(14).toFloat()
@@ -10938,4 +10974,24 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    /**
+     * Estado visual único (PROFISSIONAL §5): normal → pressionado sólido;
+     * focado (onde o elemento já é focável) ganha stroke accent de 2dp.
+     * Troca instantânea por estado do View — zero animação temporal nova.
+     */
+    private fun stateListBg(normal: Int, pressed: Int, radiusDp: Int, insetDp: Int = 0): android.graphics.drawable.StateListDrawable =
+        android.graphics.drawable.StateListDrawable().apply {
+            fun rounded(color: Int, strokeWidthDp: Int = 0, strokeColor: Int = 0): android.graphics.drawable.Drawable {
+                val drawable = GradientDrawable().apply {
+                    setColor(color)
+                    cornerRadius = dp(radiusDp).toFloat()
+                    if (strokeWidthDp > 0) setStroke(dp(strokeWidthDp), strokeColor)
+                }
+                return if (insetDp > 0) InsetDrawable(drawable, dp(insetDp)) else drawable
+            }
+            addState(intArrayOf(android.R.attr.state_pressed), rounded(pressed))
+            addState(intArrayOf(android.R.attr.state_focused), rounded(Color.TRANSPARENT, 2, ribbonAccentColor()))
+            addState(intArrayOf(), rounded(normal))
+        }
 }
