@@ -9554,6 +9554,12 @@ class SuperKeyboardService : InputMethodService() {
         dismissAlternativeStrip()
         activeAlternativeValues = alternatives
         activeAlternativeIndex = -1
+        // Largura por item p/ a faixa inteira caber na tela (8 alternativas em
+        // telas estreitas não podem estourar/clipar o lado direito).
+        val itemWidthDp = WorkshopGesturePolicy.alternativeItemWidthDp(
+            (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt(),
+            alternatives.size
+        )
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -9571,8 +9577,8 @@ class SuperKeyboardService : InputMethodService() {
                 textSize = 20f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE)
-                minWidth = dp(42)
-                setPadding(dp(10), dp(6), dp(10), dp(6))
+                minWidth = dp(itemWidthDp)
+                setPadding(dp(4), dp(6), dp(4), dp(6))
                 background = GradientDrawable().apply {
                     setColor(Color.TRANSPARENT)
                     cornerRadius = dp(9).toFloat()
@@ -9585,6 +9591,8 @@ class SuperKeyboardService : InputMethodService() {
             }.also { row.addView(it) }
         }
         val popup = PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT, dp(48), false).apply {
+            // Sem clipping na janela do IME: a faixa abre por cima das fileiras.
+            isClippingEnabled = false
             isOutsideTouchable = false
             isTouchable = true
             elevation = dp(10).toFloat()
@@ -9594,11 +9602,21 @@ class SuperKeyboardService : InputMethodService() {
             })
         }
         activeAlternativePopup = popup
-        row.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(dp(56), View.MeasureSpec.AT_MOST))
-        val popupWidth = row.measuredWidth.coerceAtLeast(dp(48))
+        val screenWidth = resources.displayMetrics.widthPixels
+        row.measure(View.MeasureSpec.makeMeasureSpec(screenWidth, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(dp(56), View.MeasureSpec.AT_MOST))
+        val popupWidth = row.measuredWidth.coerceAtMost(screenWidth - dp(8)).coerceAtLeast(dp(48))
         popup.width = popupWidth
-        // Ancoragem direta à tecla: a faixa de acentos sempre abre acima dela.
-        popup.showAsDropDown(anchor, 0, -anchor.height - dp(54), Gravity.CENTER_HORIZONTAL)
+        // Ancoragem manual acima da tecla: centralizada nela e clampada às
+        // bordas da tela (o popup flutuante de seleção usa o mesmo padrão) —
+        // teclas das pontas e a fileira de cima ficam por cima, sem cortar.
+        val popupHeight = dp(48)
+        val anchorLocation = IntArray(2)
+        anchor.getLocationOnScreen(anchorLocation)
+        val popupX = WorkshopGesturePolicy.clampPopupX(
+            anchorLocation[0] + anchor.width / 2, popupWidth, screenWidth
+        )
+        val popupY = anchorLocation[1] - popupHeight - dp(6)
+        popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, popupX, popupY)
         row.post {
             activeAlternativeBounds = activeAlternativeViews.map { item ->
                 val p = IntArray(2)
