@@ -47,7 +47,7 @@
 | 27 | PROFISSIONAL P1 — teclado 8dp/medium + glifos com clip/clamp | Concluído | `SuperKeyboardService.kt` (`ShortcutKeyButton` clip cacheado + clamp por medida, escala de tecla) | `ccc9bb3` (compile failure 49722207683 — `Typeface.create` c/ peso) corrigido no commit P2 | 49722207683 **failure** → ver item 28 | success (após correção) |
 | 28 | PROFISSIONAL P2 — barra stadium/medium + sugestões integradas | Concluído | `SuperKeyboardService.kt` (`renderToolsRow` pill 24dp/medium+tracking/labelColor Cinza; `renderSuggestionsNow` itens de texto c/ hairlines) | `1a5183b143b8bfb7a69930832370a0a874f20a7b` | 49722808300 | success |
 | 29 | PROFISSIONAL P3 — Faixa + iconografia mono (stroke proporcional, sparkle, faixa, Copiados→copy, emoji fora) | Concluído | `SuperKeyboardService.kt` (`ribbonIconDrawable`, `ribbonRowIcon`, título 16sp semibold); `RibbonCommandCatalog.kt` (kind copiados) | `9ee9b88a5230978dcbe1416c5253e5e3730c21ec` | 49723464028 | success |
-| 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | pendente (commit P4) | pendente | pendente |
+| 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | `6e6dcf8dd4d747aeb28b9d3c42f48a379c9441b2` | 49724598890 | success |
 
 ## Detalhes por item
 
