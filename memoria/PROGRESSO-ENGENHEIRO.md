@@ -25,7 +25,8 @@
 | 5 | P1 Faixa não sobrescreve painel aberto pelo tile | Concluído | `RibbonCommandCatalog.kt:143-160`; `SuperKeyboardService.kt:7562-7580`; `tests/KeyboardLayoutRowsCatalogTest.kt:106-124` | `ac02abdcfe7b1ce549833039d872d97f9239e8a6` | 49531712524 | success |
 | 6 | Padronizar tamanhos do teclado | Concluído | `KeyboardKeyCatalog.kt:9-41`; `SuperKeyboardService.kt:1292,1306,1351-1357,5403,5419,5929,6174`; `tests/KeyboardLayoutRowsCatalogTest.kt:127-173` | `1ba9b7828288a2e5321bd433ba70d85916b293dc` | 49567993001 | success |
 | 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | Concluído | `UnexpectedGestureEngine.kt:58-77`; `SuperKeyboardService.kt:1422-1432,4059-4075`; `tests/UnexpectedGestureEngineTest.kt:33-72` | `06bff1ef0cd19890ef62e3d042702e80d290bf3f` (+ correção de teste `1c5c3bc91718ea27a0389a9c581028e3355c42e5`) | 49569064724 **failure** (1 teste, `ß`→`SS`) → corrigido em 49569484497 | success (após correção) |
-| 8 | Tipo B: glifos secundários nos cantos das teclas | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt:79-86`; `SuperKeyboardService.kt:1277-1328,1387,1412-1418`; testes em commit seguinte | pendente (commit principal) | pendente | pendente |
+| 8 | Tipo B: glifos secundários nos cantos das teclas | Concluído | `UnexpectedGestureEngine.kt:79-86`; `SuperKeyboardService.kt:1277-1328,1387,1412-1418`; testes em commit seguinte | `d3ad4f812e120ac08e536bf551572090e9b902d8` | 49679416130 | success |
+| 9 | Editor de cantos customizáveis (Oficina) | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt` (prioridade/codec puros dos cantos); `SuperKeyboardService.kt` (campo `cornerShortcutOverrides`, carga onCreate/reload, `persistCornerShortcuts`, gesto/long-press/desenho efetivos, editor em `openWorkshopGestures`); `tests/UnexpectedGestureEngineTest.kt` | pendente (commit do editor) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -130,5 +131,14 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Editor da Oficina:** prévia usa chips/`makeBarBtn` em caminho separado (não `ShortcutKeyButton`) e a “prévia real” clona botões como `TextView` — cantos **não** aparecem nessas prévias nesta tarefa (sem refactor forçado).
 - **Testes:** 4 casos novos em `tests/UnexpectedGestureEngineTest.kt` (vogal 8/8 com vetor por direção, esparsas só com a direção existente, caixa, vazio sem mapa, consistência glifo×mapa p/ a–z/A–Z).
 - Sem validação em dispositivo (legibilidade em tela pequena, sobreposição com fonte de sistema grande e contraste claro/escuro pendentes do teste do dono).
+
+### Editor de cantos customizáveis (complemento explícito do dono)
+- **Onde:** Oficina → **Gestos e interação** → subseção **“Atalhos dos cantos”** (rolar até depois dos sliders de gesto). Seletor de letra A–Z em faixa rolável + 4 campos (Sup. esquerdo/direito, Inf. esquerdo/direito), limite de 6 caracteres por campo; dica de cada campo = glifo default daquele canto; campo vazio = default. Botões “Salvar cantos desta tecla” (persiste na hora + Toast + redesenha o teclado), “Restaurar cantos desta tecla” e “Restaurar todos os cantos” (diálogo de confirmação).
+- **Correspondência (confirmada no `resolve`):** TL=direção 7, TR=1, BL=5, BR=3. Editor, desenho e gesto usam essa mesma tabela (`directionForCornerSlot`/`cornerSlotForDirection` no engine).
+- **Persistência:** chave nova `workshop_corner_shortcuts_v1`, codec manual testável em `StringSet` (`"<tecla>|<slot>|<texto>"`, mesmo padrão dos favoritos; texto pode conter `|`), só slots não-vazios; `resolve()` original preservado (cálculo de setor extraído p/ `directionIndex`, comportamento idêntico). Carga em `onCreate` e `reloadWorkshopPreferences`; gravação via `persistCornerShortcuts()`.
+- **Prioridade executada:** gesto diagonal consulta `resolveWithCornerOverrides` (custom primeiro; cardinal só mapa) pelo mesmo caminho de digitação; long-press usa `effectiveAlternatives` (custom no lugar do default da diagonal, sem duplicar); desenho usa `effectiveCornerGlyphs` (custom inclusive em canto sem default).
+- **Limitações conscientes:** editor só para letras A–Z (dígitos/pontuação fora — o gesto direcional só roda em teclas de letra da camada 0); bordas cardinais sem editor próprio; cantos inserem TEXTO (sem ações programáticas tipo Ctrl/Fn).
+- **Testes:** 5 casos novos em `tests/UnexpectedGestureEngineTest.kt` (prioridade só no canto certo, vazio→default, cantos não se misturam, custom sem default, efetivos p/ desenho/long-press, round-trip do codec c/ `|` e entradas corrompidas).
+- Sem validação em dispositivo (digitar nos campos, gesto diagonal com custom, glifo após salvar — pendentes do teste do dono).
 
 

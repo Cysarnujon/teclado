@@ -125,4 +125,73 @@ class UnexpectedGestureEngineTest {
             }
         }
     }
+
+    @Test fun cornerOverrideWinsOverDefaultOnlyAtItsCorner() {
+        val overrides = mapOf("a" to listOf("★", "", "", ""))
+        // Sup. esquerdo = direção 7 (cima-esquerda)
+        assertEquals("★", UnexpectedGestureEngine.resolveWithCornerOverrides("a", 0f, 0f, -50f, -50f, 20f, overrides))
+        assertEquals("★", UnexpectedGestureEngine.resolveWithCornerOverrides("A", 0f, 0f, -50f, -50f, 20f, overrides))
+        // Sup. direito e cardinal seguem o padrão
+        assertEquals("à", UnexpectedGestureEngine.resolveWithCornerOverrides("a", 0f, 0f, 50f, -50f, 20f, overrides))
+        assertEquals("á", UnexpectedGestureEngine.resolveWithCornerOverrides("a", 0f, 0f, 0f, -50f, 20f, overrides))
+    }
+
+    @Test fun emptyCornerFieldFallsBackToDefault() {
+        val overrides = mapOf("a" to listOf("", "✿", "", ""))
+        assertEquals("ā", UnexpectedGestureEngine.resolveWithCornerOverrides("a", 0f, 0f, -50f, -50f, 20f, overrides))
+        assertEquals("✿", UnexpectedGestureEngine.resolveWithCornerOverrides("a", 0f, 0f, 50f, -50f, 20f, overrides))
+        assertEquals(emptyMap<String, List<String>>(), UnexpectedGestureEngine.decodeCornerOverrides(emptySet()))
+    }
+
+    @Test fun cornersDoNotMixAndCustomWorksWithoutDefault() {
+        val overrides = mapOf("f" to listOf("TL", "TR", "BL", "BR"))
+        assertEquals("TL", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, -50f, -50f, 20f, overrides))
+        assertEquals("TR", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, -50f, 20f, overrides))
+        assertEquals("BL", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, -50f, 50f, 20f, overrides))
+        assertEquals("BR", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 50f, 20f, overrides))
+        // Cardinal continua só o mapa (ƒ em cima; nulo nas demais bordas do "f")
+        assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, overrides))
+        assertNull(UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 0f, 20f, overrides))
+        // Sem override, comportamento atual intacto
+        assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, emptyMap()))
+        assertNull(UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, -50f, 20f, emptyMap()))
+    }
+
+    @Test fun effectiveGlyphsAndAlternativesApplyCustomCorners() {
+        val overrides = mapOf("a" to listOf("★", "", "", "♥"), "f" to listOf("", "»", "", ""))
+        val glyphs = UnexpectedGestureEngine.effectiveCornerGlyphs("a", overrides).toMap()
+        assertEquals("★", glyphs[7])
+        assertEquals("♥", glyphs[3])
+        assertEquals("à", glyphs[1])
+
+        val fGlyphs = UnexpectedGestureEngine.effectiveCornerGlyphs("f", overrides).toMap()
+        assertEquals("ƒ", fGlyphs[0])
+        assertEquals("»", fGlyphs[1])
+
+        val alternatives = UnexpectedGestureEngine.effectiveAlternatives("a", overrides)
+        assertEquals(8, alternatives.size)
+        assertEquals("★", alternatives.last())
+        assertEquals(false, alternatives.contains("ā"))
+        assertEquals(listOf("ƒ", "»"), UnexpectedGestureEngine.effectiveAlternatives("f", overrides))
+    }
+
+    @Test fun cornerOverridesRoundTripThroughCodec() {
+        val overrides = mapOf(
+            "a" to listOf("★", "", "x|y", ""),
+            "B" to listOf("", "", "", "🎉")
+        )
+        val decoded = UnexpectedGestureEngine.decodeCornerOverrides(
+            UnexpectedGestureEngine.encodeCornerOverrides(overrides)
+        )
+        assertEquals(listOf("★", "", "x|y", ""), decoded["a"])
+        assertEquals(listOf("", "", "", "🎉"), decoded["b"])
+        assertEquals(
+            mapOf("a" to listOf("★", "", "x|y", ""), "b" to listOf("", "", "", "🎉")),
+            decoded
+        )
+        assertEquals(
+            mapOf("a" to listOf("★", "", "", "")),
+            UnexpectedGestureEngine.decodeCornerOverrides(setOf("lixo", "a|x|★", "a|9|★", "a|0|", "a|0|★"))
+        )
+    }
 }

@@ -86,10 +86,6 @@ internal object UnexpectedGestureEngine {
         alternatives[key].orEmpty().mapIndexed { direction, glyph -> direction to glyph }
 
     /**
-     * Direções em sentido horário, começando no topo:
-     * 0=cima, 1=cima-direita, 2=direita, 3=baixo-direita, 4=baixo,
-     * 5=baixo-esquerda, 6=esquerda, 7=cima-esquerda.
-     *
      * Retorna null para movimentos curtos ou teclas sem alternativas.
      */
     fun resolve(
@@ -104,10 +100,112 @@ internal object UnexpectedGestureEngine {
         val dx = endX - startX
         val dy = endY - startY
         if (hypot(dx.toDouble(), dy.toDouble()) < minDistancePx.toDouble()) return null
-
-        // Ângulo normalizado para 8 setores, com zero apontando para cima.
-        val angle = (atan2(dy, dx) + PI / 2.0 + 2.0 * PI) % (2.0 * PI)
-        val direction = ((angle / (PI / 4.0)).roundToInt() % 8 + 8) % 8
-        return choices.getOrNull(direction)
+        return choices.getOrNull(directionIndex(dx, dy))
     }
+
+    /** Setor horário 0-7 a partir do topo (0=cima, 1=cima-direita, ..., 7=cima-esquerda). */
+    private fun directionIndex(dx: Float, dy: Float): Int {
+        val angle = (atan2(dy.toDouble(), dx.toDouble()) + PI / 2.0 + 2.0 * PI) % (2.0 * PI)
+        return ((angle / (PI / 4.0)).roundToInt() % 8 + 8) % 8
+    }
+
+    // ----- Cantos customizados (editor da Oficina): só as diagonais têm editor.
+    // Slots do editor: 0=sup. esquerdo (direção 7), 1=sup. direito (1),
+    // 2=inf. esquerdo (5), 3=inf. direito (3). Cardinales seguem só o mapa.
+
+    fun directionForCornerSlot(slot: Int): Int {
+        require(slot in 0..3) { "Unknown corner slot: $slot" }
+        return listOf(7, 1, 5, 3)[slot]
+    }
+
+    fun cornerSlotForDirection(direction: Int): Int? = when (direction) {
+        7 -> 0
+        1 -> 1
+        5 -> 2
+        3 -> 3
+        else -> null
+    }
+
+    /** Texto customizado do canto da direção, se houver; senão null. Chave casa em minúscula. */
+    fun customCornerGlyph(
+        key: String,
+        direction: Int,
+        overrides: Map<String, List<String>>
+    ): String? {
+        val slot = cornerSlotForDirection(direction) ?: return null
+        return overrides[key.lowercase()]?.getOrNull(slot)?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Como [resolve], mas direção diagonal consulta primeiro o canto
+     * customizado da tecla; sem custom (ou em direção cardinal), vale o mapa.
+     */
+    fun resolveWithCornerOverrides(
+        key: String,
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        minDistancePx: Float,
+        overrides: Map<String, List<String>>
+    ): String? {
+        val dx = endX - startX
+        val dy = endY - startY
+        if (hypot(dx.toDouble(), dy.toDouble()) < minDistancePx.toDouble()) return null
+        val direction = directionIndex(dx, dy)
+        customCornerGlyph(key, direction, overrides)?.let { return it }
+        return alternatives[key]?.getOrNull(direction)
+    }
+
+    /** Glifos dos cantos com custom aplicado (inclui canto custom sem default). */
+    fun effectiveCornerGlyphs(
+        key: String,
+        overrides: Map<String, List<String>>
+    ): List<Pair<Int, String>> {
+        val result = cornerGlyphsFor(key).toMap().toMutableMap()
+        for (slot in 0..3) {
+            val direction = directionForCornerSlot(slot)
+            customCornerGlyph(key, direction, overrides)?.let { result[direction] = it }
+        }
+        return result.entries.sortedBy { it.key }.map { it.key to it.value }
+    }
+
+    /** Lista do long-press: diagonais com custom no lugar do default, sem duplicar. */
+    fun effectiveAlternatives(
+        key: String,
+        overrides: Map<String, List<String>>
+    ): List<String> =
+        (0..7).mapNotNull { direction ->
+            customCornerGlyph(key, direction, overrides) ?: alternatives[key]?.getOrNull(direction)
+        }
+
+    /**
+     * Codifica os overrides dos cantos p/ um `StringSet`: entradas
+     * `"<tecla>|<slot>|<texto>"` (só slots não-vazios, tecla em minúscula).
+     * O texto pode conter `|` — só os dois primeiros separadores contam.
+     */
+    fun encodeCornerOverrides(overrides: Map<String, List<String>>): Set<String> =
+        overrides.flatMap { (key, corners) ->
+            if ('|' in key) emptyList()
+            else corners.mapIndexedNotNull { slot, text ->
+                if (text.isBlank()) null else "${key.lowercase()}|$slot|$text"
+            }
+        }.toSet()
+
+    /** Decodifica [encodeCornerOverrides]; entradas corrompidas são ignoradas. */
+    fun decodeCornerOverrides(entries: Set<String>?): Map<String, List<String>> {
+        val result = mutableMapOf<String, MutableList<String>>()
+        entries.orEmpty().forEach { entry ->
+            val parts = entry.split('|', limit = 3)
+            if (parts.size == 3) {
+                val slot = parts[1].toIntOrNull()
+                if (parts[0].isNotEmpty() && slot in 0..3 && parts[2].isNotBlank()) {
+                    result.getOrPut(parts[0]) { MutableList(CORNER_COUNT) { "" } }[slot] = parts[2]
+                }
+            }
+        }
+        return result
+    }
+
+    const val CORNER_COUNT = 4
 }

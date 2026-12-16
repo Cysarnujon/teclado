@@ -221,6 +221,8 @@ class SuperKeyboardService : InputMethodService() {
     private var characterCollection = "Emojis"
     private var selectedCharacterCategory = "Rostos e emoções"
     private val favoriteCharacters = mutableListOf<String>()
+    /** Textos customizados dos 4 cantos por tecla (slots TL/TR/BL/BR), editáveis na Oficina. */
+    private val cornerShortcutOverrides = mutableMapOf<String, MutableList<String>>()
     private val recentCharacters = mutableListOf<String>()
     private val characterUsage = mutableMapOf<String, Int>()
     private var tts: TextToSpeech? = null
@@ -373,6 +375,12 @@ class SuperKeyboardService : InputMethodService() {
             KeyboardCharacterCatalog.decodeFavoriteCharacters(
                 prefs.getStringSet("favorite_characters_v1", emptySet())
             )
+        )
+        cornerShortcutOverrides.clear()
+        cornerShortcutOverrides.putAll(
+            UnexpectedGestureEngine.decodeCornerOverrides(
+                prefs.getStringSet("workshop_corner_shortcuts_v1", emptySet())
+            ).mapValues { it.value.toMutableList() }
         )
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
@@ -817,6 +825,12 @@ class SuperKeyboardService : InputMethodService() {
             KeyboardCharacterCatalog.decodeFavoriteCharacters(
                 prefs.getStringSet("favorite_characters_v1", emptySet())
             )
+        )
+        cornerShortcutOverrides.clear()
+        cornerShortcutOverrides.putAll(
+            UnexpectedGestureEngine.decodeCornerOverrides(
+                prefs.getStringSet("workshop_corner_shortcuts_v1", emptySet())
+            ).mapValues { it.value.toMutableList() }
         )
         learnedWords.clear()
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
@@ -1411,7 +1425,7 @@ class SuperKeyboardService : InputMethodService() {
                     textSize = baseFontSize * keyFontScale / 100f
                     // Glifos secundários do mesmo mapa do gesto (vazio sem mapa);
                     // tamanho nunca maior que metade da letra principal (máx. 9sp).
-                    cornerGlyphs = UnexpectedGestureEngine.cornerGlyphsFor(key)
+                    cornerGlyphs = UnexpectedGestureEngine.effectiveCornerGlyphs(key, cornerShortcutOverrides)
                     configureCornerPaint(
                         textColor,
                         (baseFontSize * keyFontScale / 100f * 0.5f).coerceAtMost(9f)
@@ -1486,7 +1500,7 @@ class SuperKeyboardService : InputMethodService() {
                             "?" -> listOf("¿", "‽")
                             "!" -> listOf("¡", "‼")
                             "0" -> listOf("°", "º")
-                            else -> UnexpectedGestureEngine.alternativesFor(key)
+                            else -> UnexpectedGestureEngine.effectiveAlternatives(key, cornerShortcutOverrides)
                         }
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
@@ -1565,8 +1579,10 @@ class SuperKeyboardService : InputMethodService() {
                                 val directionalAlternative = if (letterKey && keyLayer == 0 && path.size >= 2 && !swiped) {
                                     val first = path.first()
                                     val last = path.last()
-                                    UnexpectedGestureEngine.resolve(
-                                        key, first.x, first.y, last.x, last.y, dp(24).toFloat()
+                                    // Diagonal: canto customizado da Oficina vence o padrão.
+                                    UnexpectedGestureEngine.resolveWithCornerOverrides(
+                                        key, first.x, first.y, last.x, last.y, dp(24).toFloat(),
+                                        cornerShortcutOverrides
                                     )
                                 } else null
                                 v.isPressed = false
@@ -1610,6 +1626,15 @@ class SuperKeyboardService : InputMethodService() {
                 "favorite_characters_v1",
                 KeyboardCharacterCatalog.encodeFavoriteCharacters(favoriteCharacters)
             ).commit()
+
+    /** Persiste os cantos customizados editados na Oficina (só slots não-vazios). */
+    private fun persistCornerShortcuts() {
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
+            .putStringSet(
+                "workshop_corner_shortcuts_v1",
+                UnexpectedGestureEngine.encodeCornerOverrides(cornerShortcutOverrides)
+            ).apply()
+    }
 
     private fun renderEmojiKeyboard() {
         keysContainer.removeAllViews()
@@ -4179,6 +4204,142 @@ class SuperKeyboardService : InputMethodService() {
             "Sensibilidade do cursor ao deslizar no espaço", "cursor_step_dp", 6, 30, 1, "dp",
             { WorkshopGesturePolicy.cursorStepDp(it) }
         )
+
+        // ----- Atalhos dos cantos: texto livre nos 4 cantos de cada letra.
+        page.addView(TextView(this).apply {
+            text = "Atalhos dos cantos"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(16), dp(8), dp(2))
+        })
+        page.addView(TextView(this).apply {
+            text = "Escolha uma letra e escreva o texto de cada canto (vazio mantém o símbolo padrão, mostrado como dica no campo). " +
+                "Vale para o gesto diagonal, para a pressão longa e para o desenho no canto da tecla."
+            textSize = 12f
+            setPadding(dp(8), dp(2), dp(8), dp(8))
+        })
+        var selectedCornerLetter = "a"
+        val cornerFields = mutableListOf<EditText>()
+        val cornerLabels = listOf("Sup. esquerdo", "Sup. direito", "Inf. esquerdo", "Inf. direito")
+        fun defaultCornerHint(letter: String, slot: Int): String {
+            val direction = UnexpectedGestureEngine.directionForCornerSlot(slot)
+            return UnexpectedGestureEngine.cornerGlyphsFor(letter)
+                .firstOrNull { it.first == direction }?.second.orEmpty()
+        }
+        fun refreshCornerFields() {
+            cornerFields.forEachIndexed { slot, field ->
+                field.setText(cornerShortcutOverrides[selectedCornerLetter]?.getOrNull(slot).orEmpty())
+                field.hint = defaultCornerHint(selectedCornerLetter, slot)
+                field.setSelection(field.text.length)
+            }
+        }
+        fun refreshKeyboardAfterCornerChange() {
+            if (::keysContainer.isInitialized) renderKeyboardKeys()
+        }
+        val letterButtons = mutableListOf<Pair<String, Button>>()
+        fun refreshLetterButtons() {
+            letterButtons.forEach { (letter, button) ->
+                button.background = GradientDrawable().apply {
+                    setColor(Color.parseColor(if (letter == selectedCornerLetter) "#2563EB" else "#292C33"))
+                    cornerRadius = dp(11).toFloat()
+                }
+            }
+        }
+        val letterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), 0, dp(8), dp(8))
+        }
+        ('a'..'z').forEach { lower ->
+            val letter = lower.toString()
+            val chip = makeBarBtn(letter.uppercaseChar().toString(), "#292C33") {
+                selectedCornerLetter = letter
+                refreshLetterButtons()
+                refreshCornerFields()
+            }.apply {
+                minHeight = dp(42)
+                minWidth = dp(42)
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(dp(2), 0, dp(2), 0) }
+            }
+            letterButtons.add(letter to chip)
+            letterRow.addView(chip)
+        }
+        page.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(letterRow)
+        })
+        for (row in 0..1) {
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(8), 0, dp(8), dp(4))
+            }
+            for (col in 0..1) {
+                val slot = row * 2 + col
+                val cell = LinearLayout(this@SuperKeyboardService).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply { setMargins(dp(3), 0, dp(3), 0) }
+                }
+                cell.addView(TextView(this@SuperKeyboardService).apply {
+                    text = cornerLabels[slot]
+                    textSize = 11f
+                })
+                val field = EditText(this@SuperKeyboardService).apply {
+                    isSingleLine = true
+                    textSize = 16f
+                    minHeight = dp(42)
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                }
+                cornerFields.add(field)
+                cell.addView(field)
+                rowLayout.addView(cell)
+            }
+            page.addView(rowLayout)
+        }
+        refreshLetterButtons()
+        refreshCornerFields()
+        page.addView(workshopButton("Salvar cantos desta tecla", "Texto vazio em um canto mantém o símbolo padrão") {
+            val values = cornerFields.map { it.text.toString().trim().take(6) }
+            if (values.all { it.isBlank() }) {
+                cornerShortcutOverrides.remove(selectedCornerLetter)
+            } else {
+                cornerShortcutOverrides[selectedCornerLetter] = values.toMutableList()
+            }
+            persistCornerShortcuts()
+            refreshCornerFields()
+            refreshKeyboardAfterCornerChange()
+            Toast.makeText(
+                this@SuperKeyboardService,
+                "Cantos de '${selectedCornerLetter.uppercase()}' salvos",
+                Toast.LENGTH_SHORT
+            ).show()
+        })
+        page.addView(workshopButton("Restaurar cantos desta tecla", "Voltar os 4 cantos ao padrão") {
+            cornerShortcutOverrides.remove(selectedCornerLetter)
+            persistCornerShortcuts()
+            refreshCornerFields()
+            refreshKeyboardAfterCornerChange()
+            Toast.makeText(
+                this@SuperKeyboardService,
+                "Cantos de '${selectedCornerLetter.uppercase()}' restaurados",
+                Toast.LENGTH_SHORT
+            ).show()
+        })
+        page.addView(workshopButton("Restaurar todos os cantos", "Apagar todos os cantos customizados") {
+            android.app.AlertDialog.Builder(this@SuperKeyboardService)
+                .setTitle("Restaurar todos os cantos?")
+                .setMessage("Todos os textos customizados dos cantos serão apagados e os símbolos padrão voltarão.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Restaurar") { _, _ ->
+                    cornerShortcutOverrides.clear()
+                    persistCornerShortcuts()
+                    refreshCornerFields()
+                    refreshKeyboardAfterCornerChange()
+                    Toast.makeText(this@SuperKeyboardService, "Todos os cantos restaurados", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+        })
         page.addView(workshopButton("Restaurar gestos padrão", "Voltar aos valores originais") {
             prefs.edit()
                 .remove("workshop_gesture_long_press_ms_v1")
