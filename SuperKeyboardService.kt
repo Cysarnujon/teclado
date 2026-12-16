@@ -1881,6 +1881,8 @@ class SuperKeyboardService : InputMethodService() {
                                                 else -> 1
                                             }
                                             executeCtrlFnCornerAction(key, accessDirection)
+                                        } else if (resolvedChosen is RibbonCommandCatalog.ShortcutValue.Key) {
+                                            sendDownUpKeyEvents(resolvedChosen.keyCode)
                                         } else if (resolvedChosen is RibbonCommandCatalog.ShortcutValue.Comando) {
                                             executeAssignableCommand(resolvedChosen.id)
                                         } else if (!chosen.isNullOrBlank()) {
@@ -1927,16 +1929,33 @@ class SuperKeyboardService : InputMethodService() {
                                     val first = path.first()
                                     val last = path.last()
                                     // 8 direções: override do dono (verbatim) vence o
-                                    // padrão; default recebe a maiusculização do Shift.
-                                    UnexpectedGestureEngine.resolveGestureValue(
-                                        key, first.x, first.y, last.x, last.y, dp(24).toFloat(),
-                                        gestureShortcutOverrides, uppercaseResult = shiftState > 0
+                                    // padrão; sem override, Q-dir5/A-dir6 valem Esc/Tab.
+                                    val gestureDirection = UnexpectedGestureEngine.directionOf(
+                                        last.x - first.x, last.y - first.y
                                     )
+                                    val specialCode = if (
+                                        UnexpectedGestureEngine.customGlyphFor(key, gestureDirection, gestureShortcutOverrides) == null
+                                    ) {
+                                        UnexpectedGestureEngine.specialDirectionKeyCode(key, gestureDirection)
+                                    } else {
+                                        null
+                                    }
+                                    if (specialCode != null) {
+                                        RibbonCommandCatalog.encodeKeyValue(specialCode)
+                                    } else {
+                                        UnexpectedGestureEngine.resolveGestureValue(
+                                            key, first.x, first.y, last.x, last.y, dp(24).toFloat(),
+                                            gestureShortcutOverrides, uppercaseResult = shiftState > 0
+                                        )
+                                    }
                                 } else null
                                 v.isPressed = false
                                 if (directionalAlternative != null) {
                                     val resolvedDirection = RibbonCommandCatalog.resolveShortcutValue(directionalAlternative)
-                                    if (resolvedDirection is RibbonCommandCatalog.ShortcutValue.Comando) {
+                                    if (resolvedDirection is RibbonCommandCatalog.ShortcutValue.Key) {
+                                        // Esc/Tab impressos: tecla especial, nunca texto.
+                                        sendDownUpKeyEvents(resolvedDirection.keyCode)
+                                    } else if (resolvedDirection is RibbonCommandCatalog.ShortcutValue.Comando) {
                                         // Comando atribuído: executa, não digita nada.
                                         executeAssignableCommand(resolvedDirection.id)
                                     } else {
@@ -11112,7 +11131,15 @@ class SuperKeyboardService : InputMethodService() {
         activeAlternativeViews = displayAlternatives.mapIndexed { index, value ->
             val isEditItem = UnexpectedGestureEngine.isEditPopupIndex(index, displayAlternatives.size)
             TextView(this).apply {
-                text = if (isEditItem) value else RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                text = if (isEditItem) {
+                    value
+                } else if (RibbonCommandCatalog.resolveShortcutValue(value) ==
+                    RibbonCommandCatalog.ShortcutValue.Key(android.view.KeyEvent.KEYCODE_TAB)
+                ) {
+                    "→| Tab"
+                } else {
+                    RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                }
                 gravity = Gravity.CENTER
                 textSize = 20f
                 setTypeface(null, Typeface.BOLD)
@@ -11141,7 +11168,9 @@ class SuperKeyboardService : InputMethodService() {
                     } else {
                         val resolvedTap = RibbonCommandCatalog.resolveShortcutValue(value)
                         dismissAlternativeStrip()
-                        if (resolvedTap is RibbonCommandCatalog.ShortcutValue.Comando) {
+                        if (resolvedTap is RibbonCommandCatalog.ShortcutValue.Key) {
+                            sendDownUpKeyEvents(resolvedTap.keyCode)
+                        } else if (resolvedTap is RibbonCommandCatalog.ShortcutValue.Comando) {
                             executeAssignableCommand(resolvedTap.id)
                         } else {
                             commitTypedText(value)

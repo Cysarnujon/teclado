@@ -361,6 +361,14 @@ internal object UnexpectedGestureEngine {
         alternatives[key].orEmpty().forEachIndexed { direction, glyph ->
             if (glyph.isNotBlank()) result[direction] = glyph
         }
+        // Direções especiais (Esc/Tab): valem como default quando não há override.
+        for (direction in 0..7) {
+            if (customGlyphFor(key, direction, overrides) == null) {
+                specialDirectionKeyCode(key, direction)?.let { code ->
+                    result[direction] = RibbonCommandCatalog.encodeKeyValue(code)
+                }
+            }
+        }
         for (direction in 0..7) {
             customGlyphFor(key, direction, overrides)?.let { result[direction] = it }
         }
@@ -374,8 +382,19 @@ internal object UnexpectedGestureEngine {
     ): List<String> =
         (0..7).mapNotNull { direction ->
             customGlyphFor(key, direction, overrides)
+                ?: specialDirectionKeyCode(key, direction)?.let { RibbonCommandCatalog.encodeKeyValue(it) }
                 ?: alternatives[key]?.getOrNull(direction)?.takeIf { it.isNotBlank() }
         }
+
+    /**
+     * Direções especiais impressas na tecla (sem override): Q inf. esquerda = Esc,
+     * A esquerda = Tab. Qualquer outra tecla/direção não tem especial.
+     */
+    fun specialDirectionKeyCode(key: String, direction: Int): Int? = when {
+        key.equals("Q", ignoreCase = true) && direction == 5 -> KeyEvent.KEYCODE_ESCAPE
+        key.equals("A", ignoreCase = true) && direction == 6 -> KeyEvent.KEYCODE_TAB
+        else -> null
+    }
 
     /**
      * Codifica overrides v2 (slot = direção 0-7) com prefixo de tamanho da

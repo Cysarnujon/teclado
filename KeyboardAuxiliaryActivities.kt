@@ -355,7 +355,13 @@ class ShortcutEditorActivity : Activity() {
                     val savedValue = directionOverrides[normalizedKey]?.getOrNull(direction).orEmpty()
                     val resolvedInitial = RibbonCommandCatalog.resolveShortcutValue(savedValue)
                     setText(if (resolvedInitial is RibbonCommandCatalog.ShortcutValue.Texto) resolvedInitial.text else "")
-                    hint = UnexpectedGestureEngine.alternativesFor(normalizedKey).getOrNull(direction).orEmpty()
+                    hint = UnexpectedGestureEngine.effectiveGlyphs(normalizedKey, emptyMap())
+                        .firstOrNull { it.first == direction }
+                        ?.let { entry ->
+                            val glyph = RibbonCommandCatalog.displayGlyphForValue(entry.second, emptyMap())
+                            if (glyph == "→|") "→| (Tab)" else glyph
+                        }
+                        .orEmpty()
                     setSelection(text.length)
                     contentDescription = directionLabels[direction]
                 }

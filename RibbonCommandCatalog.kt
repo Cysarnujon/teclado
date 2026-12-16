@@ -182,23 +182,30 @@ internal object RibbonCommandCatalog {
 
     // ----- Comandos atribuíveis a direções/ao segurar (valor persistido com sentinela).
 
-    /** Valor de um slot: texto digitado pelo dono ou comando da Faixa. */
+    /** Valor de um slot: texto digitado pelo dono, comando da Faixa ou tecla especial (Esc/Tab). */
     sealed class ShortcutValue {
         data class Texto(val text: String) : ShortcutValue()
         data class Comando(val id: String) : ShortcutValue()
+        data class Key(val keyCode: Int) : ShortcutValue()
     }
 
     /** Prefixo em Private Use Area: texto comum digitado nunca colide. */
     const val COMMAND_SENTINEL_PREFIX = "\uE000cmd:"
 
+    /** Prefixo (mesma família PUA) dos valores sintéticos de tecla especial (Esc/Tab). */
+    const val KEY_SENTINEL_PREFIX = "\uE000key:"
+
     fun encodeCommandValue(id: String): String = COMMAND_SENTINEL_PREFIX + id
 
-    fun resolveShortcutValue(value: String): ShortcutValue =
-        if (value.startsWith(COMMAND_SENTINEL_PREFIX)) {
+    fun encodeKeyValue(keyCode: Int): String = KEY_SENTINEL_PREFIX + keyCode.toString()
+
+    fun resolveShortcutValue(value: String): ShortcutValue = when {
+        value.startsWith(COMMAND_SENTINEL_PREFIX) ->
             ShortcutValue.Comando(value.removePrefix(COMMAND_SENTINEL_PREFIX))
-        } else {
-            ShortcutValue.Texto(value)
-        }
+        value.startsWith(KEY_SENTINEL_PREFIX) ->
+            ShortcutValue.Key(value.removePrefix(KEY_SENTINEL_PREFIX).toIntOrNull() ?: -1)
+        else -> ShortcutValue.Texto(value)
+    }
 
     /** ID estável do comando: categoria interna + grupo (sem sufixo ▾) + rótulo atual. */
     fun commandId(categoryId: String, groupTitle: String, label: String): String =
@@ -223,10 +230,15 @@ internal object RibbonCommandCatalog {
         }
     }
 
-    /** Glifo exibido para um valor salvo: curto do comando (fallback •) ou o próprio texto. */
+    /** Glifo exibido para um valor salvo: curto do comando (fallback •), Esc/Tab ou o próprio texto. */
     fun displayGlyphForValue(value: String, glyphsById: Map<String, String>): String =
         when (val resolved = resolveShortcutValue(value)) {
             is ShortcutValue.Comando -> glyphsById[resolved.id] ?: "•"
+            is ShortcutValue.Key -> when (resolved.keyCode) {
+                android.view.KeyEvent.KEYCODE_ESCAPE -> "Esc"
+                android.view.KeyEvent.KEYCODE_TAB -> "→|"
+                else -> "•"
+            }
             is ShortcutValue.Texto -> resolved.text
         }
 }

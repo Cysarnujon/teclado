@@ -472,6 +472,43 @@ class UnexpectedGestureEngineTest {
         }
     }
 
+    @Test fun specialEscTabDirectionsResolveToKeyActions() {
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.specialDirectionKeyCode("Q", 5))
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.specialDirectionKeyCode("q", 5))
+        assertEquals(android.view.KeyEvent.KEYCODE_TAB, UnexpectedGestureEngine.specialDirectionKeyCode("A", 6))
+        assertEquals(null, UnexpectedGestureEngine.specialDirectionKeyCode("Q", 6))
+        assertEquals(null, UnexpectedGestureEngine.specialDirectionKeyCode("A", 5))
+        assertEquals(null, UnexpectedGestureEngine.specialDirectionKeyCode("B", 5))
+
+        // Sem override: lista efetiva/Sugestões carrega o sentinela de tecla, nunca texto "Esc"/"Tab".
+        val qGlyphs = UnexpectedGestureEngine.effectiveGlyphs("Q", emptyMap()).toMap()
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Key(android.view.KeyEvent.KEYCODE_ESCAPE),
+            RibbonCommandCatalog.resolveShortcutValue(qGlyphs[5].orEmpty())
+        )
+        assertEquals("Esc", RibbonCommandCatalog.displayGlyphForValue(qGlyphs[5].orEmpty(), emptyMap()))
+        val aAlternatives = UnexpectedGestureEngine.effectiveGestureAlternatives("A", emptyMap())
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Key(android.view.KeyEvent.KEYCODE_TAB),
+            RibbonCommandCatalog.resolveShortcutValue(aAlternatives[6])
+        )
+        // Glifo desenhado do Tab é o ícone determinístico, não a palavra nem o æ do mapa.
+        assertEquals("→|", RibbonCommandCatalog.displayGlyphForValue(aAlternatives[6], emptyMap()))
+
+        // Override do dono na direção especial vence o Esc fixo (desenho e lista).
+        val customQ = mapOf("q" to listOf("", "", "", "", "", "★", "", ""))
+        assertEquals("★", UnexpectedGestureEngine.effectiveGlyphs("Q", customQ).toMap()[5])
+        assertEquals("★", UnexpectedGestureEngine.effectiveGestureAlternatives("q", customQ).lastOrNull {
+            RibbonCommandCatalog.resolveShortcutValue(it) is RibbonCommandCatalog.ShortcutValue.Texto && it == "★"
+        })
+
+        // Texto comum "Esc" digitado pelo dono continua texto (sem o sentinela PUA).
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Texto("Esc"),
+            RibbonCommandCatalog.resolveShortcutValue("Esc")
+        )
+    }
+
     @Test fun fnAndCtrlKeyCodesFollowModifierRules() {
         assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.fnKeyCodeFor("Q"))
         assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.fnKeyCodeFor("q"))
