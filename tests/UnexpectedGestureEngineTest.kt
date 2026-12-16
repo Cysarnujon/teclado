@@ -194,4 +194,85 @@ class UnexpectedGestureEngineTest {
             UnexpectedGestureEngine.decodeCornerOverrides(setOf("lixo", "a|x|★", "a|9|★", "a|0|", "a|0|★"))
         )
     }
+
+    @Test fun directionOverridesRoundTripThroughCodec() {
+        val overrides = mapOf(
+            "a" to listOf("↑x", "", "→x", "", "", "", "", "↖x"),
+            "B" to listOf("", "", "", "", "↓x", "", "", "")
+        )
+        val decoded = UnexpectedGestureEngine.decodeDirectionOverrides(
+            UnexpectedGestureEngine.encodeDirectionOverrides(overrides)
+        )
+        assertEquals(listOf("↑x", "", "→x", "", "", "", "", "↖x"), decoded["a"])
+        assertEquals(listOf("", "", "", "", "↓x", "", "", ""), decoded["b"])
+        assertEquals(
+            mapOf("a" to listOf("★", "", "", "", "", "", "", "")),
+            UnexpectedGestureEngine.decodeDirectionOverrides(
+                setOf("lixo", "a|x|★", "a|8|★", "a|-1|★", "a|0|", "a|0|★")
+            )
+        )
+    }
+
+    @Test fun migrationFromCornerSlotsToDirections() {
+        val legacy = mapOf("a" to listOf("TL", "TR", "BL", "BR"), "f" to listOf("", "»", "", ""))
+        val migrated = UnexpectedGestureEngine.migrateCornerOverrides(legacy)
+        assertEquals(listOf("", "TR", "", "BR", "", "BL", "", "TL"), migrated["a"])
+        assertEquals(listOf("", "»", "", "", "", "", "", ""), migrated["f"])
+        // Migrado continua vencendo nos cantos correspondentes.
+        assertEquals(
+            "TL",
+            UnexpectedGestureEngine.resolveGestureValue("a", 0f, 0f, -50f, -50f, 20f, migrated, uppercaseResult = true)
+        )
+    }
+
+    @Test fun directionOverrideWinsInAllEightDirections() {
+        val overrides = mapOf("a" to listOf("d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7"))
+        val vectors = listOf(
+            0f to -50f, 50f to -50f, 50f to 0f, 50f to 50f,
+            0f to 50f, -50f to 50f, -50f to 0f, -50f to -50f
+        )
+        vectors.forEachIndexed { direction, (dx, dy) ->
+            assertEquals(
+                "d$direction",
+                UnexpectedGestureEngine.resolveGestureValue("a", 0f, 0f, dx, dy, 20f, overrides, uppercaseResult = true)
+            )
+        }
+        // Esparsa: override em direção sem default (direita do "f") também vale.
+        val sparse = mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
+        assertEquals("→f", UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, sparse, uppercaseResult = false))
+        assertNull(UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
+    }
+
+    @Test fun emptyCardinalFallsBackToDefaultAndOverrideIsVerbatim() {
+        val overrides = mapOf("a" to listOf("", "", "", "", "", "", "", "sol"))
+        // Cardinal (cima) sem override: default, com maiusculização do Shift.
+        assertEquals("Á", UnexpectedGestureEngine.resolveGestureValue("a", 0f, 0f, 0f, -50f, 20f, overrides, uppercaseResult = true))
+        assertEquals("á", UnexpectedGestureEngine.resolveGestureValue("a", 0f, 0f, 0f, -50f, 20f, overrides, uppercaseResult = false))
+        // Override diagonal: verbatim, mesmo com Shift ligado.
+        assertEquals("sol", UnexpectedGestureEngine.resolveGestureValue("a", 0f, 0f, -50f, -50f, 20f, overrides, uppercaseResult = true))
+        // Sem override algum, o comportamento atual fica intacto.
+        assertEquals("Á", UnexpectedGestureEngine.resolveGestureValue("a", 0f, 0f, 0f, -50f, 20f, emptyMap(), uppercaseResult = true))
+    }
+
+    @Test fun effectiveGlyphsAndAlternativesCoverEightDirections() {
+        val overrides = mapOf("a" to listOf("↑!", "", "", "", "", "", "", "↖!"))
+        val glyphs = UnexpectedGestureEngine.effectiveGlyphs("a", overrides).toMap()
+        assertEquals(8, glyphs.size)
+        assertEquals("↑!", glyphs[0])
+        assertEquals("↖!", glyphs[7])
+        assertEquals("â", glyphs[2])
+
+        val fGlyphs = UnexpectedGestureEngine.effectiveGlyphs(
+            "f", mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
+        ).toMap()
+        assertEquals(mapOf(0 to "ƒ", 2 to "→f"), fGlyphs)
+
+        val alternatives = UnexpectedGestureEngine.effectiveGestureAlternatives("a", overrides)
+        assertEquals(8, alternatives.size)
+        assertEquals("↑!", alternatives.first())
+        assertEquals("↖!", alternatives.last())
+        assertEquals(listOf("ƒ", "→f"), UnexpectedGestureEngine.effectiveGestureAlternatives(
+            "f", mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
+        ))
+    }
 }

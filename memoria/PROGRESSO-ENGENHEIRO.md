@@ -28,6 +28,8 @@
 | 8 | Tipo B: glifos secundários nos cantos das teclas | Concluído | `UnexpectedGestureEngine.kt:79-86`; `SuperKeyboardService.kt:1277-1328,1387,1412-1418`; testes em commit seguinte | `d3ad4f812e120ac08e536bf551572090e9b902d8` | 49679416130 | success |
 | 9 | Editor de cantos customizáveis (Oficina) | Concluído | `UnexpectedGestureEngine.kt` (prioridade/codec puros dos cantos); `SuperKeyboardService.kt` (campo `cornerShortcutOverrides`, carga onCreate/reload, `persistCornerShortcuts`, gesto/long-press/desenho efetivos, editor em `openWorkshopGestures`); `tests/UnexpectedGestureEngineTest.kt` | `cc61f39d418550cca4f534793125917369964e0b` (+ correção de compilação `d8851845f46cd8606943f9dd6ed607160fa62cf1`) | 49680124699 **failure** (compile: 2 erros) → corrigido em 49680396226 | success (após correção) |
 | 10 | Bug: teclado não abre nos campos de cantos | Concluído | `SuperKeyboardService.kt` (`onStartInputView` guarda de editor interno + foco/showSoftInput nos campos) | `a10f8fcaf04a8d852948511196b03a783fb55d39` | 49687460209 | success |
+| 11 | Expansão p/ 8 direções editáveis — lógica pura v2 + migração | Concluído (CI a registrar) | `UnexpectedGestureEngine.kt` (`resolveGestureValue`, `effectiveGlyphs`, `effectiveGestureAlternatives`, codec v2, `migrateCornerOverrides`); `tests/UnexpectedGestureEngineTest.kt` | pendente (commit da lógica) | pendente | pendente |
+| 12 | Expansão p/ 8 direções — integração no serviço (editor/persistência commit/verbatim) | A iniciar | - | - | - | - |
 
 ## Detalhes por item
 

@@ -206,5 +206,105 @@ internal object UnexpectedGestureEngine {
         return result
     }
 
+    // ----- Atalhos das 8 direções (v2): slots são as próprias direções 0-7.
+    // O override do dono vence o default em qualquer direção; texto custom
+    // é entregue verbatim pelo gesto (sem maiusculização do Shift).
+
+    const val DIRECTION_COUNT = 8
+
+    /** Texto customizado da direção, se houver; senão null. Chave casa em minúscula. */
+    fun customGlyphFor(
+        key: String,
+        direction: Int,
+        overrides: Map<String, List<String>>
+    ): String? =
+        overrides[key.lowercase()]?.getOrNull(direction)?.takeIf { it.isNotBlank() }
+
+    /**
+     * Valor final do gesto: override da direção (verbatim, sem tocar caixa)
+     * vence; sem override, o default do mapa recebe a maiusculização do Shift
+     * quando [uppercaseResult] é true.
+     */
+    fun resolveGestureValue(
+        key: String,
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        minDistancePx: Float,
+        overrides: Map<String, List<String>>,
+        uppercaseResult: Boolean
+    ): String? {
+        val dx = endX - startX
+        val dy = endY - startY
+        if (hypot(dx.toDouble(), dy.toDouble()) < minDistancePx.toDouble()) return null
+        val direction = directionIndex(dx, dy)
+        customGlyphFor(key, direction, overrides)?.let { return it }
+        val glyph = alternatives[key]?.getOrNull(direction) ?: return null
+        return if (uppercaseResult) glyph.replaceFirstChar { it.uppercaseChar() } else glyph
+    }
+
+    /** Glifos desenhados nas 8 posições, com custom aplicado (inclusive sem default). */
+    fun effectiveGlyphs(
+        key: String,
+        overrides: Map<String, List<String>>
+    ): List<Pair<Int, String>> {
+        val result = sortedMapOf<Int, String>()
+        alternatives[key].orEmpty().forEachIndexed { direction, glyph -> result[direction] = glyph }
+        for (direction in 0..7) {
+            customGlyphFor(key, direction, overrides)?.let { result[direction] = it }
+        }
+        return result.entries.map { it.key to it.value }
+    }
+
+    /** Lista do long-press (8 direções): custom no lugar do default, sem duplicar. */
+    fun effectiveGestureAlternatives(
+        key: String,
+        overrides: Map<String, List<String>>
+    ): List<String> =
+        (0..7).mapNotNull { direction ->
+            customGlyphFor(key, direction, overrides) ?: alternatives[key]?.getOrNull(direction)
+        }
+
+    /** Codifica overrides v2 (slot = direção 0-7) no mesmo formato de StringSet do v1. */
+    fun encodeDirectionOverrides(overrides: Map<String, List<String>>): Set<String> =
+        overrides.flatMap { (key, directions) ->
+            if ('|' in key) emptyList()
+            else directions.mapIndexedNotNull { direction, text ->
+                if (text.isBlank() || direction !in 0..7) null
+                else "${key.lowercase()}|$direction|$text"
+            }
+        }.toSet()
+
+    /** Decodifica overrides v2; entradas corrompidas ou direção fora de 0..7 são ignoradas. */
+    fun decodeDirectionOverrides(entries: Set<String>?): Map<String, List<String>> {
+        val result = mutableMapOf<String, MutableList<String>>()
+        entries.orEmpty().forEach { entry ->
+            val parts = entry.split('|', limit = 3)
+            if (parts.size == 3 && parts[0].isNotEmpty() && parts[2].isNotBlank()) {
+                parts[1].toIntOrNull()?.takeIf { it in 0..7 }?.let { direction ->
+                    result.getOrPut(parts[0]) { MutableList(DIRECTION_COUNT) { "" } }[direction] = parts[2]
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Converte overrides v1 (slots TL=0, TR=1, BL=2, BR=3) para v2
+     * (slots = direções 7, 1, 5, 3), preservando os textos já salvos.
+     */
+    fun migrateCornerOverrides(
+        legacy: Map<String, List<String>>
+    ): Map<String, List<String>> =
+        legacy.mapValues { (_, corners) ->
+            MutableList(DIRECTION_COUNT) { "" }.apply {
+                for (slot in 0..3) {
+                    val text = corners.getOrNull(slot).orEmpty()
+                    if (text.isNotBlank()) this[directionForCornerSlot(slot)] = text
+                }
+            }
+        }
+
     const val CORNER_COUNT = 4
 }
