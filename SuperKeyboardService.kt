@@ -1534,6 +1534,8 @@ class SuperKeyboardService : InputMethodService() {
                 val metrics = cornerPaint.fontMetrics
                 val halfHeight = (metrics.descent - metrics.ascent) / 2f
                 cornerGlyphs.forEach { (direction, glyph) ->
+                    // Tecla estreita: suprime ↑/↓ em vez de espremer sobre o rótulo.
+                    if (width < dp(90) && (direction == 0 || direction == 4)) return@forEach
                     // Fonte grande do app: glifos de centro mais discretos.
                     cornerPaint.alpha = if (keyFontScale >= 170 && (direction == 0 || direction == 4)) 110 else 165
                     val halfW = cornerPaint.measureText(glyph) / 2f
@@ -1575,6 +1577,9 @@ class SuperKeyboardService : InputMethodService() {
 
         // Glifos curtos dos comandos atribuíveis (pré-calculados; onDraw não busca mapa).
         val assignableGlyphs = currentAssignableCommands().associate { it.id to it.glyph }
+        // Espaço customizado salvo mantém o desenho que já tinha (sem setas novas).
+        val spaceHasCustomLayout = !getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .getString(layoutProfileKey(keyLayer), "").isNullOrBlank()
         val displayRows = loadCustomKeyRows(rows)
         val (enterLabel, enterDescription) = enterActionDisplay()
         displayRows.forEach { rowKeys ->
@@ -1675,6 +1680,15 @@ class SuperKeyboardService : InputMethodService() {
                         // Acesso nos cantos (não-editável): ?123 inf. esq., emoji inf. dir.
                         "CTRL" -> listOf(5 to "?123", 3 to "😀")
                         "FN" -> if (showAccentKey) listOf(1 to "áé") else emptyList()
+                        // Setas do cursor nas 4 bordas — só no espaço padrão.
+                        "ESPAÇO" -> if (spaceHasCustomLayout) {
+                            UnexpectedGestureEngine.effectiveGlyphs(key, gestureShortcutOverrides)
+                                .map { (direction, value) ->
+                                    direction to RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                                }
+                        } else {
+                            listOf(6 to "←", 2 to "→", 0 to "↑", 4 to "↓")
+                        }
                         else -> UnexpectedGestureEngine.effectiveGlyphs(key, gestureShortcutOverrides)
                             .map { (direction, value) ->
                                 direction to RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
@@ -1744,8 +1758,10 @@ class SuperKeyboardService : InputMethodService() {
                     btn.isClickable = true
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
-                    var spaceStartX = 0f
-                    var spaceLastX = 0f
+                    var spacePrevX = 0f
+                    var spacePrevY = 0f
+                    var spaceRemainderX = 0f
+                    var spaceRemainderY = 0f
                     var touchStartX = 0f
                     var touchStartY = 0f
                     var spaceGesture = false
@@ -1790,7 +1806,11 @@ class SuperKeyboardService : InputMethodService() {
                                 ) {
                                     repeatHandler.postDelayed(longPressAction, workshopGestureValue("long_press_ms").toLong())
                                 }
-                                if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
+                                if (key == "ESPAÇO") {
+                                    spacePrevX = event.rawX; spacePrevY = event.rawY
+                                    spaceRemainderX = 0f; spaceRemainderY = 0f
+                                    spaceGesture = false
+                                }
                                 if (key.length == 1 || key == "CTRL" || key == "FN") { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
@@ -1800,14 +1820,35 @@ class SuperKeyboardService : InputMethodService() {
                                     return@setOnTouchListener true
                                 }
                                 if (kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
-                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > cursorStepPx) {
-                                    spaceGesture = true
-                                    v.isPressed = false
-                                    val delta = event.rawX - spaceLastX
-                                    val steps = (kotlin.math.abs(delta) / cursorStepPx).toInt().coerceAtMost(8)
-                                    if (steps > 0) {
-                                        repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
-                                        spaceLastX += if (delta < 0) -cursorStepPx * steps else cursorStepPx * steps
+                                if (key == "ESPAÇO") {
+                                    // Arraste nas 4 direções: eixo dominante por trecho,
+                                    // mesmo passo configurável do cursor horizontal.
+                                    val segmentDx = event.rawX - spacePrevX
+                                    val segmentDy = event.rawY - spacePrevY
+                                    spacePrevX = event.rawX
+                                    spacePrevY = event.rawY
+                                    if (segmentDx != 0f || segmentDy != 0f) {
+                                        val result = WorkshopGesturePolicy.cursorSteps(
+                                            segmentDx, segmentDy,
+                                            spaceRemainderX, spaceRemainderY,
+                                            cursorStepPx
+                                        )
+                                        spaceRemainderX = result.remainderX
+                                        spaceRemainderY = result.remainderY
+                                        if (result.rightSteps != 0 || result.downSteps != 0) {
+                                            spaceGesture = true
+                                            v.isPressed = false
+                                            repeat(kotlin.math.abs(result.rightSteps)) {
+                                                sendDownUpKeyEvents(
+                                                    if (result.rightSteps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                                                )
+                                            }
+                                            repeat(kotlin.math.abs(result.downSteps)) {
+                                                sendDownUpKeyEvents(
+                                                    if (result.downSteps > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 if (key.length == 1 || key == "CTRL" || key == "FN") {

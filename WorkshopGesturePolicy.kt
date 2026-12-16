@@ -24,4 +24,38 @@ internal object WorkshopGesturePolicy {
         if (count <= 0) return 62
         return (screenWidthDp / count).coerceIn(34, 62)
     }
+
+    /** Resultado de um segmento de arraste no Espaço: passos com sinal por eixo + restos. */
+    data class CursorStepResult(
+        val rightSteps: Int,
+        val downSteps: Int,
+        val remainderX: Float,
+        val remainderY: Float
+    )
+
+    /**
+     * Converte um segmento de arraste em passos de cursor: o eixo dominante
+     * (maior deslocamento acumulado) vence naquele trecho; o resto do outro
+     * eixo é preservado p/ o próximo segmento. Máx. 8 passos por evento.
+     */
+    fun cursorSteps(
+        segmentDx: Float,
+        segmentDy: Float,
+        remainderX: Float,
+        remainderY: Float,
+        stepPx: Float
+    ): CursorStepResult {
+        if (stepPx <= 0f) return CursorStepResult(0, 0, remainderX + segmentDx, remainderY + segmentDy)
+        val accumulatedX = remainderX + segmentDx
+        val accumulatedY = remainderY + segmentDy
+        return if (kotlin.math.abs(accumulatedX) >= kotlin.math.abs(accumulatedY)) {
+            val steps = (kotlin.math.abs(accumulatedX) / stepPx).toInt().coerceAtMost(8)
+            val signed = if (accumulatedX < 0) -steps else steps
+            CursorStepResult(signed, 0, accumulatedX - signed * stepPx, accumulatedY)
+        } else {
+            val steps = (kotlin.math.abs(accumulatedY) / stepPx).toInt().coerceAtMost(8)
+            val signed = if (accumulatedY < 0) -steps else steps
+            CursorStepResult(0, signed, accumulatedX, accumulatedY - signed * stepPx)
+        }
+    }
 }

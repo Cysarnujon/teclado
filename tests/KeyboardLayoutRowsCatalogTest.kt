@@ -167,7 +167,7 @@ class KeyboardLayoutRowsCatalogTest {
     @Test
     fun everyLayerContainsItsAccessKeys() {
         val expected = mapOf(
-            0 to listOf("?123", "⇧", "⌫", "ESPAÇO", "↵"),
+            0 to listOf("CTRL", "FN", ",", "⇧", "⌫", "ESPAÇO", "↵"),
             1 to listOf("ABC", "1234", "ESPAÇO", "↵"),
             2 to listOf("ABC", "ESPAÇO", "↵"),
             3 to listOf("123", "ABC", "ESPAÇO", "↵"),

@@ -46,4 +46,50 @@ class WorkshopGesturePolicyTest {
         assertEquals(34, WorkshopGesturePolicy.alternativeItemWidthDp(240, 8))
         assertEquals(62, WorkshopGesturePolicy.alternativeItemWidthDp(360, 0))
     }
+
+    @Test
+    fun cursorStepsBelowThresholdAndPureHorizontal() {
+        val below = WorkshopGesturePolicy.cursorSteps(20f, 0f, 0f, 0f, 36f)
+        assertEquals(0, below.rightSteps)
+        assertEquals(0, below.downSteps)
+        assertEquals(20f, below.remainderX)
+
+        val right = WorkshopGesturePolicy.cursorSteps(100f, 0f, 0f, 0f, 36f)
+        assertEquals(2, right.rightSteps)
+        assertEquals(0, right.downSteps)
+        assertEquals(28f, right.remainderX)
+
+        val left = WorkshopGesturePolicy.cursorSteps(-80f, 0f, 0f, 0f, 36f)
+        assertEquals(-2, left.rightSteps)
+        assertEquals(-8f, left.remainderX)
+    }
+
+    @Test
+    fun cursorStepsVerticalUpDownSymmetry() {
+        val down = WorkshopGesturePolicy.cursorSteps(0f, 80f, 0f, 0f, 36f)
+        assertEquals(-0, down.rightSteps)
+        assertEquals(2, down.downSteps)
+        val up = WorkshopGesturePolicy.cursorSteps(0f, -80f, 0f, 0f, 36f)
+        assertEquals(-2, up.downSteps)
+        assertEquals(-8f, up.remainderY)
+    }
+
+    @Test
+    fun cursorStepsDiagonalUsesDominantAxisAndKeepsRemainder() {
+        val horizontal = WorkshopGesturePolicy.cursorSteps(100f, 10f, 0f, 0f, 36f)
+        assertEquals(2, horizontal.rightSteps)
+        assertEquals(0, horizontal.downSteps)
+        assertEquals(10f, horizontal.remainderY)
+
+        val vertical = WorkshopGesturePolicy.cursorSteps(10f, -100f, 0f, 0f, 36f)
+        assertEquals(0, vertical.rightSteps)
+        assertEquals(-2, vertical.downSteps)
+        assertEquals(10f, vertical.remainderX)
+
+        // Resto acumulado entre eventos não se perde.
+        val first = WorkshopGesturePolicy.cursorSteps(20f, 0f, 0f, 0f, 36f)
+        val second = WorkshopGesturePolicy.cursorSteps(20f, 0f, first.remainderX, first.remainderY, 36f)
+        assertEquals(1, second.rightSteps)
+        assertEquals(4f, second.remainderX)
+    }
 }
