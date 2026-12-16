@@ -40,8 +40,9 @@
 | 20 | Menu de abas expandido: largura 216dp sobrevive ao render | Concluído | `SuperKeyboardService.kt` (`enforceRibbonGeometry` condicional; bloco redundante removido) | `bc6853e01f70d1226d04bdf05e605ecf69bce448` | 49702094811 | success |
 | 21 | Paridade barra×Faixa×“/” + travamentos (retorno de painéis, guardas) | Concluído | `SuperKeyboardService.kt` (`dismissPanelOrReturnToExpandedRibbon`, Fechar de Localizar/Editar, runner com try/catch, `findItemOrNull`) | `425f612` (compile failure 49708792164 — newline fundido no `closeDropdown`) corrigido no commit da Parte 2 | 49708792164 **failure** → ver item 22 | success (após correção) |
 | 22 | Tema padrão CinzaEscuro + polish (spec CINZA-ESCURO) | Concluído | `KeyboardThemeCatalog.kt` (preset novo); `SuperKeyboardService.kt` (fallbacks, ramos de cor, pressed/elevação/raio/padding) | `a788e3e665cb7b685f2b9e675b6b0ae2f5adb4aa` | 49709357723 | success |
-| 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | `2857455` (compile failure 49716493852 — sombreamento de `background`) corrigido no commit F2 | 49716493852 **failure** → ver item 24 | success (após correção) |
-| 24 | F2 Cabeçalho da Faixa + cartão de fonte | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme` título 15sp bold, células 48×48 c/ pill, cartão fonte) | pendente (commit F2) | pendente | pendente |
+| 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | `2857455` (compile failure 49716493852 — sombreamento de `background`) corrigido no commit F2 `4a94e76` | 49716493852 **failure** → 49716803645 | success (após correção) |
+| 24 | F2 Cabeçalho da Faixa + cartão de fonte | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme` título 15sp bold, células 48×48 c/ pill, cartão fonte) | `4a94e76e10d6eb508cd0033fa334bf1a700c932f` | 49716803645 | success |
+| 25 | F3 Linhas/segmentados da Faixa (cápsula B/I/U, chips, pressionado sutil, separadores 54dp) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`ribbonListRow`/`ribbonRowIcon`/`ribbonSeparator`/`segmentedRow`, helpers de cor por tema) | pendente (commit F3) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -239,5 +240,13 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Células ↶/↷/recolher 48×48dp** só no modo Faixa (larguras/margens 0/52/104dp), fundo transparente com pill só no pressionado (cor por tema da §4); ao sair do modo, restaura o sólido original (`#292C33`/`#7F1D1D`, raio 11) — troca de fundo só na transição de modo (`ribbonHeaderPillApplied`), custo de painel.
 - **Cartão fonte+tamanho:** container único raio 12dp preenchido `ribbonCell` do tema com stroke do separador, margens 12/6dp; chip “Aa” 32dp (accent-suave, 13sp bold, decorativo); nome DV-01 inalterado com ellipsize; pílula de tamanho 48dp (margens verticais 4dp, raio 10dp, 13sp) — habilitada = accent-suave, desabilitada = fundo da superfície + texto `#9AA3AF` no CinzaEscuro (alpha removido também aqui).
 - Sem validação em dispositivo (capturas do topo/cartão claro+escuro — pendentes do dono).
+
+### Polish F3 — linhas e segmentados da Faixa (BARRA-BONITA §2.4/§2.5)
+- **B/I/U/tachado:** cápsula única raio 12dp (container 54dp, padding interno 3dp → células de toque de 48dp), preenchimento `ribbonCell` do tema; célula ativa = accent sólido (raio 9dp) **somente** com `activeInlineStyles` (nunca `activeFormatButton`), pressionada inativa = pressedSoft da spec, pressionada-ativa = accent escurecido por tema (hex `*` calculados na F1). Glifos 20sp N/I/S/S com flags atuais.
+- **Linhas de menu:** chip de ícone 32dp (raio 9dp, `ribbonCell`) com desenho/glifo de 20dp tintado em ink, gap de 10dp até o rótulo 15sp, chevron muted; pressionado sutil via `InsetDrawable` lateral 6dp (não come a altura de toque 52/60dp), só em linha habilitada com ação; parâmetro `titleBold` novo (default false) usado na linha voltar do subpainel.
+- **Segmentados recuo/alinhamento:** container preenchido `ribbonCell` raio 12dp, células com pressionado inset 3dp — **sem pré-marca** (sem readback; feedback só efêmero no toque).
+- **Separadores:** `ribbonSeparator` com `startMarginDp` (default 12dp); separadores de itens do subpainel a **54dp** (sob o rótulo, além do chip).
+- Helpers de cor por tema (`ribbonCellColor`/`ribbonAccentColor`/`ribbonAccentTextColor`/`ribbonAccentPressedColor`/`ribbonPressedSoftColor`) no padrão pontual da spec, sem refactor de tokens.
+- Sem validação em dispositivo (capturas: B/I/U ligados, segmentados sem marca, submenu com separadores a 54dp, desabilitado legível — pendentes do dono).
 
 

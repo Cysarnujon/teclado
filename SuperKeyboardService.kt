@@ -8037,9 +8037,53 @@ class SuperKeyboardService : InputMethodService() {
     private fun ribbonRichOnlyGroup(title: String): Boolean =
         title.startsWith("Família tipográfica") || title.startsWith("Espaçamento entre linhas")
 
-    private fun ribbonSeparator(lineColor: Int): View = View(this).apply {
+    private fun ribbonCellColor(): Int = Color.parseColor(
+        when (keyboardTheme) {
+            "Claro", "Google" -> "#F1F3F4"
+            "CinzaEscuro" -> "#2E3238"
+            "Azul" -> "#1E40AF"
+            "Roxo" -> "#4C1D95"
+            else -> "#292C33"
+        }
+    )
+
+    private fun ribbonAccentColor(): Int = Color.parseColor(
+        when (keyboardTheme) {
+            "Google" -> "#AECBFA"
+            "Azul" -> "#38BDF8"
+            "Roxo" -> "#A78BFA"
+            else -> "#2563EB"
+        }
+    )
+
+    private fun ribbonAccentTextColor(): Int = when (keyboardTheme) {
+        "Google", "Roxo" -> Color.parseColor("#202124")
+        "Azul" -> Color.parseColor("#0F172A")
+        else -> Color.WHITE
+    }
+
+    /** Accent pressionado por tema (hex `*` calculados por luminância WCAG na F3). */
+    private fun ribbonAccentPressedColor(): Int = Color.parseColor(
+        when (keyboardTheme) {
+            "Google" -> "#93C5FD"
+            "CinzaEscuro" -> "#1D4ED8"
+            "Azul" -> "#0EA5E9"
+            "Roxo" -> "#C4B5FD"
+            else -> "#1D4ED8"
+        }
+    )
+
+    private fun ribbonPressedSoftColor(): Int = Color.parseColor(
+        when (keyboardTheme) {
+            "Claro", "Google" -> "#E8EEF7"
+            "CinzaEscuro" -> "#2A2E35"
+            else -> "#262A33"
+        }
+    )
+
+    private fun ribbonSeparator(lineColor: Int, startMarginDp: Int = 12): View = View(this).apply {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-            setMargins(dp(12), 0, dp(12), 0)
+            setMargins(dp(startMarginDp), 0, dp(12), 0)
         }
         setBackgroundColor(lineColor)
     }
@@ -8047,15 +8091,19 @@ class SuperKeyboardService : InputMethodService() {
     private fun ribbonRowIcon(label: String, uniqueKeys: Set<String>, ink: Int): View {
         val box = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+            background = GradientDrawable().apply {
+                setColor(ribbonCellColor())
+                cornerRadius = dp(9).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
         }
         if (hasUniqueRibbonIcon(label, uniqueKeys)) {
-            ribbonIconDrawable(label, ink, dp(22))?.let { drawable ->
+            ribbonIconDrawable(label, ink, dp(20))?.let { drawable ->
                 box.addView(ImageView(this@SuperKeyboardService).apply {
                     setImageDrawable(drawable)
                     scaleType = ImageView.ScaleType.CENTER
                     contentDescription = null
-                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                }, LinearLayout.LayoutParams(dp(20), dp(20)))
                 return box
             }
         }
@@ -8079,6 +8127,7 @@ class SuperKeyboardService : InputMethodService() {
         subtitle: String? = null,
         chevron: Boolean = false,
         enabled: Boolean = true,
+        titleBold: Boolean = false,
         contentDescription: String = title,
         action: (() -> Unit)? = null
     ): LinearLayout {
@@ -8107,18 +8156,43 @@ class SuperKeyboardService : InputMethodService() {
             isClickable = enabled && action != null
             isFocusable = false
             alpha = 1f
+            if (enabled && action != null) {
+                setOnClickListener { action() }
+                // Pressionado sutil: inset horizontal que não come a altura de toque.
+                background = android.graphics.drawable.StateListDrawable().apply {
+                    addState(
+                        intArrayOf(android.R.attr.state_pressed),
+                        InsetDrawable(
+                            GradientDrawable().apply {
+                                setColor(ribbonPressedSoftColor())
+                                cornerRadius = dp(10).toFloat()
+                            },
+                            dp(6), 0, dp(6), 0
+                        )
+                    )
+                    addState(
+                        intArrayOf(),
+                        GradientDrawable().apply {
+                            setColor(Color.TRANSPARENT)
+                            cornerRadius = dp(10).toFloat()
+                        }
+                    )
+                }
+            }
             this.contentDescription = if (enabled) contentDescription
                 else "$contentDescription indisponível neste aplicativo"
-            if (enabled && action != null) setOnClickListener { action() }
         }
         if (iconView != null) row.addView(iconView)
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = if (iconView != null) dp(10) else 0
+            }
         }
         texts.addView(TextView(this).apply {
             text = title
             textSize = 15f
+            if (titleBold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(if (enabled) ink else disabledText)
@@ -8187,6 +8261,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         dropdownGrid.addView(ribbonListRow(
             title = "‹ ${tab.label}",
+            titleBold = true,
             contentDescription = "Voltar para ${tab.label}"
         ) {
             expandedRibbonSubpanel = null
@@ -8222,7 +8297,7 @@ class SuperKeyboardService : InputMethodService() {
                     enabled = !disabled,
                     contentDescription = label
                 ) { runExpandedRibbonAction(action) })
-                dropdownGrid.addView(ribbonSeparator(line))
+                dropdownGrid.addView(ribbonSeparator(line, 54))
             }
         }
     }
@@ -8368,9 +8443,18 @@ class SuperKeyboardService : InputMethodService() {
                     dropdownGrid.addView(ribbonSeparator(line))
 
                     // Negrito / Itálico / Sublinhado / Tachado (estado real: activeInlineStyles).
+                    // Cápsula única raio 12: container 54dp, células tocam 48dp.
                     val formatRow = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
-                        setPadding(dp(8), dp(4), dp(8), dp(4))
+                        setPadding(dp(3), dp(3), dp(3), dp(3))
+                        background = GradientDrawable().apply {
+                            setColor(ribbonCellColor())
+                            cornerRadius = dp(12).toFloat()
+                            setStroke(dp(1), line)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+                        ).apply { setMargins(dp(12), dp(4), dp(12), dp(4)) }
                     }
                     val formatCells = listOf(
                         Triple("N", "Negrito", Typeface.BOLD),
@@ -8392,14 +8476,26 @@ class SuperKeyboardService : InputMethodService() {
                             typeface = Typeface.create(Typeface.DEFAULT, faceStyle)
                             if (extraFlags != 0) paintFlags = paintFlags or extraFlags
                             gravity = Gravity.CENTER
-                            setTextColor(ink)
+                            setTextColor(if (active) ribbonAccentTextColor() else ink)
                             contentDescription = if (active) "$cellLabel ligado" else "$cellLabel desligado"
-                            background = GradientDrawable().apply {
-                                setColor(Color.parseColor(if (active) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F1F3F4" else "#292C33")))
-                                cornerRadius = dp(10).toFloat()
-                                setStroke(dp(1), line)
+                            background = android.graphics.drawable.StateListDrawable().apply {
+                                val pressedColor = if (active) ribbonAccentPressedColor() else ribbonPressedSoftColor()
+                                addState(
+                                    intArrayOf(android.R.attr.state_pressed),
+                                    GradientDrawable().apply {
+                                        setColor(pressedColor)
+                                        cornerRadius = dp(9).toFloat()
+                                    }
+                                )
+                                addState(
+                                    intArrayOf(),
+                                    GradientDrawable().apply {
+                                        setColor(if (active) ribbonAccentColor() else Color.TRANSPARENT)
+                                        cornerRadius = dp(9).toFloat()
+                                    }
+                                )
                             }
-                            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                                 setMargins(dp(3), 0, dp(3), 0)
                             }
                             setOnClickListener {
@@ -8448,8 +8544,8 @@ class SuperKeyboardService : InputMethodService() {
                         val container = LinearLayout(this@SuperKeyboardService).apply {
                             orientation = LinearLayout.HORIZONTAL
                             background = GradientDrawable().apply {
-                                setColor(Color.TRANSPARENT)
-                                cornerRadius = dp(10).toFloat()
+                                setColor(ribbonCellColor())
+                                cornerRadius = dp(12).toFloat()
                                 setStroke(dp(1), line)
                             }
                             layoutParams = LinearLayout.LayoutParams(
@@ -8462,6 +8558,26 @@ class SuperKeyboardService : InputMethodService() {
                                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                                 contentDescription = desc
                                 isClickable = true
+                                // Pressionado efêmero (sem pré-marca: sem readback).
+                                background = android.graphics.drawable.StateListDrawable().apply {
+                                    addState(
+                                        intArrayOf(android.R.attr.state_pressed),
+                                        InsetDrawable(
+                                            GradientDrawable().apply {
+                                                setColor(ribbonPressedSoftColor())
+                                                cornerRadius = dp(9).toFloat()
+                                            },
+                                            dp(3), dp(3), dp(3), dp(3)
+                                        )
+                                    )
+                                    addState(
+                                        intArrayOf(),
+                                        GradientDrawable().apply {
+                                            setColor(Color.TRANSPARENT)
+                                            cornerRadius = dp(9).toFloat()
+                                        }
+                                    )
+                                }
                                 setOnClickListener { runExpandedRibbonAction(action) }
                             }
                             val drawable = ribbonIconDrawable(iconLabel, ink, dp(22))
