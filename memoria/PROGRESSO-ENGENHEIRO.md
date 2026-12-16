@@ -50,6 +50,8 @@
 | 30 | PROFISSIONAL P4 — painéis/Oficina tokenizados (header ghost, diálogo restyle, workshopButton, sliders, chips, destrutivos) | Concluído | `SuperKeyboardService.kt` (`refreshDropdownHeaderTheme`, `styleDestructiveGhost`, `workshopButton`, sliders, chips A–Z, `openShortcutEditorDialog` restyle) | `6e6dcf8dd4d747aeb28b9d3c42f48a379c9441b2` | 49724598890 | success |
 | 31 | Barra: Faixa só seta transparente + Converter fora do default (vai p/ Ajustes) | Concluído | `SuperKeyboardService.kt` (`addAction` navGlyph Faixa, defaults da barra, entrada Conversor em `showKeyboardSettings`) | `94c795f8011d1a1f0304876177a8a5f7bf289b6a` | 49730919667 | success |
 | 32 | Editar atalhos direto do popup (item Editar + Activity própria) | Concluído | `UnexpectedGestureEngine.kt` (`EDIT_POPUP_LABEL`); `SuperKeyboardService.kt` (popup item Editar, redirect Oficina); `KeyboardAuxiliaryActivities.kt` (`ShortcutEditorActivity`); `.github/workflows/gerar-apk.yml` (manifesto); `tests/UnexpectedGestureEngineTest.kt` | `6dc9dec1725737a3ad3ce7691cb5b6bf4f70b318` | 49731496616 | success |
+| 34 | Comandos atribuíveis (Parte 1) — registro puro, sentinela e glifos curtos | Concluído (CI a registrar) | `RibbonCommandCatalog.kt` (`commandId`, `shortGlyphFor`, `resolveShortcutValue`, `displayGlyphForValue`); `tests/KeyboardLayoutRowsCatalogTest.kt` | pendente (commit da Parte 1) | pendente | pendente |
+| 35 | Comandos atribuíveis (Parte 2 execução + Parte 3 editor) | A iniciar | - | - | - | - |
 | 33 | Fix Salvar: adicionar item parte da lista editada (sem ressuscitar removido) | Concluído | `KeyboardAuxiliaryActivities.kt` (base `workingLongPress`); `UnexpectedGestureEngine.kt` (`appendLongPressItem`); `tests/UnexpectedGestureEngineTest.kt` | `489b0e1b6a97df32ed6a2555a139425a23e31ade` | 49732663192 | success |
 
 ## Detalhes por item
@@ -301,6 +303,13 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Oficina redirecionada:** o botão “Editar atalhos de X” da seção Atalhos das teclas abre a **mesma Activity** — o `AlertDialog` antigo (Issue #10) foi removido do caminho, então a issue passa a ser verificável de novo pelo aparelho nesse fluxo unificado.
 - **Testes:** `isEditPopupIndex`/rótulo em `UnexpectedGestureEngineTest.kt` (1 caso novo). Activity/teclado são de dispositivo — não declarados validados.
 - Sem validação em dispositivo (segurar A → deslizar até Editar → editor da tecla A → digitar com teclado visível → salvar → gesto/desenho refletem — checklist do dono).
+
+### Comandos atribuíveis nas direções — Parte 1 (registro puro)
+- **Derivação sem tabela paralela:** o registro em runtime será montado dos grupos atuais (`ribbonGroupsForCategory` por categoria interna); o ID estável é `categoria|grupo|rótulo` atual (`RibbonCommandCatalog.commandId` — usa a identidade que o item já tem, sem slug novo por rótulo).
+- **Formato do valor:** sentinela `"\uE000cmd:" + id` dentro das strings já persistidas (nenhuma chave nova); `resolveShortcutValue` devolve selado `Texto`/`Comando` — texto comum com `cmd:` digitado nunca colide (sem o prefixo PUA). Os codecs atuais (prefixo de tamanho) aceitam o texto como está.
+- **Glifo curto** (`shortGlyphFor`): B/I/S/S̶/A fixos p/ os nomeados; demais pelas iniciais do rótulo (máx. 2, caixa alta); vazio → `•`.
+- **Testes:** round-trip sentinel, texto comum não vira comando, id desconhecido → fallback `•`, pares comando↔glifo fixados, ids distintos por grupo — em `tests/KeyboardLayoutRowsCatalogTest.kt`.
+- Sem validação em dispositivo (execução/desenho/editor nas Partes 2-3 seguintes).
 
 ### Fix Salvar da Activity — base da adição é a lista editada (ressalva do supervisor)
 - **Bug:** com lista customizada já salva, “Novo item ao segurar” anexava sobre a lista **salva** (`longPressOverrides[key]`), ressuscitando itens removidos na sessão (remover `a` + adicionar `c` salvava `[a,b,c]`).

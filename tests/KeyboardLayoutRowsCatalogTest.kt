@@ -171,6 +171,48 @@ class KeyboardLayoutRowsCatalogTest {
     }
 
     @Test
+    fun shortcutSentinelRoundTripsAndPlainTextStaysText() {
+        val id = RibbonCommandCatalog.commandId("texto", "Estilos do texto ▾", "Negrito")
+        assertEquals("texto|Estilos do texto|Negrito", id)
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Comando(id),
+            RibbonCommandCatalog.resolveShortcutValue(RibbonCommandCatalog.encodeCommandValue(id))
+        )
+        // Texto comum com "cmd:" digitado nunca vira comando (sem o prefixo PUA).
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Texto("cmd:Negrito"),
+            RibbonCommandCatalog.resolveShortcutValue("cmd:Negrito")
+        )
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Texto("sol"),
+            RibbonCommandCatalog.resolveShortcutValue("sol")
+        )
+        // ID desconhecido resolve por segurança p/ fallback de glifo.
+        val unknown = RibbonCommandCatalog.encodeCommandValue("categoria|Grupo|Não existe")
+        assertEquals("•", RibbonCommandCatalog.displayGlyphForValue(unknown, emptyMap()))
+        assertEquals("sol", RibbonCommandCatalog.displayGlyphForValue("sol", emptyMap()))
+    }
+
+    @Test
+    fun shortGlyphsForNamedCommands() {
+        assertEquals("B", RibbonCommandCatalog.shortGlyphFor("Negrito"))
+        assertEquals("I", RibbonCommandCatalog.shortGlyphFor("Itálico"))
+        assertEquals("S", RibbonCommandCatalog.shortGlyphFor("Sublinhado"))
+        assertEquals("S\u0336", RibbonCommandCatalog.shortGlyphFor("Tachado"))
+        assertEquals("A", RibbonCommandCatalog.shortGlyphFor("🅰 Cor da letra"))
+        assertEquals("A", RibbonCommandCatalog.shortGlyphFor("🅰 Cor de fundo"))
+        assertEquals("LE", RibbonCommandCatalog.shortGlyphFor("Limpar estilo"))
+        assertEquals("C", RibbonCommandCatalog.shortGlyphFor("Copiar"))
+        assertEquals("•", RibbonCommandCatalog.shortGlyphFor("   "))
+        // IDs diferem por grupo mesmo com o mesmo rótulo.
+        assertEquals(
+            false,
+            RibbonCommandCatalog.commandId("texto", "Formatação rápida", "Negrito") ==
+                RibbonCommandCatalog.commandId("texto", "Estilos do texto ▾", "Negrito")
+        )
+    }
+
+    @Test
     fun wordTabsMapToExistingInternalCategoriesWithoutInventedTabs() {
         assertEquals(
             listOf("Página Inicial", "Inserir", "Blocos prontos", "Links e notas", "Documentos e citações", "Revisão e ajuda"),
