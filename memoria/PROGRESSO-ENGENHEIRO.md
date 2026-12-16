@@ -40,6 +40,7 @@
 | 20 | Menu de abas expandido: largura 216dp sobrevive ao render | Concluído | `SuperKeyboardService.kt` (`enforceRibbonGeometry` condicional; bloco redundante removido) | `bc6853e01f70d1226d04bdf05e605ecf69bce448` | 49702094811 | success |
 | 21 | Paridade barra×Faixa×“/” + travamentos (retorno de painéis, guardas) | Concluído | `SuperKeyboardService.kt` (`dismissPanelOrReturnToExpandedRibbon`, Fechar de Localizar/Editar, runner com try/catch, `findItemOrNull`) | `425f612` (compile failure 49708792164 — newline fundido no `closeDropdown`) corrigido no commit da Parte 2 | 49708792164 **failure** → ver item 22 | success (após correção) |
 | 22 | Tema padrão CinzaEscuro + polish (spec CINZA-ESCURO) | Concluído | `KeyboardThemeCatalog.kt` (preset novo); `SuperKeyboardService.kt` (fallbacks, ramos de cor, pressed/elevação/raio/padding) | `a788e3e665cb7b685f2b9e675b6b0ae2f5adb4aa` | 49709357723 | success |
+| 23 | F1 Barra compacta (56dp, superfície contínua, pill, rótulo visível, divisor) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`renderToolsRow`, `toolbarSurfaceDrawable`); hex `*` calculados: Google `#93C5FD` 8,93:1, Azul `#0EA5E9` 6,44:1, Roxo `#C4B5FD` 8,72:1 | pendente (commit F1) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -223,5 +224,13 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Ramos pontuais do preset:** especial `#26292F` no `defaultBg`; texto `#F1F3F5` (Enter/⇪ branco puro); pressionada default `#3A4048` (Enter/⇪ `#1D4ED8`) via novo ramo do `StateListDrawable` — custom do usuário continua vencendo nos dois casos. Superfícies: sugestões (superfície `#202226`, chip `#2E3238`, accent com texto branco), barra compacta (`#202226`/`#2E3238`), header `#202226`, painel `#24272E`, painel de caracteres e funções da Faixa Word (`ink #F1F3F5`, `muted #A7AEBA`, desabilitado `#9AA3AF`, separadores `#363C44`) — sempre via ramos `CinzaEscuro`, demais temas intactos.
 - **Polish P1–P6:** raio único em variável local `keyRadius` (dp6, sem subir p/ 8dp); elevação zero + `stateListAnimator=null` em todas as teclas (some a sombra de 1dp do Google); padding lateral do container 3→2dp; linhas desabilitadas da Faixa com `alpha = 1f` (contraste efetivo volta a AA); botões ↶/↷ do topo em `#2E3238` no preset.
 - Sem validação em dispositivo (checklist de 2 instalações da spec: nova nasce cinza; tema salvo Claro/Escuro continua pixel a pixel).
+
+### Polish F1 — barra compacta (BARRA-BONITA §1)
+- Container 50→**56dp**, botões base 42→**48dp** (escala vertical da Oficina continua multiplicando; piso do botão 24→36dp). Compensação escolhida: **aceitar +6dp** total do IME (opção (a) da §6 da spec — sem cortar sugestões; a válvula continua sendo a escala vertical da Oficina).
+- Superfície derivada de `palette.first` por tema (override do usuário intacto); hairline de topo via `GradientDrawable` cacheado (`toolbarSurfaceDrawable`, stroke 1dp do separador do tema) aplicado ao `toolsScroll` — sem View irmã dessincronizada.
+- Botões sem caixa: `StateListDrawable` local (transparente → pill pressionado do tema; globais `<`, `+`, Faixa com accent-suave no estado normal), drawables compartilhados por chamada de render (2 cores + transparente). Hex `*` calculados por luminância WCAG: Google `#93C5FD` vs `#202124` = **8,93:1 ✓** (mantido); Azul `#0284C7` reprovava (4,36:1) → **`#0EA5E9`** = 6,44:1 vs `#0F172A` ✓ (escurece frente ao ativo); Roxo `#8B5CF6` reprovava (3,80:1 escuro / 4,23:1 branco) → **`#C4B5FD`** = 8,72:1 vs `#202124` ✓ (clareia no pressed — escurecer c/ texto legível não fecha nos dois textos; registrado).
+- Ícone 20dp **com rótulo curto 11sp sempre visível** (mapa explícito + genérico por limpeza de emoji; `<`/`+` glifo-quadrado 48dp; `/` mudo ganha **“Comandos”** — DV-01 aplicado aguardando ratificação do supervisor). Larguras de botão com ícone pela fórmula da spec; ordem/handlers/personalização intactos.
+- Divisor hairline 1×42dp **dentro da rolagem**, antes do grupo final visível (Faixa/Converter/Ajustes). Grupo fixo fora da rolagem (F1b) **não** implementado, conforme instrução.
+- Sem validação em dispositivo (capturas claro/cinza/escuro + spot-check Google/Azul/Roxo e pill ao tocar — pendentes do dono).
 
 

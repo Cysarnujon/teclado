@@ -127,6 +127,7 @@ class SuperKeyboardService : InputMethodService() {
     private lateinit var tabsScroll: HorizontalScrollView
     private lateinit var toolsScroll: HorizontalScrollView
     private lateinit var toolsRow: LinearLayout
+    private var toolbarSurfaceDrawable: GradientDrawable? = null
     private lateinit var extraToolbarRows: LinearLayout
     private val toolbarUndoStack = mutableListOf<String>()
     private val toolbarRedoStack = mutableListOf<String>()
@@ -698,7 +699,7 @@ class SuperKeyboardService : InputMethodService() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        keyboardColumn.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
+        keyboardColumn.addView(toolsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
 
         // Linhas adicionais personalizáveis; a barra original permanece intacta.
         extraToolbarRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -8899,12 +8900,9 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun renderToolsRow() {
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val palette = KeyboardThemeCatalog.keyPalette(keyboardTheme)
         val surface = runCatching {
-            Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: when {
-                keyboardTheme == "CinzaEscuro" -> "#202226"
-                light -> "#E8EAED"
-                else -> "#1B1D23"
-            })
+            Color.parseColor(customPaletteComponents["Barra de ferramentas"] ?: palette.first)
         }.getOrDefault(if (light) Color.parseColor("#E8EAED") else Color.parseColor("#1B1D23"))
         val labelColor = if (light) Color.parseColor("#202124") else Color.WHITE
         val buttonBg = when {
@@ -8913,16 +8911,70 @@ class SuperKeyboardService : InputMethodService() {
             else -> "#292C34"
         }
         val accentBg = if (light) "#DCE8FC" else "#29466F"
+        // Pill compartilhado por render (pressionado / accent-suave dos globais).
+        val separatorColor = Color.parseColor(
+            when (keyboardTheme) {
+                "Claro", "Google" -> "#DADCE0"
+                "CinzaEscuro" -> "#363C44"
+                else -> "#41444D"
+            }
+        )
+        val pillPressedDrawable = GradientDrawable().apply {
+            setColor(
+                Color.parseColor(
+                    when (keyboardTheme) {
+                        "Claro" -> "#DBEAFE"
+                        "Google" -> "#DCE8FC"
+                        "CinzaEscuro" -> "#3A4048"
+                        "Azul" -> "#1E40AF"
+                        "Roxo" -> "#4C1D95"
+                        else -> "#3F4756"
+                    }
+                )
+            )
+            cornerRadius = dp(12).toFloat()
+        }
+        val pillAccentDrawable = GradientDrawable().apply {
+            setColor(
+                Color.parseColor(
+                    when (keyboardTheme) {
+                        "Claro", "Google" -> "#DCE8FC"
+                        "Azul" -> "#1E40AF"
+                        "Roxo" -> "#4C1D95"
+                        else -> "#29466F"
+                    }
+                )
+            )
+            cornerRadius = dp(12).toFloat()
+        }
+        val pillTransparentDrawable = GradientDrawable().apply {
+            setColor(Color.TRANSPARENT)
+            cornerRadius = dp(12).toFloat()
+        }
+        fun shortToolbarLabel(description: String): String {
+            val cleaned = description.dropWhile { !it.isLetterOrDigit() }.trim()
+            val known = mapOf(
+                "Copiados" to "Copiados", "Voz" to "Voz", "Traduzir" to "Traduzir",
+                "IA" to "IA", "Converter" to "Converter", "Faixa" to "Faixa",
+                "Ajustes" to "Ajustes", "Editar" to "Editar", "Fontes" to "Fontes",
+                "Tamanho da fonte" to "Tamanho", "Todos os comandos" to "Comandos"
+            )
+            return known[cleaned] ?: known[description] ?: cleaned.ifBlank { description }
+        }
 
         // Viewport e altura da barra são fixos; somente o conteúdo interno rola.
         toolsScroll.layoutParams = (toolsScroll.layoutParams as? LinearLayout.LayoutParams
-            ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50))).apply {
+            ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56))).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
-            height = dp((50 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(30))
+            height = dp((56 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(30))
         }
         toolsScroll.isFillViewport = true
         toolsRow.setBackgroundColor(surface)
-        toolsScroll.setBackgroundColor(surface)
+        // Hairline via drawable cacheado (stroke ao redor do viewport).
+        val surfaceDrawable = toolbarSurfaceDrawable ?: GradientDrawable().also { toolbarSurfaceDrawable = it }
+        surfaceDrawable.setColor(surface)
+        surfaceDrawable.setStroke(dp(1), separatorColor)
+        toolsScroll.background = surfaceDrawable
         toolsRow.orientation = LinearLayout.HORIZONTAL
         toolsRow.gravity = Gravity.CENTER_VERTICAL
         toolsRow.clipToPadding = false
@@ -8939,21 +8991,36 @@ class SuperKeyboardService : InputMethodService() {
             itemKey: String? = null,
             action: () -> Unit
         ) {
+            val isGlobalAccent = background == accentBg
             val button = makeBarBtn("", background) { action() }.apply {
                 setTextColor(labelColor)
                 textSize = 12f
                 gravity = Gravity.CENTER
                 val hasIcon = iconAllowed && hasSpecificRibbonIcon(description)
-                if (hasIcon) {
-                    setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(description, labelColor, dp(23)), null, null)
-                    compoundDrawablePadding = 0
-                    text = ""
+                // < e + ficam glifo-quadrado; "/" ganha rótulo "Comandos" (DV-01 da fatia).
+                val navGlyph = when (description) {
+                    "Próxima categoria de comandos" -> "<"
+                    "Adicionar ferramentas" -> "+"
+                    else -> null
+                }
+                val shortLabel = shortToolbarLabel(description)
+                if (navGlyph != null) {
+                    setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
+                    text = navGlyph
+                    textSize = 18f
                     maxLines = 1
+                } else if (hasIcon) {
+                    setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(description, labelColor, dp(20)), null, null)
+                    compoundDrawablePadding = dp(2)
+                    text = shortLabel
+                    textSize = 11f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                 } else {
                     setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
                     text = description
                     compoundDrawablePadding = 0
-                    textSize = 10f
+                    textSize = 11f
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 }
@@ -8965,14 +9032,23 @@ class SuperKeyboardService : InputMethodService() {
                 contentDescription = description
                 tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                val itemWidth = if (hasIcon) width else maxOf(width, (description.length * 5.5f + 18f).toInt().coerceIn(76, 136))
+                val itemWidth = when {
+                    navGlyph != null -> 48
+                    hasIcon -> (28 + shortLabel.length * 6).coerceIn(60, 124)
+                    else -> maxOf(width, (description.length * 5.5f + 18f).toInt().coerceIn(76, 136))
+                }
                 val itemDimensions = itemKey?.let { extraToolbarObject("toolbar_item_dimensions_v1").optJSONObject(it) }
                 val itemWidthScale = WorkshopToolbarItemSizePolicy.widthPercent(itemDimensions?.optInt("width", 100) ?: 100)
                 val itemHeightScale = WorkshopToolbarItemSizePolicy.heightPercent(itemDimensions?.optInt("height", 100) ?: 100)
                 val finalWidth = (itemWidth * workshopSizeValue("toolbar", "h") * itemWidthScale / 10000f).toInt().coerceAtLeast(24)
-                val finalHeight = (42 * workshopSizeValue("toolbar", "v") * itemHeightScale / 10000f).toInt().coerceAtLeast(24)
+                val finalHeight = (48 * workshopSizeValue("toolbar", "v") * itemHeightScale / 10000f).toInt().coerceAtLeast(36)
                 layoutParams = LinearLayout.LayoutParams(dp(finalWidth), dp(finalHeight)).apply {
                     setMargins(dp(2), 0, dp(2), 0)
+                }
+                // Sem caixa: transparente (ou accent-suave nos globais); pill só ao pressionar.
+                background = android.graphics.drawable.StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_pressed), pillPressedDrawable)
+                    addState(intArrayOf(), if (isGlobalAccent) pillAccentDrawable else pillTransparentDrawable)
                 }
             }
             button.setOnClickListener { action() }
@@ -9002,13 +9078,14 @@ class SuperKeyboardService : InputMethodService() {
                 textSize = 22f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
+                (background as? GradientDrawable)?.cornerRadius = dp(12).toFloat()
                 minWidth = 0
                 minimumWidth = 0
-                minHeight = dp(42)
+                minHeight = dp(48)
                 contentDescription = description
                 tooltipText = description
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                layoutParams = LinearLayout.LayoutParams(dp((42 * workshopSizeValue("toolbar", "h") / 100f).toInt().coerceAtLeast(24)), dp((42 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(24))).apply {
+                layoutParams = LinearLayout.LayoutParams(dp((48 * workshopSizeValue("toolbar", "h") / 100f).toInt().coerceAtLeast(36)), dp((48 * workshopSizeValue("toolbar", "v") / 100f).toInt().coerceAtLeast(36))).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
             }
@@ -9038,6 +9115,15 @@ class SuperKeyboardService : InputMethodService() {
         val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
             .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
             .minus("organize").minus("organizer").minus("mode").minus("hide")
+        if (visible.any { it in defaults }) {
+            toolsRow.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(1), dp(42)).apply {
+                    setMargins(dp(6), 0, dp(6), 0)
+                }
+                setBackgroundColor(separatorColor)
+                contentDescription = null
+            })
+        }
         if ("ribbon" in visible) addAction("⌄", "Faixa", accentBg) { toggleRibbonExpanded() }
         if ("convert" in visible) addAction("⇄", "Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
