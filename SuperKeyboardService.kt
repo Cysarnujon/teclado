@@ -852,6 +852,11 @@ class SuperKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Editor interno: ao focar um EditText dentro do nosso próprio painel
+        // (campos da Oficina), o framework chama onStartInputView para esse
+        // editor. Fechar o dropdown aqui destruiria o painel que contém o
+        // campo antes de qualquer digitação.
+        if (isInternalEditorStart(info)) return
         richTextHost = info?.privateImeOptions?.contains(WordKeyboardBridge.RICH_FLAG) == true
         lastHasSelection = false
         ribbonExpanded = false
@@ -879,6 +884,15 @@ class SuperKeyboardService : InputMethodService() {
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
         clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
         updateSuggestions()
+    }
+
+    /** True quando o início de entrada é um EditText focado dentro do nosso painel. */
+    private fun isInternalEditorStart(info: EditorInfo?): Boolean {
+        if (!::dropdownPanel.isInitialized) return false
+        val focused = dropdownPanel.findFocus()
+        if (focused !is EditText) return false
+        val infoPackage = info?.packageName
+        return infoPackage == null || infoPackage == packageName
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -4286,10 +4300,20 @@ class SuperKeyboardService : InputMethodService() {
                 })
                 val field = EditText(this@SuperKeyboardService).apply {
                     isSingleLine = true
+                    isFocusable = true
+                    isFocusableInTouchMode = true
                     textSize = 16f
                     minHeight = dp(42)
                     filters = arrayOf(android.text.InputFilter.LengthFilter(6))
                     setPadding(dp(8), dp(6), dp(8), dp(6))
+                    // Dentro da janela do próprio IME, pedir o teclado ao focar
+                    // explicitamente (o toque nem sempre dispara o showSoftInput).
+                    setOnFocusChangeListener { v, hasFocus ->
+                        if (hasFocus) {
+                            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                                ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }
                 }
                 cornerFields.add(field)
                 cell.addView(field)

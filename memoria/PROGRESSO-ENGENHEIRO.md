@@ -27,6 +27,7 @@
 | 7 | Auditar/corrigir atalhos Unexpected (gestos, long-press, defaults) | Concluído | `UnexpectedGestureEngine.kt:58-77`; `SuperKeyboardService.kt:1422-1432,4059-4075`; `tests/UnexpectedGestureEngineTest.kt:33-72` | `06bff1ef0cd19890ef62e3d042702e80d290bf3f` (+ correção de teste `1c5c3bc91718ea27a0389a9c581028e3355c42e5`) | 49569064724 **failure** (1 teste, `ß`→`SS`) → corrigido em 49569484497 | success (após correção) |
 | 8 | Tipo B: glifos secundários nos cantos das teclas | Concluído | `UnexpectedGestureEngine.kt:79-86`; `SuperKeyboardService.kt:1277-1328,1387,1412-1418`; testes em commit seguinte | `d3ad4f812e120ac08e536bf551572090e9b902d8` | 49679416130 | success |
 | 9 | Editor de cantos customizáveis (Oficina) | Concluído | `UnexpectedGestureEngine.kt` (prioridade/codec puros dos cantos); `SuperKeyboardService.kt` (campo `cornerShortcutOverrides`, carga onCreate/reload, `persistCornerShortcuts`, gesto/long-press/desenho efetivos, editor em `openWorkshopGestures`); `tests/UnexpectedGestureEngineTest.kt` | `cc61f39d418550cca4f534793125917369964e0b` (+ correção de compilação `d8851845f46cd8606943f9dd6ed607160fa62cf1`) | 49680124699 **failure** (compile: 2 erros) → corrigido em 49680396226 | success (após correção) |
+| 10 | Bug: teclado não abre nos campos de cantos | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`onStartInputView` guarda de editor interno + foco/showSoftInput nos campos) | pendente (commit do fix) | pendente | pendente |
 
 ## Detalhes por item
 
@@ -141,5 +142,10 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - **Testes:** 5 casos novos em `tests/UnexpectedGestureEngineTest.kt` (prioridade só no canto certo, vazio→default, cantos não se misturam, custom sem default, efetivos p/ desenho/long-press, round-trip do codec c/ `|` e entradas corrompidas).
 - **CI:** commit `cc61f39` falhou na compilação (run 49680124699: `String.uppercaseChar` inexistente no seletor de letras + smart-cast do slot no codec); correção em `d885184`, run 49680396226 **verde**. Desenho (commit `d3ad4f8`, run 49679416130) verde de primeira.
 - Sem validação em dispositivo (digitar nos campos, gesto diagonal com custom, glifo após salvar — pendentes do teste do dono).
+
+### Bugfix — teclado não abre nos campos dos cantos (relato do dono)
+- **Causa raiz (evidência no código):** os campos são `EditText` reais dentro do `dropdownPanel` da própria janela do IME. Ao focar um editor interno, o framework chama `onStartInputView` do serviço — que chamava `closeDropdown()` incondicionalmente (`SuperKeyboardService.kt` ~867), escondendo o painel que contém o campo antes de digitar. Os diálogos (`AlertDialog`, ex. renomear categoria) funcionam porque ficam em janela separada e a Oficina é reconstruída ao salvar. Não havia nenhum `showSoftInput`/`setSoftInputMode`/`requestFocus` em todo o arquivo (busca zerada). Campos são editáveis/focáveis por padrão do `EditText` e nenhum container consome o toque (sem `dispatchTouchEvent`/listeners nos painéis) — hipóteses 1/2 refutadas.
+- **Correção:** guarda `isInternalEditorStart` em `onStartInputView` (foco atual é `EditText` dentro do painel e pacote do `EditorInfo` é o nosso) retornando sem fechar o dropdown/resetar; campos dos cantos com `isFocusable`/`isFocusableInTouchMode` explícitos e, ao ganhar foco, `InputMethodManager.showSoftInput(campo, SHOW_IMPLICIT)`. O teclado **não** abre ao entrar na seção — só ao tocar no campo. A guarda também beneficia os demais campos dentro do dropdown (localizar/substituir, busca do dicionário), sem mudar seu comportamento fora disso.
+- Sem teste em dispositivo nesta sessão (foco/teclado é comportamento de aparelho — passo a passo do teste do dono no relatório da sessão).
 
 
