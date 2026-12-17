@@ -76,7 +76,7 @@ def main():
 
             def emit(cp,name,category):
                 nonlocal count
-                if category=="Cn" or category=="Cs" or category=="Co":
+                if category=="Cn" or category=="Cs":
                     return
                 if name=="<control>":
                     name=aliases.get(cp,f"CONTROL-{cp:04X}")
