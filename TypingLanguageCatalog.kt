@@ -23,7 +23,12 @@ internal object TypingLanguageCatalog {
         "blz" to "beleza", "msg" to "mensagem", "hj" to "hoje", "qtd" to "quantidade", "n" to "não",
         "td" to "tudo", "cmg" to "comigo", "ctg" to "contigo", "mds" to "meu Deus", "pfv" to "por favor",
         "pf" to "por favor", "msm" to "mesmo", "dps" to "depois", "agr" to "agora", "aq" to "aqui",
-        "att" to "atenciosamente", "abs" to "abraços", "vdd" to "verdade", "nd" to "nada", "p" to "para"
+        "att" to "atenciosamente", "abs" to "abraços", "vdd" to "verdade", "nd" to "nada", "p" to "para",
+        // Acento faltando: só formas SEM homógrafo válido sem acento. Ambíguas
+        // ("sera"/"para"/"esta"/"so"/"sao"/"e") ficam de fora de propósito.
+        "nao" to "não", "voce" to "você", "voces" to "vocês", "tambem" to "também",
+        "ja" to "já", "ate" to "até", "cafe" to "café", "porem" to "porém", "entao" to "então",
+        "alguem" to "alguém", "ninguem" to "ninguém", "coracao" to "coração"
     )
 
     val extendedWords = (

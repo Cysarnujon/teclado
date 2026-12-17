@@ -1,0 +1,50 @@
+package com.meueditor.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TypingCorrectionTest {
+    private val portuguese = TypingLanguageCatalog.correctionsFor("Português")
+
+    @Test
+    fun portugueseAccentCorrectionsComeFromTheExplicitMap() {
+        assertEquals("não", portuguese["nao"])
+        assertEquals("você", portuguese["voce"])
+        assertEquals("vocês", portuguese["voces"])
+        assertEquals("também", portuguese["tambem"])
+        assertEquals("já", portuguese["ja"])
+        assertEquals("até", portuguese["ate"])
+        assertEquals("porém", portuguese["porem"])
+        assertEquals("então", portuguese["entao"])
+    }
+
+    @Test
+    fun ambiguousOrValidPortugueseWordsAreNotAutoCorrected() {
+        // Têm forma válida sem acento: corrigir sozinho trocaria palavra certa.
+        listOf("sera", "para", "esta", "so", "sao", "e").forEach {
+            assertNull("não deve mapear $it", portuguese[it])
+        }
+        listOf("casa", "trabalho", "você", "não").forEach {
+            assertNull("palavra normal não deve ser corrigida: $it", portuguese[it])
+        }
+    }
+
+    @Test
+    fun foldingMakesAccentlessTextMatchAccentedDictionary() {
+        assertEquals(TypingTextAlgorithms.foldWord("não"), TypingTextAlgorithms.foldWord("nao"))
+        assertEquals(TypingTextAlgorithms.foldWord("você"), TypingTextAlgorithms.foldWord("voce"))
+    }
+
+    @Test
+    fun uniqueCloseCandidateOnlyAcceptsASingleOneEditOption() {
+        // Um único candidato a 1 edição: aceita.
+        assertEquals("receber", TypingTextAlgorithms.uniqueCloseCandidate("recbeer", listOf("receber", "vender")))
+        // Duas alternativas igualmente plausíveis: não escolhe.
+        assertNull(TypingTextAlgorithms.uniqueCloseCandidate("casa", listOf("caso", "cama")))
+        // Curta demais: nunca corrige.
+        assertNull(TypingTextAlgorithms.uniqueCloseCandidate("j", listOf("ja")))
+        // Sem candidato próximo: null.
+        assertNull(TypingTextAlgorithms.uniqueCloseCandidate("trabalho", listOf("vender")))
+    }
+}

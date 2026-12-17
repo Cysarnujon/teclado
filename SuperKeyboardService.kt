@@ -2797,11 +2797,13 @@ class SuperKeyboardService : InputMethodService() {
         val low = word.lowercase(locale)
         val folded = foldWord(low)
         val result = linkedSetOf<String>()
+        // Ordem de qualidade: mapa explícito → match dobrado exato (acento
+        // faltando) → corretor do sistema → prefixo → distância de edição.
         TypingLanguageCatalog.correctionsFor(keyboardLanguage)[low]?.let { result.add(matchWordCase(word, it)) }
-        if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
         val dictionary = foldedDictionaryWords()
         dictionary.asSequence().filter { it.second == folded }
             .forEach { result.add(matchWordCase(word, it.first)) }
+        if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
         dictionary.asSequence()
             .filter { it.second.startsWith(folded) && it.second != folded }
             .sortedWith(compareBy<Pair<String, String>> { it.first.length }
@@ -2817,7 +2819,8 @@ class SuperKeyboardService : InputMethodService() {
                     .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
                 .take(6).forEach { result.add(matchWordCase(word, it.first)) }
         }
-        return result.take(12)
+        // Nunca sugerir a própria palavra digitada (ruído) e limitar a lista.
+        return result.filter { !it.equals(word, ignoreCase = true) }.take(12)
     }
 
     private fun confidentCorrection(typed: String, candidate: String): Boolean {
@@ -2837,10 +2840,20 @@ class SuperKeyboardService : InputMethodService() {
             return correctionCache[w]?.let { matchWordCase(word, it) }
         }
         // A correção automática usa apenas substituições explícitas e confiáveis.
-        // A busca aproximada continua disponível como sugestão, mas nunca troca
-        // sozinha uma palavra válida que não esteja no dicionário interno.
-        val result = TypingLanguageCatalog.correctionsFor(keyboardLanguage)[w]
-            ?: if (systemSpellWord == w) systemSpellSuggestions.firstOrNull() else null
+        // A busca aproximada só troca sozinha quando há UM candidato a uma edição
+        // de distância, fora do dicionário e confirmado: nunca troca uma palavra
+        // válida do dicionário nem escolhe entre alternativas igualmente plausíveis.
+        val fromMap = TypingLanguageCatalog.correctionsFor(keyboardLanguage)[w]
+        // Sugestão do corretor do sistema só entra se também for confiável:
+        // evita trocar palavra por palpite de dicionário de outro idioma.
+        val fromSpell = if (systemSpellWord == w) {
+            systemSpellSuggestions.firstOrNull()?.takeIf { confidentCorrection(word, it) }
+        } else null
+        val fromDistance = if (fromMap == null && fromSpell == null) {
+            TypingTextAlgorithms.uniqueCloseCandidate(w, candidatesFor(word))
+                ?.takeIf { confidentCorrection(word, it) }
+        } else null
+        val result = fromMap ?: fromSpell ?: fromDistance
         if (correctionCache.size > 500) correctionCache.clear()
         // O cache guarda a forma canônica; a capitalização é aplicada em cada consulta.
         correctionCache[w] = result?.lowercase(Locale.ROOT)

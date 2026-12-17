@@ -33,6 +33,17 @@ internal object TypingTextAlgorithms {
         }
         return d[a.length][b.length]
     }
+
+    /**
+     * Único candidato a UMA edição de distância de [typed], ou null se não
+     * houver nenhum ou houver mais de um igualmente plausível (aí não há como
+     * escolher sem confirmação). Menos de 3 letras nunca corrige.
+     */
+    fun uniqueCloseCandidate(typed: String, candidates: List<String>): String? {
+        val folded = foldWord(typed)
+        if (folded.length < 3) return null
+        return candidates.filter { editDistance(folded, foldWord(it)) == 1 }.singleOrNull()
+    }
 }
 
 /** Avaliador seguro de expressões matemáticas digitadas no final do texto. */
