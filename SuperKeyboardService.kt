@@ -2752,6 +2752,9 @@ class SuperKeyboardService : InputMethodService() {
 
     private val correctionCache = LinkedHashMap<String, String?>()
     private val personalWords = linkedSetOf<String>()
+    // Dicionário PT-BR grande embutido nos assets (FrequencyWords/CC-BY-SA):
+    // carregado 1× de forma preguiçosa; vazio se o asset faltar (nunca derruba).
+    private var bundledPortugueseWords: Map<String, Int>? = null
     // Cache do dicionário e das formas normalizadas: não reconstruir e normalizar
     // centenas de palavras a cada toque no teclado.
     private var dictionaryCache: List<String>? = null
@@ -2763,13 +2766,26 @@ class SuperKeyboardService : InputMethodService() {
         correctionCache.clear()
     }
 
+    private fun bundledPortugueseDictionary(): Map<String, Int> {
+        bundledPortugueseWords?.let { return it }
+        val loaded = runCatching {
+            assets.open("dictionaries/pt_br_50k.txt").bufferedReader().useLines { lines ->
+                TypingLanguageCatalog.parseFrequencyWords(lines).toMap()
+            }
+        }.getOrDefault(emptyMap())
+        bundledPortugueseWords = loaded
+        return loaded
+    }
+
     private fun dictionaryWords(): List<String> {
         dictionaryCache?.let { return it }
+        val bundled = if (keyboardLanguage == "Português") bundledPortugueseDictionary().keys else emptySet<String>()
         return (
             TypingLanguageCatalog.commonWordsFor(keyboardLanguage) +
                 TypingLanguageCatalog.extendedWordsFor(keyboardLanguage) +
                 personalWords +
-                learnedWords.keys
+                learnedWords.keys +
+                bundled
             ).toList().also { dictionaryCache = it }
     }
 

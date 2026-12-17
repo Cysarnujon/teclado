@@ -166,6 +166,26 @@ internal object TypingLanguageCatalog {
         else -> Locale("pt", "BR")
     }
 
+    /**
+     * Palavras + frequência de linhas no formato "palavra frequência"
+     * (FrequencyWords/OpenSubtitles). Só letras (com acento), 2-40 chars,
+     * caixa baixa, sem duplicar (mantém a maior frequência) e na ordem do
+     * arquivo (já ordenado por frequência decrescente).
+     */
+    fun parseFrequencyWords(lines: Sequence<String>): List<Pair<String, Int>> {
+        val seen = linkedMapOf<String, Int>()
+        lines.forEach { line ->
+            val parts = line.trim().split(' ', '\t').filter { it.isNotEmpty() }
+            if (parts.size < 2) return@forEach
+            val word = parts[0].lowercase(Locale.ROOT)
+            if (word.length < 2 || word.length > 40 || !word.all { it.isLetter() }) return@forEach
+            val frequency = parts[1].toIntOrNull() ?: return@forEach
+            val current = seen[word]
+            if (current == null || frequency > current) seen[word] = frequency
+        }
+        return seen.toList()
+    }
+
     fun commonWordsFor(language: String): Set<String> = when (language) {
         "Inglês" -> englishCommonWords
         "Espanhol" -> spanishCommonWords

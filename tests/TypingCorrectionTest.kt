@@ -37,6 +37,27 @@ class TypingCorrectionTest {
     }
 
     @Test
+    fun parsesFrequencyWordLinesIgnoringNoiseAndDuplicates() {
+        val parsed = TypingLanguageCatalog.parseFrequencyWords(
+            sequenceOf(
+                "que 15044152",
+                "não 12169729",
+                "",
+                "so-frequencia-sem-palavra",
+                "casa abc",
+                "Casa 500",
+                "casa 400",
+                "x 10",
+                "  de   9999  "
+            )
+        )
+        assertEquals(
+            listOf("que" to 15044152, "não" to 12169729, "casa" to 500, "de" to 9999),
+            parsed
+        )
+    }
+
+    @Test
     fun uniqueCloseCandidateOnlyAcceptsASingleOneEditOption() {
         // Um único candidato a 1 edição: aceita.
         assertEquals("receber", TypingTextAlgorithms.uniqueCloseCandidate("recbeer", listOf("receber", "vender")))
