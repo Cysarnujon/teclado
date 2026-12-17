@@ -76,6 +76,8 @@ def main():
 
             def emit(cp,name,category):
                 nonlocal count
+                # Private-use (Co) code points are valid Unicode values and remain searchable.
+                # Surrogates (Cs) are UTF-16 code units, not standalone Unicode scalar values.
                 if category=="Cn" or category=="Cs":
                     return
                 if name=="<control>":
