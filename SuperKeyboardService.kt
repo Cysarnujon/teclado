@@ -12490,6 +12490,18 @@ class SuperKeyboardService : InputMethodService() {
             }
         })
         root.addView(header)
+        // Alturas explícitas: PopupWindow mede o conteúdo como wrap, então
+        // linhas com peso colapsam — cada linha recebe altura fixa calculada.
+        val gridMetrics = resources.displayMetrics
+        fun gridSystemBarHeight(name: String): Int {
+            val id = resources.getIdentifier(name, "dimen", "android")
+            return if (id > 0) resources.getDimensionPixelSize(id) else 0
+        }
+        val gridStatusBar = gridSystemBarHeight("status_bar_height")
+        val gridNavBar = gridSystemBarHeight("navigation_bar_height")
+        val gridPopupHeight = (gridMetrics.heightPixels - gridStatusBar - gridNavBar)
+            .coerceAtLeast(dp(200))
+        val gridRowHeight = ((gridPopupHeight - dp(44) - dp(12)) / 16).coerceAtLeast(dp(24))
         for (rowIndex in 0 until 16) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (colIndex in 0 until 10) {
@@ -12522,7 +12534,9 @@ class SuperKeyboardService : InputMethodService() {
                         setColor(Color.parseColor(cellBg))
                         cornerRadius = dp(8).toFloat()
                     }
-                    layoutParams = LinearLayout.LayoutParams(0, 0, 1f).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+                    ).apply {
                         setMargins(dp(2), dp(2), dp(2), dp(2))
                     }
                     setOnClickListener {
@@ -12533,22 +12547,15 @@ class SuperKeyboardService : InputMethodService() {
                     }
                 })
             }
-            root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            root.addView(
+                row,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, gridRowHeight)
+            )
         }
         // Tela inteira útil: desconta barra de status e navegação do Android.
-        val metrics = resources.displayMetrics
-        fun systemBarHeight(name: String): Int {
-            val id = resources.getIdentifier(name, "dimen", "android")
-            return if (id > 0) resources.getDimensionPixelSize(id) else 0
-        }
-        val statusBar = systemBarHeight("status_bar_height")
-        val navBar = systemBarHeight("navigation_bar_height")
-        val popup = PopupWindow(
-            root,
-            metrics.widthPixels,
-            (metrics.heightPixels - statusBar - navBar).coerceAtLeast(dp(200)),
-            false
-        ).apply {
+        val metrics = gridMetrics
+        val statusBar = gridStatusBar
+        val popup = PopupWindow(root, metrics.widthPixels, gridPopupHeight, false).apply {
             isClippingEnabled = false
             isOutsideTouchable = false
             isTouchable = true
