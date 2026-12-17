@@ -556,6 +556,41 @@ internal object UnexpectedGestureEngine {
         return result
     }
 
+    // ----- Grade em tela inteira: 160 casas (10 × 16) por tecla.
+
+    const val GRID_CELL_COUNT = 160
+
+    /** Overrides da grade, mesmo formato da roda: "<tam>|<tecla>|<casa>|<texto>". */
+    fun encodeGridOverrides(overrides: Map<String, List<String>>): Set<String> =
+        overrides.flatMap { (key, cells) ->
+            val normalizedKey = key.lowercase()
+            if (normalizedKey.isEmpty()) emptyList()
+            else cells.mapIndexedNotNull { cell, text ->
+                if (text.isBlank() || cell !in 0 until GRID_CELL_COUNT) null
+                else "${normalizedKey.length}|$normalizedKey|$cell|$text"
+            }
+        }.toSet()
+
+    fun decodeGridOverrides(entries: Set<String>?): Map<String, List<String>> {
+        val result = mutableMapOf<String, MutableList<String>>()
+        entries.orEmpty().forEach { entry ->
+            val firstPipe = entry.indexOf('|')
+            if (firstPipe <= 0) return@forEach
+            val keyLength = entry.substring(0, firstPipe).toIntOrNull() ?: return@forEach
+            if (keyLength <= 0) return@forEach
+            val keyStart = firstPipe + 1
+            val keyEnd = keyStart + keyLength
+            if (keyEnd >= entry.length || entry[keyEnd] != '|') return@forEach
+            val parts = entry.substring(keyEnd + 1).split('|', limit = 2)
+            if (parts.size != 2 || parts[1].isBlank()) return@forEach
+            val cell = parts[0].toIntOrNull()?.takeIf { it in 0 until GRID_CELL_COUNT } ?: return@forEach
+            result.getOrPut(entry.substring(keyStart, keyEnd).lowercase()) {
+                MutableList(GRID_CELL_COUNT) { "" }
+            }[cell] = parts[1]
+        }
+        return result
+    }
+
     /**
      * Move o conteúdo do slot [from] para [to] (troca com o destino) e devolve
      * a lista de 24 slots (completada com vazios se vier curta). Índice

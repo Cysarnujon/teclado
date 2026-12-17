@@ -185,6 +185,11 @@ class ShortcutEditorActivity : Activity() {
         val hasWheelOverride = wheelOverrides.containsKey(normalizedKey)
         val workingWheel: MutableList<String> = wheelOverrides[normalizedKey]?.toMutableList()
             ?: MutableList(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { "" }
+        val gridOverrides = UnexpectedGestureEngine.decodeGridOverrides(
+            prefs.getStringSet("workshop_grid_overrides_v1", emptySet())
+        ).mapValues { it.value.toMutableList() }.toMutableMap()
+        val workingGrid: MutableList<String> = gridOverrides[normalizedKey]?.toMutableList()
+            ?: MutableList(UnexpectedGestureEngine.GRID_CELL_COUNT) { "" }
 
         fun fieldBackground(): GradientDrawable = GradientDrawable().apply {
             setColor(cellColor)
@@ -319,12 +324,51 @@ class ShortcutEditorActivity : Activity() {
             setTextColor(ink)
         })
         root.addView(TextView(this).apply {
-            text = "As 8 direções (deslize até o símbolo) e a lista ao segurar a tecla. Campo vazio mantém o padrão mostrado como dica."
+            text = "Organizado por modo: direções do deslize, lista ao segurar (barra), " +
+                "roda circular e grade em tela inteira. Campo vazio mantém o padrão."
             textSize = 12f
             setTextColor(muted)
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(0, dp(4), 0, dp(8))
         })
+        lateinit var editorScroll: ScrollView
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        root.addView(tabRow)
+        fun addEditorTab(label: String, target: () -> View) {
+            tabRow.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 13f
+                minHeight = dp(44)
+                minimumWidth = 0; minWidth = 0
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                setTextColor(ink)
+                background = GradientDrawable().apply {
+                    setColor(cellColor)
+                    cornerRadius = dp(12).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    setMargins(dp(2), 0, dp(2), 0)
+                }
+                setOnClickListener {
+                    val view = target()
+                    editorScroll.post {
+                        editorScroll.smoothScrollTo(0, (view.top - dp(8)).coerceAtLeast(0))
+                    }
+                }
+            })
+        }
 
+        val directionsHeader = TextView(this).apply {
+            text = "Direções do deslize"
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ink)
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        root.addView(directionsHeader)
         val directionLabels = listOf(
             "↑ Cima", "↗ Sup. direito", "→ Direita", "↘ Inf. direito",
             "↓ Baixo", "↙ Inf. esquerdo", "← Esquerda", "↖ Sup. esquerdo"
@@ -434,13 +478,14 @@ class ShortcutEditorActivity : Activity() {
             root.addView(rowLayout)
         }
 
-        root.addView(TextView(this).apply {
+        val longPressHeader = TextView(this).apply {
             text = "Ao segurar a tecla"
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(ink)
             setPadding(0, dp(20), 0, dp(4))
-        })
+        }
+        root.addView(longPressHeader)
         val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refreshListRows: () -> Unit
         refreshListRows = {
@@ -537,13 +582,14 @@ class ShortcutEditorActivity : Activity() {
         refreshListRows()
 
         // ----- Roda circular: prévia + 24 slots editáveis (12 externos + 12 internos).
-        root.addView(TextView(this).apply {
+        val wheelHeader = TextView(this).apply {
             text = "Roda circular"
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(ink)
             setPadding(0, dp(20), 0, dp(4))
-        })
+        }
+        root.addView(wheelHeader)
         root.addView(TextView(this).apply {
             text = "Os 24 setores da roda desta tecla, no sentido horário a partir do topo " +
                 "(0 = topo, 3 = direita, 6 = baixo, 9 = esquerda). Sem roda salva, os setores " +
@@ -799,6 +845,107 @@ class ShortcutEditorActivity : Activity() {
         }
         refreshWheelPreview()
 
+        // ----- Grade em tela inteira: 10 × 16 casas editáveis.
+        val gridHeader = TextView(this).apply {
+            text = "Grade em tela inteira"
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ink)
+            setPadding(0, dp(20), 0, dp(4))
+        }
+        root.addView(gridHeader)
+        root.addView(TextView(this).apply {
+            text = "As 160 casas (10 colunas × 16 linhas) que aparecem ao segurar a tecla " +
+                "no modo Grade. Toque numa casa para trocar o texto/comando; " +
+                "casa sem edição mantém o padrão (atalhos da tecla, comandos e favoritos)."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, 0, 0, dp(8))
+        })
+        val gridDefaults: List<String?> = run {
+            val values = mutableListOf<String?>()
+            values += workingLongPress
+            values += pickerEntries.map { RibbonCommandCatalog.encodeCommandValue(it[0]) }
+            values += prefs.getStringSet("favorite_characters_v1", emptySet()).orEmpty()
+            List(UnexpectedGestureEngine.GRID_CELL_COUNT) { values.getOrNull(it) }
+        }
+        val gridCellButtons = mutableListOf<Button>()
+        fun refreshGridCell(index: Int) {
+            val button = gridCellButtons.getOrNull(index) ?: return
+            val custom = workingGrid.getOrNull(index).orEmpty()
+            val effective = custom.ifBlank { gridDefaults.getOrNull(index).orEmpty() }
+            button.text = if (effective.isBlank()) "·"
+                else RibbonCommandCatalog.displayGlyphForValue(effective, glyphsById)
+            button.alpha = if (custom.isBlank()) 0.75f else 1f
+            button.contentDescription = "Casa ${index + 1} da grade: ${button.text}"
+        }
+        for (rowIndex in 0 until 16) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (colIndex in 0 until 10) {
+                val index = rowIndex * 10 + colIndex
+                val button = Button(this).apply {
+                    isAllCaps = false
+                    textSize = 12f
+                    maxLines = 1
+                    minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
+                    setPadding(dp(1), dp(1), dp(1), dp(1))
+                    setTextColor(ink)
+                    background = GradientDrawable().apply {
+                        setColor(cellColor)
+                        cornerRadius = dp(8).toFloat()
+                    }
+                    layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                        setMargins(dp(2), dp(2), dp(2), dp(2))
+                    }
+                    setOnClickListener {
+                        val field = EditText(this@ShortcutEditorActivity).apply {
+                            hint = "Texto da casa ${index + 1}"
+                            isSingleLine = true
+                            setText(
+                                workingGrid.getOrNull(index).orEmpty()
+                                    .takeIf {
+                                        RibbonCommandCatalog.resolveShortcutValue(it) is
+                                            RibbonCommandCatalog.ShortcutValue.Texto
+                                    }.orEmpty()
+                            )
+                            setSelection(text.length)
+                            setTextColor(ink)
+                            setHintTextColor(muted)
+                            contentDescription = "Texto da casa ${index + 1} da grade"
+                        }
+                        android.app.AlertDialog.Builder(this@ShortcutEditorActivity)
+                            .setTitle("Casa ${index + 1} da grade")
+                            .setView(field)
+                            .setPositiveButton("Salvar casa") { _, _ ->
+                                workingGrid[index] = field.text.toString().trim().take(12)
+                                refreshGridCell(index)
+                            }
+                            .setNeutralButton("Comando…") { _, _ ->
+                                showCommandPicker { pickedId ->
+                                    workingGrid[index] =
+                                        RibbonCommandCatalog.encodeCommandValue(pickedId)
+                                    refreshGridCell(index)
+                                }
+                            }
+                            .setNegativeButton("Padrão") { _, _ ->
+                                workingGrid[index] = ""
+                                refreshGridCell(index)
+                            }
+                            .show()
+                    }
+                }
+                gridCellButtons += button
+                row.addView(button)
+            }
+            root.addView(row)
+        }
+        gridCellButtons.indices.forEach { refreshGridCell(it) }
+
+        addEditorTab("Direções") { directionsHeader }
+        addEditorTab("Barra") { longPressHeader }
+        addEditorTab("Roda") { wheelHeader }
+        addEditorTab("Grade") { gridHeader }
+
         fun persistAndBroadcast(): Boolean {
             val savedDirections = prefs.edit()
                 .putStringSet(
@@ -820,6 +967,12 @@ class ShortcutEditorActivity : Activity() {
                     UnexpectedGestureEngine.encodeWheelOverrides(wheelOverrides)
                 ).commit()
             if (!savedWheel) return false
+            val savedGrid = prefs.edit()
+                .putStringSet(
+                    "workshop_grid_overrides_v1",
+                    UnexpectedGestureEngine.encodeGridOverrides(gridOverrides)
+                ).commit()
+            if (!savedGrid) return false
             sendBroadcast(Intent(WorkshopBackupActivity.ACTION_CONFIG_RESTORED).setPackage(packageName))
             return true
         }
@@ -843,6 +996,11 @@ class ShortcutEditorActivity : Activity() {
                     wheelOverrides.remove(normalizedKey)
                 } else {
                     wheelOverrides[normalizedKey] = workingWheel.toMutableList()
+                }
+                if (workingGrid.all { it.isBlank() }) {
+                    gridOverrides.remove(normalizedKey)
+                } else {
+                    gridOverrides[normalizedKey] = workingGrid.toMutableList()
                 }
                 val newItem = newItemField.text.toString().trim().take(6)
                 var longPressProblem: String? = null
@@ -884,6 +1042,7 @@ class ShortcutEditorActivity : Activity() {
                 directionOverrides.remove(normalizedKey)
                 longPressOverrides.remove(normalizedKey)
                 wheelOverrides.remove(normalizedKey)
+                gridOverrides.remove(normalizedKey)
                 val wasDirty = longPressDirty
                 longPressDirty = true
                 if (persistAndBroadcast()) {
@@ -902,7 +1061,7 @@ class ShortcutEditorActivity : Activity() {
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@ShortcutEditorActivity)
                     .setTitle("Restaurar todos os atalhos?")
-                    .setMessage("Todos os textos customizados de direções, de long-press e da roda serão apagados.")
+                    .setMessage("Todos os textos customizados de direções, de long-press, da roda e da grade serão apagados.")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Restaurar") { _, _ ->
                         val backupDirections = directionOverrides.mapValues { it.value.toMutableList() }
@@ -911,6 +1070,7 @@ class ShortcutEditorActivity : Activity() {
                         directionOverrides.clear()
                         longPressOverrides.clear()
                         wheelOverrides.clear()
+                        gridOverrides.clear()
                         longPressDirty = true
                         if (persistAndBroadcast()) {
                             Toast.makeText(this@ShortcutEditorActivity, "Todos os atalhos restaurados", Toast.LENGTH_SHORT).show()
@@ -932,7 +1092,8 @@ class ShortcutEditorActivity : Activity() {
             setOnClickListener { finish() }
         })
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        editorScroll = ScrollView(this).apply { addView(root) }
+        setContentView(editorScroll)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surfaceColor))
     }
 }

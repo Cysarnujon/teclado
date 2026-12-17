@@ -600,6 +600,18 @@ class UnexpectedGestureEngineTest {
         assertEquals("", decoded["q"]!![0])
     }
 
+    @Test fun gridOverridesRoundTrip160Cells() {
+        val overrides = mapOf(
+            "a" to MutableList(160) { "" }.apply { this[0] = "á"; this[159] = "fim" }
+        )
+        val encoded = UnexpectedGestureEngine.encodeGridOverrides(overrides)
+        assertEquals(2, encoded.size)
+        val decoded = UnexpectedGestureEngine.decodeGridOverrides(encoded + "1|a|160|fora")
+        assertEquals(160, decoded["a"]!!.size)
+        assertEquals("á", decoded["a"]!![0])
+        assertEquals("fim", decoded["a"]!![159])
+    }
+
     @Test fun wheelOverrideDecodeIgnoresCorruptedAndOutOfRange() {
         val decoded = UnexpectedGestureEngine.decodeWheelOverrides(
             setOf(

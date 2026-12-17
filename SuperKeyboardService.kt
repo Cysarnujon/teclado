@@ -12427,7 +12427,14 @@ class SuperKeyboardService : InputMethodService() {
         values += commands.map { RibbonCommandCatalog.encodeCommandValue(it.id) }
         values += favoriteCharacters
         values += recentCharacters
-        val cells = List(160) { values.getOrNull(it) }
+        val gridOverride = UnexpectedGestureEngine.decodeGridOverrides(
+            getSharedPreferences("teclado_config", MODE_PRIVATE)
+                .getStringSet("workshop_grid_overrides_v1", emptySet())
+        )[anchorKey.lowercase()]
+        val cells = List(160) { index ->
+            gridOverride?.getOrNull(index)?.takeIf { it.isNotBlank() }
+                ?: values.getOrNull(index)
+        }
 
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val surface = when {
@@ -12449,6 +12456,11 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor(surface))
             setPadding(dp(6), dp(6), dp(6), dp(6))
+            // Sem isto as linhas com peso colapsam (altura wrap) e a grade some.
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
