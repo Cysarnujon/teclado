@@ -2485,66 +2485,22 @@ class SuperKeyboardService : InputMethodService() {
             }
             keysContainer.addView(pagerRow)
 
-            fun rebuildUnicodePage() {
-                unicodeGrid.removeAllViews()
-                pagerRow.removeAllViews()
-                when {
-                    unicodeCatalogError != null && unicodeCatalogEntries.isEmpty() -> {
-                        resultInfo.text = "Não foi possível abrir o catálogo."
-                        unicodeGrid.addView(TextView(this).apply {
-                            text = unicodeCatalogError ?: "Erro desconhecido"
-                            textSize = 12f
-                            gravity = Gravity.CENTER
-                            setTextColor(panelMutedTextColor)
-                            setPadding(dp(12), dp(16), dp(12), dp(16))
-                        })
-                        pagerRow.addView(compactLibraryTab("Tentar novamente", false) {
-                            unicodeCatalogError = null
-                            ensureUnicodeCatalogLoaded()
-                            renderKeyboardKeys()
-                        })
-                        return
-                    }
-                    unicodeCatalogEntries.isEmpty() -> {
-                        resultInfo.text = if (unicodeCatalogLoading) "Iniciando carregamento progressivo…"
-                            else "Catálogo Unicode indisponível."
-                        unicodeGrid.addView(TextView(this).apply {
-                            text = if (unicodeCatalogLoading) "Preparando os primeiros caracteres…"
-                                else "Nenhum caractere disponível."
-                            textSize = 12f
-                            gravity = Gravity.CENTER
-                            setTextColor(panelMutedTextColor)
-                            setPadding(dp(12), dp(20), dp(12), dp(20))
-                        })
-                        return
-                    }
-                }
+            var unicodeVisiblePageCount = 1
+            var unicodeScrollLoading = false
 
+            fun appendUnicodePage(pageIndex: Int, reset: Boolean = false) {
+                if (reset) {
+                    unicodeGrid.removeAllViews()
+                    unicodeVisiblePageCount = 1
+                }
                 val page = UnicodeCharacterCatalog.page(
                     unicodeCatalogEntries,
                     selectedCharacterCategory,
                     unicodeGroupByScript,
                     unicodeSearchQuery,
-                    unicodePageIndex
+                    pageIndex
                 )
-                resultInfo.text = if (unicodeCatalogLoading) {
-                    "%,d carregados · exibindo página %,d de %,d · carregando mais…".format(
-                        Locale.ROOT, unicodeCatalogEntries.size, page.pageIndex + 1, page.pageCount
-                    )
-                } else {
-                    "%,d caracteres · página %,d de %,d".format(
-                        Locale.ROOT, page.total, page.pageIndex + 1, page.pageCount
-                    )
-                }
-                if (page.entries.isEmpty()) {
-                    unicodeGrid.addView(TextView(this).apply {
-                        text = "Nenhum caractere encontrado. Tente outro nome ou código Unicode."
-                        textSize = 12f
-                        gravity = Gravity.CENTER
-                        setTextColor(panelMutedTextColor)
-                        setPadding(dp(12), dp(20), dp(12), dp(20))
-                    })
-                }
+                if (page.entries.isEmpty()) return
                 page.entries.chunked(8).forEach { group ->
                     val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                     group.forEach { entry ->
@@ -2595,26 +2551,91 @@ class SuperKeyboardService : InputMethodService() {
                     repeat(8 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
                     unicodeGrid.addView(line)
                 }
+            }
 
-                pagerRow.addView(compactLibraryTab("◀ Anterior", page.pageIndex > 0) {
-                    if (unicodePageIndex > 0) {
-                        unicodePageIndex--
-                        rebuildUnicodePage()
+            fun rebuildUnicodePage() {
+                pagerRow.removeAllViews()
+                when {
+                    unicodeCatalogError != null && unicodeCatalogEntries.isEmpty() -> {
+                        resultInfo.text = "Não foi possível abrir o catálogo."
+                        unicodeGrid.removeAllViews()
+                        unicodeGrid.addView(TextView(this).apply {
+                            text = unicodeCatalogError ?: "Erro desconhecido"
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            setTextColor(panelMutedTextColor)
+                            setPadding(dp(12), dp(16), dp(12), dp(16))
+                        })
+                        pagerRow.addView(compactLibraryTab("Tentar novamente", false) {
+                            unicodeCatalogError = null
+                            ensureUnicodeCatalogLoaded()
+                            renderKeyboardKeys()
+                        })
+                        return
                     }
-                })
-                pagerRow.addView(TextView(this).apply {
-                    text = "${page.pageIndex + 1}/${page.pageCount}"
-                    textSize = 11f
-                    gravity = Gravity.CENTER
-                    setTextColor(panelTextColor)
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                })
-                pagerRow.addView(compactLibraryTab("Próxima ▶", page.pageIndex + 1 < page.pageCount) {
-                    if (unicodePageIndex + 1 < page.pageCount) {
-                        unicodePageIndex++
-                        rebuildUnicodePage()
+                    unicodeCatalogEntries.isEmpty() -> {
+                        resultInfo.text = if (unicodeCatalogLoading) "Iniciando carregamento progressivo…" else "Catálogo Unicode indisponível."
+                        unicodeGrid.removeAllViews()
+                        unicodeGrid.addView(TextView(this).apply {
+                            text = if (unicodeCatalogLoading) "Preparando os primeiros caracteres…" else "Nenhum caractere disponível."
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            setTextColor(panelMutedTextColor)
+                            setPadding(dp(12), dp(20), dp(12), dp(20))
+                        })
+                        return
                     }
-                })
+                }
+
+                unicodeGrid.removeAllViews()
+                unicodeVisiblePageCount = 1
+                val firstPage = UnicodeCharacterCatalog.page(
+                    unicodeCatalogEntries, selectedCharacterCategory, unicodeGroupByScript, unicodeSearchQuery, 0
+                )
+                appendUnicodePage(0)
+                resultInfo.text = if (unicodeCatalogLoading) {
+                    "%,d caracteres no catálogo carregados · mostrando %,d de %,d · role para carregar mais".format(
+                        Locale.ROOT, firstPage.entries.size, firstPage.total
+                    )
+                } else {
+                    "Mostrando %,d de %,d caracteres · role para carregar mais".format(
+                        Locale.ROOT, firstPage.entries.size, firstPage.total
+                    )
+                }
+                if (firstPage.entries.isEmpty()) {
+                    unicodeGrid.addView(TextView(this).apply {
+                        text = "Nenhum caractere encontrado. Tente outro nome ou código Unicode."
+                        textSize = 12f
+                        gravity = Gravity.CENTER
+                        setTextColor(panelMutedTextColor)
+                        setPadding(dp(12), dp(20), dp(12), dp(20))
+                    })
+                }
+            }
+
+            unicodeScroll.setOnScrollChangeListener { view: ScrollView, _, scrollY, _, _ ->
+                val content = view.getChildAt(0) ?: return@setOnScrollChangeListener
+                val nearBottom = scrollY + view.height >= content.height - dp(120)
+                if (nearBottom && !unicodeScrollLoading && unicodeCatalogEntries.isNotEmpty()) {
+                    val loadedCount = unicodeGrid.childCount * 8
+                    val nextPage = unicodeVisiblePageCount
+                    val totalPages = UnicodeCharacterCatalog.page(
+                        unicodeCatalogEntries, selectedCharacterCategory, unicodeGroupByScript, unicodeSearchQuery, nextPage
+                    ).pageCount
+                    if (nextPage < totalPages) {
+                        unicodeScrollLoading = true
+                        appendUnicodePage(nextPage)
+                        unicodeVisiblePageCount++
+                        val shown = (unicodeVisiblePageCount * UnicodeCharacterCatalog.PAGE_SIZE).coerceAtMost(
+                            UnicodeCharacterCatalog.page(unicodeCatalogEntries, selectedCharacterCategory, unicodeGroupByScript, unicodeSearchQuery, 0).total
+                        )
+                        resultInfo.text = "Mostrando %,d de %,d caracteres · role para carregar mais".format(
+                            Locale.ROOT, shown,
+                            UnicodeCharacterCatalog.page(unicodeCatalogEntries, selectedCharacterCategory, unicodeGroupByScript, unicodeSearchQuery, 0).total
+                        )
+                        unicodeScrollLoading = false
+                    }
+                }
             }
 
             searchField.addTextChangedListener(object : android.text.TextWatcher {
@@ -2622,6 +2643,7 @@ class SuperKeyboardService : InputMethodService() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                     unicodeSearchQuery = s?.toString().orEmpty()
                     unicodePageIndex = 0
+                    unicodeScroll.scrollTo(0, 0)
                     rebuildUnicodePage()
                 }
                 override fun afterTextChanged(s: android.text.Editable?) {}
