@@ -291,6 +291,12 @@ class SuperKeyboardService : InputMethodService() {
     private var lastCorrection: Pair<String, String>? = null
     private val learnedWords = linkedMapOf<String, Int>()
     private val learnedNextWords = mutableMapOf<String, MutableList<String>>()
+    private companion object {
+        /** Teto de palavras aprendidas por idioma (as mais usadas ficam). */
+        const val MAX_LEARNED_WORDS = 2000
+        /** Teto de palavras-fonte de bigramas por idioma (até 6 próximas cada). */
+        const val MAX_LEARNED_BIGRAM_KEYS = 800
+    }
     private val spellListener = object : SpellCheckerSession.SpellCheckerSessionListener {
         override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
             val info = results?.firstOrNull() ?: return
@@ -324,6 +330,8 @@ class SuperKeyboardService : InputMethodService() {
         isSensitiveInputField(info) || ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
     private fun refreshLanguageServices() {
+        // Idioma mudou: o aprendizado também é por idioma.
+        loadLearnedForLanguage(getSharedPreferences("teclado_config", Context.MODE_PRIVATE))
         invalidateDictionaryCache()
         lastSpellQuery = ""
         systemSpellWord = ""
@@ -425,11 +433,7 @@ class SuperKeyboardService : InputMethodService() {
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
         gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
-        prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
-        prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
-            val parts = entry.split("|", limit = 2)
-            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
-        }
+        loadLearnedForLanguage(prefs)
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         val initialLocale = TypingLanguageCatalog.localeFor(keyboardLanguage)
@@ -1016,13 +1020,7 @@ class SuperKeyboardService : InputMethodService() {
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
         gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
-        learnedWords.clear()
-        prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
-        learnedNextWords.clear()
-        prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
-            val parts = entry.split("|", limit = 2)
-            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
-        }
+        loadLearnedForLanguage(prefs)
         loadCustomKeySizesFromPrefs()
 
         val locale = TypingLanguageCatalog.localeFor(keyboardLanguage)
@@ -2878,10 +2876,14 @@ class SuperKeyboardService : InputMethodService() {
         if (clean.length < 2 || !clean.all { it.isLetter() }) return
         val key = clean.lowercase(Locale.ROOT)
         learnedWords[key] = (learnedWords[key] ?: 0) + 1
+        // Limite alto, mas finito: descarta a menos usada p/ não crescer sem fim.
+        if (learnedWords.size > MAX_LEARNED_WORDS) {
+            learnedWords.entries.minByOrNull { it.value }?.let { learnedWords.remove(it.key) }
+        }
         invalidateDictionaryCache()
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        prefs.edit().putStringSet("learned_words_pt", learnedWords.entries
-            .sortedByDescending { it.value }.take(500).map { it.key }.toSet()).apply()
+        prefs.edit().putStringSet("learned_words_${languageKey()}", learnedWords.entries
+            .sortedByDescending { it.value }.take(MAX_LEARNED_WORDS).map { it.key }.toSet()).apply()
     }
 
     private fun learnBigram(previous: String, next: String) {
@@ -2892,9 +2894,33 @@ class SuperKeyboardService : InputMethodService() {
         list.remove(next)
         list.add(0, next)
         while (list.size > 6) list.removeAt(list.lastIndex)
+        while (learnedNextWords.size > MAX_LEARNED_BIGRAM_KEYS) learnedNextWords.remove(learnedNextWords.keys.first())
         val saved = learnedNextWords.flatMap { (word, values) -> values.map { "$word|$it" } }.toSet()
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-            .putStringSet("learned_bigrams_pt", saved).apply()
+            .putStringSet("learned_bigrams_${languageKey()}", saved).apply()
+    }
+
+    /** Sufixo das preferências de aprendizado do idioma atual. */
+    private fun languageKey(): String = when (keyboardLanguage) {
+        "Inglês" -> "en"
+        "Espanhol" -> "es"
+        else -> "pt"
+    }
+
+    /**
+     * Carrega aprendizado (palavras + bigramas) do idioma atual. Em Português a
+     * chave nova é a mesma legada (`_pt`), então dados antigos continuam valendo;
+     * EN/ES começam do zero (o legado era rotulado pt e não é copiado).
+     */
+    private fun loadLearnedForLanguage(prefs: android.content.SharedPreferences) {
+        learnedWords.clear()
+        learnedNextWords.clear()
+        val langKey = languageKey()
+        prefs.getStringSet("learned_words_$langKey", emptySet())?.forEach { learnedWords[it] = 1 }
+        prefs.getStringSet("learned_bigrams_$langKey", emptySet())?.forEach { entry ->
+            val parts = entry.split("|", limit = 2)
+            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
+        }
     }
 
 
