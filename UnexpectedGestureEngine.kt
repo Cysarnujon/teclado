@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
  * Cada direção aponta para um índice distinto na lista de alternativas.
  */
 internal object UnexpectedGestureEngine {
+    /**
      * Mapa padrão (Tipo 1): TODAS as chaves do substrato com as 8 direções
      * preenchidas, sem repetir glifo entre teclas distintas (mesma letra em
      * caixa alta/baixa é a mesma família). Lógica por família:
