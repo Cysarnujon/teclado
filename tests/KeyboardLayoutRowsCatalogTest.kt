@@ -53,8 +53,17 @@ class KeyboardLayoutRowsCatalogTest {
             numberRowEnabled = true
         )
         assertEquals("1", rows.first().first())
-        assertTrue(rows.last().contains("áé"))
-        assertTrue(rows.last().contains("🌐"))
+        // Fileira inferior da camada 0: Ctrl/Fn ocupam os slots de ?123/áé-😀;
+        // o idioma continua no terceiro slot quando ligado.
+        assertEquals(listOf("CTRL", "FN", "🌐", "ESPAÇO", ".", "↵"), rows.last())
+        assertFalse(rows.last().contains("áé"))
+        assertFalse(rows.last().contains("?123"))
+    }
+
+    @Test
+    fun layerZeroBottomRowHasCtrlFnCommaSpaceDotEnterByDefault() {
+        val rows = defaults(layer = 0)
+        assertEquals(listOf("CTRL", "FN", ",", "ESPAÇO", ".", "↵"), rows.last())
     }
 
     @Test
@@ -158,7 +167,7 @@ class KeyboardLayoutRowsCatalogTest {
     @Test
     fun everyLayerContainsItsAccessKeys() {
         val expected = mapOf(
-            0 to listOf("?123", "⇧", "⌫", "ESPAÇO", "↵"),
+            0 to listOf("CTRL", "FN", ",", "⇧", "⌫", "ESPAÇO", "↵"),
             1 to listOf("ABC", "1234", "ESPAÇO", "↵"),
             2 to listOf("ABC", "ESPAÇO", "↵"),
             3 to listOf("123", "ABC", "ESPAÇO", "↵"),
@@ -168,6 +177,48 @@ class KeyboardLayoutRowsCatalogTest {
             val flat = defaults(layer).flatten()
             keys.forEach { key -> assertTrue("camada $layer sem $key", flat.contains(key)) }
         }
+    }
+
+    @Test
+    fun shortcutSentinelRoundTripsAndPlainTextStaysText() {
+        val id = RibbonCommandCatalog.commandId("texto", "Estilos do texto ▾", "Negrito")
+        assertEquals("texto|Estilos do texto|Negrito", id)
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Comando(id),
+            RibbonCommandCatalog.resolveShortcutValue(RibbonCommandCatalog.encodeCommandValue(id))
+        )
+        // Texto comum com "cmd:" digitado nunca vira comando (sem o prefixo PUA).
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Texto("cmd:Negrito"),
+            RibbonCommandCatalog.resolveShortcutValue("cmd:Negrito")
+        )
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Texto("sol"),
+            RibbonCommandCatalog.resolveShortcutValue("sol")
+        )
+        // ID desconhecido resolve por segurança p/ fallback de glifo.
+        val unknown = RibbonCommandCatalog.encodeCommandValue("categoria|Grupo|Não existe")
+        assertEquals("•", RibbonCommandCatalog.displayGlyphForValue(unknown, emptyMap()))
+        assertEquals("sol", RibbonCommandCatalog.displayGlyphForValue("sol", emptyMap()))
+    }
+
+    @Test
+    fun shortGlyphsForNamedCommands() {
+        assertEquals("B", RibbonCommandCatalog.shortGlyphFor("Negrito"))
+        assertEquals("I", RibbonCommandCatalog.shortGlyphFor("Itálico"))
+        assertEquals("S", RibbonCommandCatalog.shortGlyphFor("Sublinhado"))
+        assertEquals("S\u0336", RibbonCommandCatalog.shortGlyphFor("Tachado"))
+        assertEquals("A", RibbonCommandCatalog.shortGlyphFor("🅰 Cor da letra"))
+        assertEquals("A", RibbonCommandCatalog.shortGlyphFor("🅰 Cor de fundo"))
+        assertEquals("LE", RibbonCommandCatalog.shortGlyphFor("Limpar estilo"))
+        assertEquals("C", RibbonCommandCatalog.shortGlyphFor("Copiar"))
+        assertEquals("•", RibbonCommandCatalog.shortGlyphFor("   "))
+        // IDs diferem por grupo mesmo com o mesmo rótulo.
+        assertEquals(
+            false,
+            RibbonCommandCatalog.commandId("texto", "Formatação rápida", "Negrito") ==
+                RibbonCommandCatalog.commandId("texto", "Estilos do texto ▾", "Negrito")
+        )
     }
 
     @Test

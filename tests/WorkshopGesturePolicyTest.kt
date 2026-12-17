@@ -46,4 +46,100 @@ class WorkshopGesturePolicyTest {
         assertEquals(34, WorkshopGesturePolicy.alternativeItemWidthDp(240, 8))
         assertEquals(62, WorkshopGesturePolicy.alternativeItemWidthDp(360, 0))
     }
+
+    @Test
+    fun wheelPlacementClampsWholeCircleInsideScreen() {
+        // Tecla no canto sup. esquerdo: centro desloca p/ dentro, círculo inteiro cabe.
+        val corner = WorkshopGesturePolicy.wheelPlacement(
+            anchorCenterX = 10, anchorCenterY = 10,
+            desiredDiameterPx = 280, minDiameterPx = 96,
+            screenWidthPx = 400, screenHeightPx = 800, marginPx = 8
+        )!!
+        assertEquals(148, corner.centerX)
+        assertEquals(148, corner.centerY)
+        assertEquals(140, corner.radius)
+        // Tecla na fileira de baixo: centro sobe p/ caber.
+        val bottom = WorkshopGesturePolicy.wheelPlacement(200, 790, 280, 96, 400, 800, 8)!!
+        assertEquals(652, bottom.centerY)
+        // Tela minúscula demais: abaixo do mínimo legível → null (volta p/ barra).
+        assertEquals(
+            null,
+            WorkshopGesturePolicy.wheelPlacement(50, 50, 280, 96, 100, 800, 8)
+        )
+    }
+
+    @Test
+    fun wheelSectorIndexStartsAtTopClockwiseWithDeadZone() {
+        assertEquals(0, WorkshopGesturePolicy.wheelSectorIndex(0f, -100f, 30f))
+        assertEquals(1, WorkshopGesturePolicy.wheelSectorIndex(50f, -87f, 30f))
+        assertEquals(3, WorkshopGesturePolicy.wheelSectorIndex(100f, 0f, 30f))
+        assertEquals(6, WorkshopGesturePolicy.wheelSectorIndex(0f, 100f, 30f))
+        assertEquals(9, WorkshopGesturePolicy.wheelSectorIndex(-100f, 0f, 30f))
+        assertEquals(-1, WorkshopGesturePolicy.wheelSectorIndex(5f, 5f, 30f))
+    }
+
+    @Test
+    fun wheelSlotsPutEditLastOrCenter() {
+        val (slots11, center11) = WorkshopGesturePolicy.wheelSlots(listOf("a", "b"), "✎ Editar")
+        assertEquals(false, center11)
+        assertEquals(12, slots11.size)
+        assertEquals("a", slots11[0])
+        assertEquals("✎ Editar", slots11[2])
+        assertEquals(null, slots11[3])
+
+        val twelve = (1..12).map { "i$it" }
+        val (slots12, center12) = WorkshopGesturePolicy.wheelSlots(twelve, "✎ Editar")
+        assertEquals(true, center12)
+        assertEquals(twelve, slots12)
+
+        val (emptySlots, emptyCenter) = WorkshopGesturePolicy.wheelSlots(emptyList(), "✎ Editar")
+        assertEquals(false, emptyCenter)
+        assertEquals("✎ Editar", emptySlots[0])
+    }
+
+    @Test
+    fun cursorStepsBelowThresholdAndPureHorizontal() {
+        val below = WorkshopGesturePolicy.cursorSteps(20f, 0f, 0f, 0f, 36f)
+        assertEquals(0, below.rightSteps)
+        assertEquals(0, below.downSteps)
+        assertEquals(20f, below.remainderX)
+
+        val right = WorkshopGesturePolicy.cursorSteps(100f, 0f, 0f, 0f, 36f)
+        assertEquals(2, right.rightSteps)
+        assertEquals(0, right.downSteps)
+        assertEquals(28f, right.remainderX)
+
+        val left = WorkshopGesturePolicy.cursorSteps(-80f, 0f, 0f, 0f, 36f)
+        assertEquals(-2, left.rightSteps)
+        assertEquals(-8f, left.remainderX)
+    }
+
+    @Test
+    fun cursorStepsVerticalUpDownSymmetry() {
+        val down = WorkshopGesturePolicy.cursorSteps(0f, 80f, 0f, 0f, 36f)
+        assertEquals(-0, down.rightSteps)
+        assertEquals(2, down.downSteps)
+        val up = WorkshopGesturePolicy.cursorSteps(0f, -80f, 0f, 0f, 36f)
+        assertEquals(-2, up.downSteps)
+        assertEquals(-8f, up.remainderY)
+    }
+
+    @Test
+    fun cursorStepsDiagonalUsesDominantAxisAndKeepsRemainder() {
+        val horizontal = WorkshopGesturePolicy.cursorSteps(100f, 10f, 0f, 0f, 36f)
+        assertEquals(2, horizontal.rightSteps)
+        assertEquals(0, horizontal.downSteps)
+        assertEquals(10f, horizontal.remainderY)
+
+        val vertical = WorkshopGesturePolicy.cursorSteps(10f, -100f, 0f, 0f, 36f)
+        assertEquals(0, vertical.rightSteps)
+        assertEquals(-2, vertical.downSteps)
+        assertEquals(10f, vertical.remainderX)
+
+        // Resto acumulado entre eventos não se perde.
+        val first = WorkshopGesturePolicy.cursorSteps(20f, 0f, 0f, 0f, 36f)
+        val second = WorkshopGesturePolicy.cursorSteps(20f, 0f, first.remainderX, first.remainderY, 36f)
+        assertEquals(1, second.rightSteps)
+        assertEquals(4f, second.remainderX)
+    }
 }

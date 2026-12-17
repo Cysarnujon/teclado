@@ -3,7 +3,7 @@ package com.meueditor.app
 /** Identificadores das teclas tratadas visualmente como especiais no teclado. */
 internal object KeyboardKeyCatalog {
     val specialKeys = setOf(
-        "⇧", "⇪", "⌫", "?123", "123", "1234", "!?#", "SHIFT", "ABC",
+        "⇧", "⇪", "⌫", "?123", "123", "1234", "!?#", "SHIFT", "ABC", "CTRL", "FN",
         "áé", "🌐", "😀", "↵", "=\\<", "÷", "×", "−", "+", "%"
     )
 
@@ -12,7 +12,7 @@ internal object KeyboardKeyCatalog {
      * Todas compartilham o mesmo peso nas camadas 0-3, em qualquer fileira.
      */
     val accessKeys = setOf(
-        "⇧", "⇪", "SHIFT", "⌫", "?123", "123", "1234", "!?#", "ABC",
+        "⇧", "⇪", "SHIFT", "⌫", "?123", "123", "1234", "!?#", "ABC", "CTRL", "FN",
         "áé", "😀", "🌐", "=\\<", "↵"
     )
 

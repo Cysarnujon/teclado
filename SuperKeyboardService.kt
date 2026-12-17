@@ -259,15 +259,27 @@ class SuperKeyboardService : InputMethodService() {
     private val gestureShortcutOverrides = mutableMapOf<String, MutableList<String>>()
     /** Lista customizada do long-press (Tipo 1) por tecla; ausente = padrão do mapa. */
     private val longPressShortcutOverrides = mutableMapOf<String, MutableList<String>>()
+    private var ctrlArmed = false
+    private var fnArmed = false
     private val recentCharacters = mutableListOf<String>()
     private val characterUsage = mutableMapOf<String, Int>()
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var activeAlternativePopup: PopupWindow? = null
+    private var activeWheelPopup: PopupWindow? = null
+    private var activeWheelView: ShortcutWheelView? = null
+    private var activeWheelValues: List<String?> = emptyList()
+    private var activeWheelEditAtCenter = false
+    private var activeWheelCenterX = 0
+    private var activeWheelCenterY = 0
+    private var activeWheelDeadZonePx = 0f
+    private var activeWheelSelected = -1
+    private var gesturePopupStyle = "barra"
     private var activeAlternativeViews: List<TextView> = emptyList()
     private var activeAlternativeValues: List<String> = emptyList()
     private var activeAlternativeBounds: List<RectF> = emptyList()
     private var activeAlternativeIndex: Int = -1
+    private var activeAlternativeEditKey: String? = null
     private var spellCheckerSession: SpellCheckerSession? = null
     private var lastSpellQuery = ""
     private var spellRequestSequence = 0
@@ -414,6 +426,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", "barra") ?: "barra"
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
             val parts = entry.split("|", limit = 2)
@@ -940,6 +953,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun reloadWorkshopPreferences() {
+        cachedAssignableCommands = null
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
@@ -1003,6 +1017,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", "barra") ?: "barra"
         learnedWords.clear()
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         learnedNextWords.clear()
@@ -1531,6 +1546,8 @@ class SuperKeyboardService : InputMethodService() {
                 val metrics = cornerPaint.fontMetrics
                 val halfHeight = (metrics.descent - metrics.ascent) / 2f
                 cornerGlyphs.forEach { (direction, glyph) ->
+                    // Tecla estreita: suprime ↑/↓ em vez de espremer sobre o rótulo.
+                    if (width < dp(90) && (glyph == "↑" || glyph == "↓")) return@forEach
                     // Fonte grande do app: glifos de centro mais discretos.
                     cornerPaint.alpha = if (keyFontScale >= 170 && (direction == 0 || direction == 4)) 110 else 165
                     val halfW = cornerPaint.measureText(glyph) / 2f
@@ -1570,6 +1587,11 @@ class SuperKeyboardService : InputMethodService() {
 
         val rows = defaultKeyRowsForLayer(keyLayer)
 
+        // Glifos curtos dos comandos atribuíveis (pré-calculados; onDraw não busca mapa).
+        val assignableGlyphs = currentAssignableCommands().associate { it.id to it.glyph }
+        // Espaço customizado salvo mantém o desenho que já tinha (sem setas novas).
+        val spaceHasCustomLayout = !getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .getString(layoutProfileKey(keyLayer), "").isNullOrBlank()
         val displayRows = loadCustomKeyRows(rows)
         val (enterLabel, enterDescription) = enterActionDisplay()
         displayRows.forEach { rowKeys ->
@@ -1595,6 +1617,7 @@ class SuperKeyboardService : InputMethodService() {
                 val defaultBg = when {
                     key == "↵" -> palette.third
                     key == "⇪" -> palette.third
+                    (key == "CTRL" && ctrlArmed) || (key == "FN" && fnArmed) -> palette.third
                     key == "⇧" && shiftState == 1 -> palette.first
                     keyboardTheme == "CinzaEscuro" && isSpecial -> "#26292F"
                     isSpecial -> palette.first
@@ -1618,6 +1641,11 @@ class SuperKeyboardService : InputMethodService() {
                         }
                     })
                 }.getOrDefault(Color.WHITE)
+                val effectiveTextColor = if ((key == "CTRL" && ctrlArmed) || (key == "FN" && fnArmed)) {
+                    if (keyboardTheme == "Google") Color.parseColor("#202124") else Color.WHITE
+                } else {
+                    textColor
+                }
                 val keyboardBg = runCatching {
                     Color.parseColor(customKeyboardBackground.ifBlank { palette.first })
                 }.getOrDefault(Color.DKGRAY)
@@ -1629,17 +1657,24 @@ class SuperKeyboardService : InputMethodService() {
                         "ESPAÇO" -> "Espaço"
                         "1234" -> "1 2\n3 4"
                         "SHIFT" -> "⇧"
+                        "CTRL" -> "Ctrl"
+                        "FN" -> "Fn"
                         "↵" -> enterLabel
                         else -> key
                     }
-                    contentDescription = if (key == "↵") enterDescription else key
+                    contentDescription = when (key) {
+                        "↵" -> enterDescription
+                        "CTRL" -> if (ctrlArmed) "Ctrl ligado" else "Ctrl"
+                        "FN" -> if (fnArmed) "Fn ligado" else "Fn"
+                        else -> key
+                    }
                     if (key.isBlank()) {
                         visibility = View.INVISIBLE
                         isClickable = false
                         isFocusable = false
                     }
                     isAllCaps = false
-                    setTextColor(textColor)
+                    setTextColor(effectiveTextColor)
                     val baseFontSize = when {
                         // Exceção da grade calculada: dígitos maiores na camada 4.
                         keyLayer == 4 && key in listOf("1","2","3","4","5","6","7","8","9","0") -> 24f
@@ -1653,9 +1688,26 @@ class SuperKeyboardService : InputMethodService() {
                     gravity = Gravity.CENTER
                     // Glifos secundários do mesmo mapa do gesto (vazio sem mapa);
                     // tamanho com piso de 8sp e teto de 9sp sobre a escala do app.
-                    cornerGlyphs = UnexpectedGestureEngine.effectiveGlyphs(key, gestureShortcutOverrides)
+                    cornerGlyphs = when (key) {
+                        // Acesso nos cantos (não-editável): ?123 inf. esq., emoji inf. dir.
+                        "CTRL" -> listOf(5 to "?123", 3 to "😀")
+                        "FN" -> if (showAccentKey) listOf(1 to "áé") else emptyList()
+                        // Setas do cursor nas 4 bordas — só no espaço padrão.
+                        "ESPAÇO" -> if (spaceHasCustomLayout) {
+                            UnexpectedGestureEngine.effectiveGlyphs(key, gestureShortcutOverrides)
+                                .map { (direction, value) ->
+                                    direction to RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                                }
+                        } else {
+                            listOf(6 to "←", 2 to "→", 0 to "↑", 4 to "↓")
+                        }
+                        else -> UnexpectedGestureEngine.effectiveGlyphs(key, gestureShortcutOverrides)
+                            .map { (direction, value) ->
+                                direction to RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                            }
+                    }
                     configureCornerPaint(
-                        textColor,
+                        effectiveTextColor,
                         (baseFontSize * keyFontScale / 100f * 0.5f).coerceIn(8f, 9f)
                     )
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
@@ -1718,8 +1770,10 @@ class SuperKeyboardService : InputMethodService() {
                     btn.isClickable = true
                     btn.isFocusable = false
                     btn.isSoundEffectsEnabled = false
-                    var spaceStartX = 0f
-                    var spaceLastX = 0f
+                    var spacePrevX = 0f
+                    var spacePrevY = 0f
+                    var spaceRemainderX = 0f
+                    var spaceRemainderY = 0f
                     var touchStartX = 0f
                     var touchStartY = 0f
                     var spaceGesture = false
@@ -1727,13 +1781,22 @@ class SuperKeyboardService : InputMethodService() {
                     var longPressTriggered = false
                     var touchCancelled = false
                     val longPressAction = Runnable {
-                        // Fonte única: mapa do engine (+ overrides dos dois tipos).
-                        val alternatives = UnexpectedGestureEngine.longPressAlternativesFor(
-                            key, gestureShortcutOverrides, longPressShortcutOverrides
-                        )
+                        // Fonte única: mapa do engine (+ overrides dos dois tipos);
+                        // Ctrl/Fn têm popup próprio de acessos nomeados.
+                        val alternatives = when (key) {
+                            "CTRL" -> listOf("?123 Símbolos", "😀 Emoji")
+                            "FN" -> if (showAccentKey) listOf("áé Acentos") else emptyList()
+                            else -> UnexpectedGestureEngine.longPressAlternativesFor(
+                                key, gestureShortcutOverrides, longPressShortcutOverrides
+                            )
+                        }
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
-                            showAlternativeStrip(btn, alternatives)
+                            if (gesturePopupStyle == "roda") {
+                                showAlternativeWheel(btn, alternatives)
+                            } else {
+                                showAlternativeStrip(btn, alternatives)
+                            }
                         }
                     }
                     if (letterKey) btn.post {
@@ -1752,33 +1815,63 @@ class SuperKeyboardService : InputMethodService() {
                                 longPressTriggered = false
                                 touchStartX = event.rawX
                                 touchStartY = event.rawY
-                                if (letterKey || UnexpectedGestureEngine.hasAlternatives(key) ||
+                                if (letterKey || key == "CTRL" || key == "FN" ||
+                                    UnexpectedGestureEngine.hasAlternatives(key) ||
                                     gestureShortcutOverrides.containsKey(key.lowercase()) ||
                                     longPressShortcutOverrides.containsKey(key.lowercase())
                                 ) {
                                     repeatHandler.postDelayed(longPressAction, workshopGestureValue("long_press_ms").toLong())
                                 }
-                                if (key == "ESPAÇO") { spaceStartX = event.rawX; spaceLastX = event.rawX; spaceGesture = false }
-                                if (key.length == 1) { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
+                                if (key == "ESPAÇO") {
+                                    spacePrevX = event.rawX; spacePrevY = event.rawY
+                                    spaceRemainderX = 0f; spaceRemainderY = 0f
+                                    spaceGesture = false
+                                }
+                                if (key.length == 1 || key == "CTRL" || key == "FN") { swipePath.clear(); swipePath.add(PointF(event.rawX,event.rawY)) }
                                 true
                             }
                             MotionEvent.ACTION_MOVE -> {
                                 if (longPressTriggered) {
-                                    updateAlternativeSelection(event.rawX, event.rawY)
+                                    if (activeWheelPopup != null) {
+                                        updateWheelSelection(event.rawX, event.rawY)
+                                    } else {
+                                        updateAlternativeSelection(event.rawX, event.rawY)
+                                    }
                                     return@setOnTouchListener true
                                 }
                                 if (kotlin.math.hypot((event.rawX - touchStartX).toDouble(), (event.rawY - touchStartY).toDouble()) > dp(12)) repeatHandler.removeCallbacks(longPressAction)
-                                if (key == "ESPAÇO" && kotlin.math.abs(event.rawX - spaceStartX) > cursorStepPx) {
-                                    spaceGesture = true
-                                    v.isPressed = false
-                                    val delta = event.rawX - spaceLastX
-                                    val steps = (kotlin.math.abs(delta) / cursorStepPx).toInt().coerceAtMost(8)
-                                    if (steps > 0) {
-                                        repeat(steps) { sendDownUpKeyEvents(if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
-                                        spaceLastX += if (delta < 0) -cursorStepPx * steps else cursorStepPx * steps
+                                if (key == "ESPAÇO") {
+                                    // Arraste nas 4 direções: eixo dominante por trecho,
+                                    // mesmo passo configurável do cursor horizontal.
+                                    val segmentDx = event.rawX - spacePrevX
+                                    val segmentDy = event.rawY - spacePrevY
+                                    spacePrevX = event.rawX
+                                    spacePrevY = event.rawY
+                                    if (segmentDx != 0f || segmentDy != 0f) {
+                                        val result = WorkshopGesturePolicy.cursorSteps(
+                                            segmentDx, segmentDy,
+                                            spaceRemainderX, spaceRemainderY,
+                                            cursorStepPx.toFloat()
+                                        )
+                                        spaceRemainderX = result.remainderX
+                                        spaceRemainderY = result.remainderY
+                                        if (result.rightSteps != 0 || result.downSteps != 0) {
+                                            spaceGesture = true
+                                            v.isPressed = false
+                                            repeat(kotlin.math.abs(result.rightSteps)) {
+                                                sendDownUpKeyEvents(
+                                                    if (result.rightSteps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                                                )
+                                            }
+                                            repeat(kotlin.math.abs(result.downSteps)) {
+                                                sendDownUpKeyEvents(
+                                                    if (result.downSteps > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                                if (key.length == 1) {
+                                if (key.length == 1 || key == "CTRL" || key == "FN") {
                                     val last = swipePath.lastOrNull()
                                     if (last == null || kotlin.math.hypot((event.rawX-last.x).toDouble(),(event.rawY-last.y).toDouble()) > dp(12)) swipePath.add(PointF(event.rawX,event.rawY))
                                 }
@@ -1788,14 +1881,72 @@ class SuperKeyboardService : InputMethodService() {
                             }
                             MotionEvent.ACTION_UP -> {
                                 repeatHandler.removeCallbacks(longPressAction)
-                                if (longPressTriggered) {
-                                    val chosen = activeAlternativeValues.getOrNull(activeAlternativeIndex)
-                                        ?: activeAlternativeValues.firstOrNull()
+                                if (longPressTriggered && activeWheelPopup != null) {
+                                    val selectedWheel = activeWheelSelected
+                                    val wheelValues = activeWheelValues
+                                    val wheelEditKey = activeAlternativeEditKey ?: key
                                     dismissAlternativeStrip()
-                                    if (!chosen.isNullOrBlank()) {
-                                        commitTypedText(chosen)
-                                        updateSuggestions()
+                                    when {
+                                        selectedWheel == -2 -> openShortcutEditorActivity(wheelEditKey)
+                                        selectedWheel >= 0 -> executeWheelValue(wheelValues.getOrNull(selectedWheel), wheelEditKey)
+                                        else -> Unit // centro sem Editar: cancela sem digitar
                                     }
+                                    v.isPressed = false
+                                    swipePath.clear()
+                                    return@setOnTouchListener true
+                                }
+                                if (longPressTriggered) {
+                                    val editIndex = activeAlternativeValues.lastIndex.takeIf { it >= 0 }
+                                    if (activeAlternativeEditKey != null && editIndex != null && UnexpectedGestureEngine.isEditPopupIndex(activeAlternativeIndex, activeAlternativeValues.size)) {
+                                        val editKey = activeAlternativeEditKey ?: key
+                                        dismissAlternativeStrip()
+                                        openShortcutEditorActivity(editKey)
+                                    } else {
+                                        val chosen = activeAlternativeValues.getOrNull(activeAlternativeIndex)
+                                            ?: activeAlternativeValues.firstOrNull()
+                                        dismissAlternativeStrip()
+                                        val resolvedChosen = chosen?.let { RibbonCommandCatalog.resolveShortcutValue(it) }
+                                        if ((key == "CTRL" && (chosen == "?123 Símbolos" || chosen == "😀 Emoji")) ||
+                                            (key == "FN" && chosen == "áé Acentos")
+                                        ) {
+                                            val accessDirection = when (chosen) {
+                                                "?123 Símbolos" -> 5
+                                                "😀 Emoji" -> 3
+                                                else -> 1
+                                            }
+                                            executeCtrlFnCornerAction(key, accessDirection)
+                                        } else if (resolvedChosen is RibbonCommandCatalog.ShortcutValue.Key) {
+                                            sendDownUpKeyEvents(resolvedChosen.keyCode)
+                                        } else if (resolvedChosen is RibbonCommandCatalog.ShortcutValue.Comando) {
+                                            executeAssignableCommand(resolvedChosen.id)
+                                        } else if (!chosen.isNullOrBlank()) {
+                                            commitTypedText(chosen)
+                                            updateSuggestions()
+                                        }
+                                    }
+                                    v.isPressed = false
+                                    swipePath.clear()
+                                    return@setOnTouchListener true
+                                }
+                                if (key == "CTRL" || key == "FN") {
+                                    // Deslize pro canto = acesso; toque curto = alterna o modificador.
+                                    var handledByCorner = false
+                                    val firstPoint = swipePath.firstOrNull()
+                                    val lastPoint = swipePath.lastOrNull()
+                                    if (firstPoint != null && lastPoint != null) {
+                                        val dx = lastPoint.x - firstPoint.x
+                                        val dy = lastPoint.y - firstPoint.y
+                                        if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) >= dp(24)) {
+                                            val direction = UnexpectedGestureEngine.directionOf(dx, dy)
+                                            val isAccessCorner = (key == "CTRL" && (direction == 5 || direction == 3)) ||
+                                                (key == "FN" && direction == 1 && showAccentKey)
+                                            if (isAccessCorner) {
+                                                executeCtrlFnCornerAction(key, direction)
+                                                handledByCorner = true
+                                            }
+                                        }
+                                    }
+                                    if (!handledByCorner) onKeyTap(key)
                                     v.isPressed = false
                                     swipePath.clear()
                                     return@setOnTouchListener true
@@ -1812,18 +1963,41 @@ class SuperKeyboardService : InputMethodService() {
                                     val first = path.first()
                                     val last = path.last()
                                     // 8 direções: override do dono (verbatim) vence o
-                                    // padrão; default recebe a maiusculização do Shift.
-                                    UnexpectedGestureEngine.resolveGestureValue(
-                                        key, first.x, first.y, last.x, last.y, dp(24).toFloat(),
-                                        gestureShortcutOverrides, uppercaseResult = shiftState > 0
+                                    // padrão; sem override, Q-dir5/A-dir6 valem Esc/Tab.
+                                    val gestureDirection = UnexpectedGestureEngine.directionOf(
+                                        last.x - first.x, last.y - first.y
                                     )
+                                    val specialCode = if (
+                                        UnexpectedGestureEngine.customGlyphFor(key, gestureDirection, gestureShortcutOverrides) == null
+                                    ) {
+                                        UnexpectedGestureEngine.specialDirectionKeyCode(key, gestureDirection)
+                                    } else {
+                                        null
+                                    }
+                                    if (specialCode != null) {
+                                        RibbonCommandCatalog.encodeKeyValue(specialCode)
+                                    } else {
+                                        UnexpectedGestureEngine.resolveGestureValue(
+                                            key, first.x, first.y, last.x, last.y, dp(24).toFloat(),
+                                            gestureShortcutOverrides, uppercaseResult = shiftState > 0
+                                        )
+                                    }
                                 } else null
                                 v.isPressed = false
                                 if (directionalAlternative != null) {
-                                    commitTypedText(directionalAlternative)
-                                    shiftState = 0
-                                    renderKeyboardKeys()
-                                    updateSuggestions()
+                                    val resolvedDirection = RibbonCommandCatalog.resolveShortcutValue(directionalAlternative)
+                                    if (resolvedDirection is RibbonCommandCatalog.ShortcutValue.Key) {
+                                        // Esc/Tab impressos: tecla especial, nunca texto.
+                                        sendDownUpKeyEvents(resolvedDirection.keyCode)
+                                    } else if (resolvedDirection is RibbonCommandCatalog.ShortcutValue.Comando) {
+                                        // Comando atribuído: executa, não digita nada.
+                                        executeAssignableCommand(resolvedDirection.id)
+                                    } else {
+                                        commitTypedText(directionalAlternative)
+                                        shiftState = 0
+                                        renderKeyboardKeys()
+                                        updateSuggestions()
+                                    }
                                 } else if (swiped) {
                                     val word = decodeSwipePath(path)
                                     if (word.length >= 2) {
@@ -2457,9 +2631,71 @@ class SuperKeyboardService : InputMethodService() {
         renderToolsRow()
     }
 
+    private fun toggleCtrlModifier() {
+        fnArmed = false
+        ctrlArmed = !ctrlArmed
+        renderKeyboardKeys()
+    }
+
+    private fun toggleFnModifier() {
+        ctrlArmed = false
+        fnArmed = !fnArmed
+        renderKeyboardKeys()
+    }
+
+    private fun sendCtrlKeyEvent(keyCode: Int) {
+        val connection = currentInputConnection ?: return
+        val downTime = android.os.SystemClock.uptimeMillis()
+        val down = KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0, KeyEvent.META_CTRL_ON)
+        val up = KeyEvent(downTime, android.os.SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, keyCode, 0, KeyEvent.META_CTRL_ON)
+        connection.sendKeyEvent(down)
+        connection.sendKeyEvent(up)
+    }
+
+    /** Ações dos cantos das teclas Ctrl/Fn (direção do gesto ou item do popup). */
+    private fun executeCtrlFnCornerAction(key: String, direction: Int) {
+        when {
+            key == "CTRL" && direction == 5 -> { keyLayer = 1; renderKeyboardKeys() }
+            key == "CTRL" && direction == 3 -> {
+                emojiPanelActive = true
+                selectedEmojiCategory = "Rostos e emoções"
+                characterCollection = "★ Mais usados"
+                selectedCharacterCategory = "Rostos e emoções"
+                renderKeyboardKeys()
+            }
+            key == "FN" && direction == 1 && showAccentKey -> {
+                keyLayer = if (keyLayer == 2) 0 else 2
+                renderKeyboardKeys()
+            }
+        }
+    }
+
     private fun onKeyTap(key: String) {
         if (key != "ESPAÇO") lastSpaceTapTime = 0L
         if (executeCustomKeyAction(key)) return
+        if (key == "CTRL") { toggleCtrlModifier(); return }
+        if (key == "FN") { toggleFnModifier(); return }
+        var renderAfterModifierPassthrough = false
+        if (ctrlArmed) {
+            ctrlArmed = false
+            val passthrough = key in listOf("ESPAÇO", "↵", "⇧", "⇪", "SHIFT")
+            val ctrlCode = if (passthrough) null else UnexpectedGestureEngine.ctrlKeyCodeFor(key)
+            if (ctrlCode != null) {
+                sendCtrlKeyEvent(ctrlCode)
+                renderKeyboardKeys()
+                return
+            }
+            renderAfterModifierPassthrough = true
+        } else if (fnArmed) {
+            fnArmed = false
+            val fnCode = UnexpectedGestureEngine.fnKeyCodeFor(key)
+            if (fnCode != null) {
+                sendDownUpKeyEvents(fnCode)
+                renderKeyboardKeys()
+                return
+            }
+            renderAfterModifierPassthrough = true
+        }
         when (key) {
             "⇧", "⇪", "SHIFT" -> {
                 shiftState = (shiftState + 1) % 3
@@ -2494,6 +2730,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
+        if (renderAfterModifierPassthrough) renderKeyboardKeys()
     }
 
     private fun currentWord(): String {
@@ -4030,6 +4267,9 @@ class SuperKeyboardService : InputMethodService() {
 
         section("MODO OFICINA")
         setting("Abrir painel completo de personalização") { openWorkshop() }
+        setting("Conversor — Converter áudios, vídeos e imagens") {
+            startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
 
         section("IDIOMA E LAYOUT")
         KeyboardLayoutCatalog.layouts.forEach { option ->
@@ -4551,6 +4791,44 @@ class SuperKeyboardService : InputMethodService() {
             { WorkshopGesturePolicy.cursorStepDp(it) }
         )
 
+        // Estilo do popup ao segurar (barra atual ou roda circular).
+        page.addView(TextView(this).apply {
+            text = "Mostrar atalhos ao segurar"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(8), dp(16), dp(8), dp(8))
+        })
+        val popupStyleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), 0, dp(8), dp(8))
+        }
+        listOf("barra" to "Barra horizontal", "roda" to "Roda circular").forEach { (value, label) ->
+            val selected = gesturePopupStyle == value
+            popupStyleRow.addView(makeBarBtn(
+                (if (selected) "✓ " else "") + label,
+                if (selected) "#2563EB" else "#292C33",
+                if (selected) Color.WHITE else Color.WHITE
+            ) {
+                if (gesturePopupStyle != value) {
+                    gesturePopupStyle = value
+                    prefs.edit().putString("workshop_gesture_popup_style_v1", value).apply()
+                    Toast.makeText(
+                        this@SuperKeyboardService,
+                        if (value == "roda") "Estilo: Roda circular" else "Estilo: Barra horizontal",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    openWorkshopGestures()
+                }
+            }.apply {
+                textSize = 13f
+                minHeight = dp(48)
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                }
+            })
+        }
+        page.addView(popupStyleRow)
+
         // ----- Atalhos das teclas: texto livre nas 8 direções de cada letra.
         page.addView(TextView(this).apply {
             text = "Atalhos das teclas"
@@ -4645,175 +4923,6 @@ class SuperKeyboardService : InputMethodService() {
          * próprio IME o painel ocupa a janela inteira e as fileiras somem — no
          * diálogo, o teclado sobe normalmente ao tocar nos campos.
          */
-        fun openShortcutEditorDialog() {
-            val key = selectedShortcutKey
-            val dialogLight = keyboardTheme == "Claro" || keyboardTheme == "Google"
-            val fieldInk = when {
-                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
-                dialogLight -> Color.parseColor("#202124")
-                else -> Color.WHITE
-            }
-            val fieldHint = when {
-                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
-                dialogLight -> Color.parseColor("#5F6368")
-                else -> Color.parseColor("#B8BBC3")
-            }
-            fun tokenFieldBackground(): GradientDrawable = GradientDrawable().apply {
-                setColor(ribbonCellColor())
-                cornerRadius = dp(VisualRadius.PANEL).toFloat()
-                setStroke(
-                    dp(1),
-                    when {
-                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
-                        dialogLight -> Color.parseColor("#DADCE0")
-                        else -> Color.parseColor("#41444D")
-                    }
-                )
-            }
-            val content = LinearLayout(this@SuperKeyboardService).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(8), dp(16), dp(8))
-            }
-            val dialogFields = mutableListOf<EditText>()
-            for (row in 0..3) {
-                val rowLayout = LinearLayout(this@SuperKeyboardService).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                }
-                for (col in 0..1) {
-                    val direction = row * 2 + col
-                    val cell = LinearLayout(this@SuperKeyboardService).apply {
-                        orientation = LinearLayout.VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                        ).apply { setMargins(dp(3), 0, dp(3), 0) }
-                    }
-                    cell.addView(TextView(this@SuperKeyboardService).apply {
-                        text = directionLabels[direction]
-                        textSize = 11f
-                    })
-                    val field = EditText(this@SuperKeyboardService).apply {
-                        isSingleLine = true
-                        isFocusable = true
-                        isFocusableInTouchMode = true
-                        textSize = 16f
-                        minHeight = dp(48)
-                        filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-                        setPadding(dp(VisualSpacing.S3), dp(6), dp(VisualSpacing.S3), dp(6))
-                        background = tokenFieldBackground()
-                        setTextColor(fieldInk)
-                        setHintTextColor(fieldHint)
-                        setText(gestureShortcutOverrides[key]?.getOrNull(direction).orEmpty())
-                        hint = defaultDirectionHint(key, direction)
-                        setSelection(text.length)
-                        setOnFocusChangeListener { v, hasFocus ->
-                            if (hasFocus) {
-                                (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                                    ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
-                            }
-                        }
-                    }
-                    dialogFields.add(field)
-                    cell.addView(field)
-                    rowLayout.addView(cell)
-                }
-                content.addView(rowLayout)
-            }
-            content.addView(TextView(this@SuperKeyboardService).apply {
-                text = "Ao segurar '${key.uppercase()}': ${currentLongPressList().joinToString(" ")}"
-                textSize = 12f
-                setPadding(dp(8), dp(12), dp(8), dp(4))
-            })
-            val newItemField = EditText(this@SuperKeyboardService).apply {
-                hint = "Novo item ao segurar (opcional)"
-                isSingleLine = true
-                isFocusable = true
-                isFocusableInTouchMode = true
-                textSize = 16f
-                minHeight = dp(48)
-                filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-                setPadding(dp(VisualSpacing.S3), dp(6), dp(VisualSpacing.S3), dp(6))
-                background = tokenFieldBackground()
-                setTextColor(fieldInk)
-                setHintTextColor(fieldHint)
-                setOnFocusChangeListener { v, hasFocus ->
-                    if (hasFocus) {
-                        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                            ?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }
-            }
-            content.addView(newItemField)
-            val scroll = ScrollView(this@SuperKeyboardService).apply { addView(content) }
-            android.app.AlertDialog.Builder(this@SuperKeyboardService)
-                .setTitle("Editar atalhos de '${key.uppercase()}'")
-                .setView(scroll)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar") { _, _ ->
-                    val previous = gestureShortcutOverrides[key]?.toList()
-                    val values = dialogFields.map { it.text.toString().trim().take(6) }
-                    if (values.all { it.isBlank() }) {
-                        gestureShortcutOverrides.remove(key)
-                    } else {
-                        gestureShortcutOverrides[key] = values.toMutableList()
-                    }
-                    if (persistGestureShortcuts()) {
-                        Toast.makeText(
-                            this@SuperKeyboardService,
-                            "Atalhos de '${key.uppercase()}' salvos",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        if (previous == null) gestureShortcutOverrides.remove(key)
-                        else gestureShortcutOverrides[key] = previous.toMutableList()
-                        Toast.makeText(
-                            this@SuperKeyboardService,
-                            "Não foi possível salvar os atalhos",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    val newItem = newItemField.text.toString().trim().take(6)
-                    if (newItem.isNotBlank()) {
-                        val work = currentLongPressList()
-                        if (work.size >= 12) {
-                            Toast.makeText(this@SuperKeyboardService, "Máximo de 12 itens ao segurar", Toast.LENGTH_SHORT).show()
-                        } else {
-                            work.add(newItem)
-                            saveLongPressList(work)
-                        }
-                    }
-                    refreshKeyboardAfterCornerChange()
-                    refreshLongPressEditorList()
-                }
-                .show().also { dialog ->
-                    // Restyle tokenizado: superfície do tema (nada de branco de plataforma).
-                    dialog.window?.setBackgroundDrawable(
-                        GradientDrawable().apply {
-                            setColor(
-                                when {
-                                    keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
-                                    dialogLight -> Color.WHITE
-                                    else -> Color.parseColor("#202127")
-                                }
-                            )
-                            cornerRadius = dp(VisualRadius.PANEL).toFloat()
-                        }
-                    )
-                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.apply {
-                        background = GradientDrawable().apply {
-                            setColor(ribbonAccentColor())
-                            cornerRadius = dp(VisualRadius.PANEL).toFloat()
-                        }
-                        setTextColor(ribbonAccentTextColor())
-                    }
-                    dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.apply {
-                        background = GradientDrawable().apply {
-                            setColor(Color.TRANSPARENT)
-                            cornerRadius = dp(VisualRadius.PANEL).toFloat()
-                        }
-                        setTextColor(fieldInk)
-                    }
-                }
-        }
         val letterButtons = mutableListOf<Pair<String, Button>>()
         fun refreshLetterButtons() {
             letterButtons.forEach { (letter, button) ->
@@ -4833,7 +4942,7 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         val editShortcutsButton = workshopButton("Editar atalhos de 'A'", "8 direções e novo item ao segurar") {
-            openShortcutEditorDialog()
+            openShortcutEditorActivity(selectedShortcutKey)
         }
         fun refreshEditButtonLabel() {
             ((editShortcutsButton as? ViewGroup)?.getChildAt(0) as? TextView)?.text =
@@ -8410,6 +8519,55 @@ class SuperKeyboardService : InputMethodService() {
         return row
     }
 
+    /** Comando atribuível resolvido em runtime a partir dos grupos atuais da Faixa. */
+    private data class AssignableCommand(
+        val id: String,
+        val label: String,
+        val group: String,
+        val categoryId: String,
+        val glyph: String,
+        val action: () -> Unit
+    )
+
+    /**
+     * Registro id→ação derivado na hora de `ribbonGroupsForCategory` (sem tabela
+     * paralela de lambdas): item não encontrado = comando não atribuído agora.
+     */
+    private var cachedAssignableCommands: List<AssignableCommand>? = null
+
+    private fun currentAssignableCommands(): List<AssignableCommand> {
+        cachedAssignableCommands?.let { return it }
+        val byId = linkedMapOf<String, AssignableCommand>()
+        for (categoryId in listOf("texto", "paragrafo", "blocos", "inserir", "conexoes", "markdown", "referencias", "revisao")) {
+            for (group in ribbonGroupsForCategory(categoryId)) {
+                for ((label, action) in group.items) {
+                    val id = RibbonCommandCatalog.commandId(categoryId, group.title, label)
+                    if (id !in byId) {
+                        byId[id] = AssignableCommand(
+                            id = id,
+                            label = label,
+                            group = group.title.replace(" ▾", "").trim(),
+                            categoryId = categoryId,
+                            glyph = RibbonCommandCatalog.shortGlyphFor(label),
+                            action = action
+                        )
+                    }
+                }
+            }
+        }
+        return byId.values.toList().also { cachedAssignableCommands = it }
+    }
+
+    /** Executa comando atribuído pelo mesmo runner protegido da Faixa Word. */
+    private fun executeAssignableCommand(id: String) {
+        val command = currentAssignableCommands().firstOrNull { it.id == id }
+        if (command == null) {
+            Toast.makeText(this, "Comando indisponível no momento", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runExpandedRibbonAction(command.action)
+    }
+
     private fun runExpandedRibbonAction(action: () -> Unit) {
         val titleBefore = dropdownTitle.text?.toString().orEmpty()
         val firstChildBefore = dropdownGrid.getChildAt(0)
@@ -8433,7 +8591,7 @@ class SuperKeyboardService : InputMethodService() {
             childCountBefore,
             dropdownGrid.childCount
         )
-        if (!replaced) renderExpandedRibbonPage()
+        if (!replaced && ribbonExpanded) renderExpandedRibbonPage()
     }
 
     private fun renderExpandedSubpanel(
@@ -9440,6 +9598,7 @@ class SuperKeyboardService : InputMethodService() {
                 val navGlyph = when (description) {
                     "Próxima categoria de comandos" -> "<"
                     "Adicionar ferramentas" -> "+"
+                    "Faixa" -> "⌄"
                     else -> null
                 }
                 val shortLabel = shortToolbarLabel(description)
@@ -9550,7 +9709,7 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        val defaults = linkedSetOf("ribbon", "convert", "settings")
+        val defaults = linkedSetOf("ribbon", "settings")
         val visible = (getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
             .getStringSet("toolbar_main_visible_actions_v1", null)?.toSet() ?: defaults)
             .minus("organize").minus("organizer").minus("mode").minus("hide")
@@ -9563,7 +9722,7 @@ class SuperKeyboardService : InputMethodService() {
                 contentDescription = null
             })
         }
-        if ("ribbon" in visible) addAction("⌄", "Faixa", accentBg) { toggleRibbonExpanded() }
+        if ("ribbon" in visible) addAction("⌄", "Faixa", buttonBg) { toggleRibbonExpanded() }
         if ("convert" in visible) addAction("⇄", "Converter", buttonBg) {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -11013,15 +11172,265 @@ class SuperKeyboardService : InputMethodService() {
         return Normalizer.normalize(sb.toString(), Normalizer.Form.NFC)
     }
 
+    /**
+     * Roda circular de atalhos (apresentação alternativa da mesma lista do popup):
+     * 12 setores em ordem horária desde o topo; seleção é estado desenhado aqui,
+     * sem lookup de mapa no draw (slots/glifos pré-montados pelo serviço).
+     */
+    private inner class ShortcutWheelView(context: Context) : View(context) {
+        var slotValues: List<String?> = emptyList()
+        var slotDisplays: List<String?> = emptyList()
+        var editAtCenter: Boolean = false
+        var selectedIndex: Int = -1
+            set(value) {
+                field = value
+                invalidate()
+            }
+        var deadRadiusPx: Float = 0f
+        var surfaceColor: Int = Color.WHITE
+        var inkColor: Int = Color.BLACK
+        var accentColor: Int = Color.BLUE
+        var accentTextColor: Int = Color.WHITE
+        var separatorColor: Int = Color.GRAY
+
+        private val wheelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = VisualType.medium()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val centerX = width / 2f
+            val centerY = height / 2f
+            val radius = minOf(width, height) / 2f
+            if (radius <= 0f) return
+            val rect = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
+            // Fundo do círculo (superfície elevada do tema).
+            wheelPaint.style = Paint.Style.FILL
+            wheelPaint.alpha = 255
+            wheelPaint.color = surfaceColor
+            canvas.drawCircle(centerX, centerY, radius, wheelPaint)
+            // Setores.
+            for (slot in 0..11) {
+                val value = slotValues.getOrNull(slot)
+                val selected = selectedIndex == slot
+                wheelPaint.color = when {
+                    value == null -> separatorColor
+                    selected -> accentColor
+                    else -> Color.TRANSPARENT
+                }
+                wheelPaint.alpha = if (value == null) 70 else 255
+                canvas.drawArc(rect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
+            }
+            wheelPaint.alpha = 255
+            // Separadores radiais (hairlines).
+            wheelPaint.style = Paint.Style.STROKE
+            wheelPaint.strokeWidth = dp(1).toFloat()
+            wheelPaint.color = separatorColor
+            for (slot in 0..11) {
+                val angle = Math.toRadians((-90 + slot * 30).toDouble())
+                val fromX = centerX + (deadRadiusPx * kotlin.math.cos(angle)).toFloat()
+                val fromY = centerY + (deadRadiusPx * kotlin.math.sin(angle)).toFloat()
+                val toX = centerX + (radius * kotlin.math.cos(angle)).toFloat()
+                val toY = centerY + (radius * kotlin.math.sin(angle)).toFloat()
+                canvas.drawLine(fromX, fromY, toX, toY, wheelPaint)
+            }
+            // Miolo: Editorial central quando 12 itens; senão disco neutro.
+            wheelPaint.style = Paint.Style.FILL
+            wheelPaint.color = if (selectedIndex == -2) accentColor else separatorColor
+            wheelPaint.alpha = if (selectedIndex == -2) 255 else 60
+            canvas.drawCircle(centerX, centerY, deadRadiusPx, wheelPaint)
+            wheelPaint.alpha = 255
+            // Rótulos dos setores no meio do anel.
+            val middleRadius = (deadRadiusPx + radius) / 2f
+            for (slot in 0..11) {
+                val display = slotDisplays.getOrNull(slot) ?: continue
+                val selected = selectedIndex == slot
+                wheelPaint.color = if (selected) accentTextColor else inkColor
+                wheelPaint.textSize = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    when {
+                        display.length <= 2 -> 15f
+                        display.length <= 4 -> 13f
+                        else -> 11f
+                    },
+                    resources.displayMetrics
+                )
+                val angle = Math.toRadians((-90 + slot * 30 + 15).toDouble())
+                val lx = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
+                val ly = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
+                val metrics = wheelPaint.fontMetrics
+                canvas.drawText(display, lx, ly - (metrics.ascent + metrics.descent) / 2f, wheelPaint)
+            }
+            if (editAtCenter) {
+                wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
+                wheelPaint.textSize = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics
+                )
+                val metrics = wheelPaint.fontMetrics
+                canvas.drawText(
+                    "✎ Editar", centerX,
+                    centerY - (metrics.ascent + metrics.descent) / 2f,
+                    wheelPaint
+                )
+            }
+        }
+    }
+
+    private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
+        dismissAlternativeStrip()
+        val metrics = resources.displayMetrics
+        val desiredDiameter = minOf(dp(280), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
+        val anchorScreen = IntArray(2)
+        anchor.getLocationOnScreen(anchorScreen)
+        val anchorCenterX = anchorScreen[0] + anchor.width / 2
+        val anchorCenterY = anchorScreen[1] + anchor.height / 2
+        val placement = WorkshopGesturePolicy.wheelPlacement(
+            anchorCenterX = anchorCenterX,
+            anchorCenterY = anchorCenterY,
+            desiredDiameterPx = desiredDiameter,
+            minDiameterPx = dp(96),
+            screenWidthPx = metrics.widthPixels,
+            screenHeightPx = metrics.heightPixels,
+            marginPx = dp(8)
+        )
+        if (placement == null) {
+            // Não coube legível: volta p/ a barra em vez de não mostrar nada.
+            showAlternativeStrip(anchor, alternatives)
+            return
+        }
+        val (slots, editAtCenter) = WorkshopGesturePolicy.wheelSlots(
+            alternatives, UnexpectedGestureEngine.EDIT_POPUP_LABEL
+        )
+        val glyphsById = currentAssignableCommands().associate { it.id to it.glyph }
+        val displays = slots.map { value ->
+            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
+        }
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val wheelView = ShortcutWheelView(this).apply {
+            slotValues = slots
+            slotDisplays = displays
+            this.editAtCenter = editAtCenter
+            deadRadiusPx = placement.radius * 0.30f
+            surfaceColor = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+                light -> Color.WHITE
+                else -> Color.parseColor("#202127")
+            }
+            inkColor = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+                light -> Color.parseColor("#202124")
+                else -> Color.WHITE
+            }
+            accentColor = ribbonAccentColor()
+            accentTextColor = ribbonAccentTextColor()
+            separatorColor = when {
+                keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
+                light -> Color.parseColor("#DADCE0")
+                else -> Color.parseColor("#41444D")
+            }
+        }
+        val diameter = placement.radius * 2
+        val popup = PopupWindow(wheelView, diameter, diameter, false).apply {
+            isClippingEnabled = false
+            isOutsideTouchable = false
+            isTouchable = true
+            elevation = dp(2).toFloat()
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+        }
+        activeWheelPopup = popup
+        activeWheelView = wheelView
+        activeWheelValues = slots
+        activeWheelEditAtCenter = editAtCenter
+        activeWheelCenterX = placement.centerX
+        activeWheelCenterY = placement.centerY
+        activeWheelDeadZonePx = placement.radius * 0.30f
+        activeWheelSelected = -1
+        activeAlternativeEditKey = anchor.tag?.toString()
+        activeAlternativeValues = slots.filterNotNull()
+        // Coordenadas relativas à janela do token (nunca coordenadas de tela cruas):
+        // origem da janela = posição na tela menos posição na janela da âncora.
+        val windowLocation = IntArray(2)
+        anchor.getLocationInWindow(windowLocation)
+        val offsetX = anchorScreen[0] - windowLocation[0]
+        val offsetY = anchorScreen[1] - windowLocation[1]
+        val windowCenterX = placement.centerX - offsetX
+        val windowCenterY = placement.centerY - offsetY
+        popup.showAtLocation(
+            anchor, Gravity.TOP or Gravity.START,
+            windowCenterX - placement.radius,
+            windowCenterY - placement.radius
+        )
+        wheelView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                val picked = wheelSelectionAt(event.rawX, event.rawY)
+                if (picked >= 0 || picked == -2) {
+                    val pickedKey = activeAlternativeEditKey.orEmpty()
+                    val pickedValues = activeWheelValues
+                    dismissAlternativeStrip()
+                    if (picked == -2) {
+                        openShortcutEditorActivity(pickedKey)
+                    } else {
+                        executeWheelValue(pickedValues.getOrNull(picked), pickedKey)
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    private fun wheelSelectionAt(rawX: Float, rawY: Float): Int {
+        val dx = rawX - activeWheelCenterX
+        val dy = rawY - activeWheelCenterY
+        val sector = WorkshopGesturePolicy.wheelSectorIndex(dx, dy, activeWheelDeadZonePx)
+        return if (sector == -1 && activeWheelEditAtCenter) -2 else sector
+    }
+
+    private fun updateWheelSelection(rawX: Float, rawY: Float) {
+        val selected = wheelSelectionAt(rawX, rawY)
+        if (selected != activeWheelSelected) {
+            activeWheelSelected = selected
+            activeWheelView?.selectedIndex = selected
+        }
+    }
+
+    private fun executeWheelValue(value: String?, editKey: String) {
+        if (value.isNullOrBlank()) return
+        if (value == UnexpectedGestureEngine.EDIT_POPUP_LABEL) {
+            openShortcutEditorActivity(editKey)
+            return
+        }
+        when (val resolved = RibbonCommandCatalog.resolveShortcutValue(value)) {
+            is RibbonCommandCatalog.ShortcutValue.Key -> sendDownUpKeyEvents(resolved.keyCode)
+            is RibbonCommandCatalog.ShortcutValue.Comando -> executeAssignableCommand(resolved.id)
+            is RibbonCommandCatalog.ShortcutValue.Texto -> {
+                if (resolved.text.isNotBlank()) {
+                    commitTypedText(resolved.text)
+                    updateSuggestions()
+                }
+            }
+        }
+    }
+
     private fun showAlternativeStrip(anchor: View, alternatives: List<String>) {
         dismissAlternativeStrip()
-        activeAlternativeValues = alternatives
+        // Último item é ação (abrir o editor da tecla), nunca texto digitado.
+        // Ctrl/Fn são acesso (fora do editor): popup deles não ganha o item Editar.
+        val anchorKey = anchor.tag?.toString()
+        val hasEditItem = anchorKey != "CTRL" && anchorKey != "FN"
+        val displayAlternatives = if (hasEditItem) {
+            alternatives + UnexpectedGestureEngine.EDIT_POPUP_LABEL
+        } else {
+            alternatives
+        }
+        activeAlternativeValues = displayAlternatives
+        activeAlternativeEditKey = if (hasEditItem) anchorKey else null
         activeAlternativeIndex = -1
         // Largura por item p/ a faixa inteira caber na tela (8 alternativas em
         // telas estreitas não podem estourar/clipar o lado direito).
         val itemWidthDp = WorkshopGesturePolicy.alternativeItemWidthDp(
             (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt(),
-            alternatives.size
+            displayAlternatives.size
         )
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -11033,9 +11442,19 @@ class SuperKeyboardService : InputMethodService() {
                 setStroke(dp(1), if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#DADCE0") else Color.parseColor("#52525B"))
             }
         }
-        activeAlternativeViews = alternatives.mapIndexed { index, value ->
+        val assignableGlyphs = currentAssignableCommands().associate { it.id to it.glyph }
+        activeAlternativeViews = displayAlternatives.mapIndexed { index, value ->
+            val isEditItem = UnexpectedGestureEngine.isEditPopupIndex(index, displayAlternatives.size)
             TextView(this).apply {
-                text = value
+                text = if (isEditItem) {
+                    value
+                } else if (RibbonCommandCatalog.resolveShortcutValue(value) ==
+                    RibbonCommandCatalog.ShortcutValue.Key(android.view.KeyEvent.KEYCODE_TAB)
+                ) {
+                    "→| Tab"
+                } else {
+                    RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                }
                 gravity = Gravity.CENTER
                 textSize = 20f
                 setTypeface(null, Typeface.BOLD)
@@ -11047,9 +11466,32 @@ class SuperKeyboardService : InputMethodService() {
                     cornerRadius = dp(9).toFloat()
                 }
                 setOnClickListener {
-                    commitTypedText(value)
-                    updateSuggestions()
-                    dismissAlternativeStrip()
+                    if (hasEditItem && UnexpectedGestureEngine.isEditPopupIndex(index, displayAlternatives.size)) {
+                        val editKey = anchor.tag?.toString().orEmpty()
+                        dismissAlternativeStrip()
+                        openShortcutEditorActivity(editKey)
+                    } else if ((anchorKey == "CTRL" && (value == "?123 Símbolos" || value == "😀 Emoji")) ||
+                        (anchorKey == "FN" && value == "áé Acentos")
+                    ) {
+                        val accessDirection = when (value) {
+                            "?123 Símbolos" -> 5
+                            "😀 Emoji" -> 3
+                            else -> 1
+                        }
+                        dismissAlternativeStrip()
+                        executeCtrlFnCornerAction(anchorKey.orEmpty(), accessDirection)
+                    } else {
+                        val resolvedTap = RibbonCommandCatalog.resolveShortcutValue(value)
+                        dismissAlternativeStrip()
+                        if (resolvedTap is RibbonCommandCatalog.ShortcutValue.Key) {
+                            sendDownUpKeyEvents(resolvedTap.keyCode)
+                        } else if (resolvedTap is RibbonCommandCatalog.ShortcutValue.Comando) {
+                            executeAssignableCommand(resolvedTap.id)
+                        } else {
+                            commitTypedText(value)
+                            updateSuggestions()
+                        }
+                    }
                 }
             }.also { row.addView(it) }
         }
@@ -11108,10 +11550,43 @@ class SuperKeyboardService : InputMethodService() {
     private fun dismissAlternativeStrip() {
         activeAlternativePopup?.dismiss()
         activeAlternativePopup = null
+        activeWheelPopup?.dismiss()
+        activeWheelPopup = null
+        activeWheelView = null
+        activeWheelValues = emptyList()
+        activeWheelEditAtCenter = false
+        activeWheelSelected = -1
         activeAlternativeViews = emptyList()
         activeAlternativeValues = emptyList()
         activeAlternativeBounds = emptyList()
         activeAlternativeIndex = -1
+        activeAlternativeEditKey = null
+    }
+
+    /** Abre o editor de atalhos da tecla em Activity própria (janela separada). */
+    private fun openShortcutEditorActivity(key: String) {
+        if (key.isBlank()) return
+        try {
+            val pickerData = currentAssignableCommands().map { command ->
+                listOf(command.id, command.label, command.group, RibbonCommandCatalog.wordTabLabel(command.categoryId))
+                    .joinToString("\u0001")
+            }
+            startActivity(
+                Intent(this, ShortcutEditorActivity::class.java)
+                    .putExtra(ShortcutEditorActivity.EXTRA_KEY, key)
+                    .putStringArrayListExtra(
+                        ShortcutEditorActivity.EXTRA_PICKER_COMMANDS,
+                        ArrayList(pickerData)
+                    )
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (error: Throwable) {
+            Toast.makeText(
+                this,
+                "Não foi possível abrir o editor de atalhos: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     private fun makeBarBtn(label: String, bgHex: String, onClick: () -> Unit): Button =

@@ -1,5 +1,6 @@
 package com.meueditor.app
 
+import android.view.KeyEvent
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -83,7 +84,7 @@ internal object UnexpectedGestureEngine {
         "0" to listOf(")", "⁰", "", "°", "º"),
         // Pontuação com conjunto que já existia no long-press (fonte única agora).
         "." to listOf("…", ",", "?", "", "!"),
-        "," to listOf(";", ":", ")", "", "", "", "(", "\""),
+        "," to listOf("", ":", ")", ";", "", "", "(", "\""),
         "?" to listOf("", "¿", "", "", "", "", "", "‽"),
         "!" to listOf("", "¡", "", "", "", "", "", "‼"),
         // Símbolos das camadas 1/3/4: ↑ = variante da família; →/← = vizinhos
@@ -138,6 +139,12 @@ internal object UnexpectedGestureEngine {
     /** Alternativas da tecla (mesma fonte do gesto direcional), para o long-press e a ajuda. */
     fun alternativesFor(key: String): List<String> = alternatives[key] ?: emptyList()
 
+    /** Último item da faixa de long-press: ação de editar (nunca vira texto digitado). */
+    const val EDIT_POPUP_LABEL = "✎ Editar"
+
+    fun isEditPopupIndex(index: Int, itemCount: Int): Boolean =
+        itemCount > 0 && index == itemCount - 1
+
     fun hasAlternatives(key: String): Boolean = alternatives.containsKey(key)
 
     /**
@@ -173,6 +180,41 @@ internal object UnexpectedGestureEngine {
     private fun directionIndex(dx: Float, dy: Float): Int {
         val angle = (atan2(dy.toDouble(), dx.toDouble()) + PI / 2.0 + 2.0 * PI) % (2.0 * PI)
         return ((angle / (PI / 4.0)).roundToInt() % 8 + 8) % 8
+    }
+
+    /** Direção pública de um deslocamento (mesmos setores do gesto direcional). */
+    fun directionOf(dx: Float, dy: Float): Int = directionIndex(dx, dy)
+
+    /** Função Fn da tecla (Q→Esc, A→Tab); qualquer outra tecla não tem função Fn. */
+    fun fnKeyCodeFor(key: String): Int? = when (key.uppercase()) {
+        "Q" -> KeyEvent.KEYCODE_ESCAPE
+        "A" -> KeyEvent.KEYCODE_TAB
+        else -> null
+    }
+
+    /**
+     * Keycode p/ Ctrl+tecla: letras/dígitos e pontuação com keycode direto.
+     * null = sem mapeamento (a tecla executa normalmente, Ctrl só desarma).
+     */
+    fun ctrlKeyCodeFor(key: String): Int? {
+        if (key.length != 1) return null
+        return when (val c = key[0]) {
+            in 'a'..'z' -> KeyEvent.KEYCODE_A + (c - 'a')
+            in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c - 'A')
+            in '0'..'9' -> KeyEvent.KEYCODE_0 + (c - '0')
+            '.' -> KeyEvent.KEYCODE_PERIOD
+            ',' -> KeyEvent.KEYCODE_COMMA
+            '-' -> KeyEvent.KEYCODE_MINUS
+            '=' -> KeyEvent.KEYCODE_EQUALS
+            '/' -> KeyEvent.KEYCODE_SLASH
+            ';' -> KeyEvent.KEYCODE_SEMICOLON
+            '\'' -> KeyEvent.KEYCODE_APOSTROPHE
+            '[' -> KeyEvent.KEYCODE_LEFT_BRACKET
+            ']' -> KeyEvent.KEYCODE_RIGHT_BRACKET
+            '\\' -> KeyEvent.KEYCODE_BACKSLASH
+            '`' -> KeyEvent.KEYCODE_GRAVE
+            else -> null
+        }
     }
 
     // ----- Cantos customizados (editor da Oficina): só as diagonais têm editor.
@@ -319,6 +361,14 @@ internal object UnexpectedGestureEngine {
         alternatives[key].orEmpty().forEachIndexed { direction, glyph ->
             if (glyph.isNotBlank()) result[direction] = glyph
         }
+        // Direções especiais (Esc/Tab): valem como default quando não há override.
+        for (direction in 0..7) {
+            if (customGlyphFor(key, direction, overrides) == null) {
+                specialDirectionKeyCode(key, direction)?.let { code ->
+                    result[direction] = RibbonCommandCatalog.encodeKeyValue(code)
+                }
+            }
+        }
         for (direction in 0..7) {
             customGlyphFor(key, direction, overrides)?.let { result[direction] = it }
         }
@@ -332,8 +382,19 @@ internal object UnexpectedGestureEngine {
     ): List<String> =
         (0..7).mapNotNull { direction ->
             customGlyphFor(key, direction, overrides)
+                ?: specialDirectionKeyCode(key, direction)?.let { RibbonCommandCatalog.encodeKeyValue(it) }
                 ?: alternatives[key]?.getOrNull(direction)?.takeIf { it.isNotBlank() }
         }
+
+    /**
+     * Direções especiais impressas na tecla (sem override): Q inf. esquerda = Esc,
+     * A esquerda = Tab. Qualquer outra tecla/direção não tem especial.
+     */
+    fun specialDirectionKeyCode(key: String, direction: Int): Int? = when {
+        key.equals("Q", ignoreCase = true) && direction == 5 -> KeyEvent.KEYCODE_ESCAPE
+        key.equals("A", ignoreCase = true) && direction == 6 -> KeyEvent.KEYCODE_TAB
+        else -> null
+    }
 
     /**
      * Codifica overrides v2 (slot = direção 0-7) com prefixo de tamanho da
@@ -439,6 +500,17 @@ internal object UnexpectedGestureEngine {
         }
         return byKey.mapValues { (_, items) -> items.entries.sortedBy { it.key }.map { it.value } }
     }
+
+    /** Máximo de itens da lista customizada do long-press (limite da faixa). */
+    const val LONG_PRESS_MAX_ITEMS = 12
+
+    /**
+     * Anexa um item à lista **editada na tela** ([current]); null se já atingiu
+     * o máximo. A base é sempre a lista exibida/editada — nunca a salva anterior,
+     * para remoções da sessão não ressuscitarem ao adicionar outro item.
+     */
+    fun appendLongPressItem(current: List<String>, newItem: String): List<String>? =
+        if (current.size >= LONG_PRESS_MAX_ITEMS) null else current + newItem
 
     /**
      * Lista final do popup de long-press:

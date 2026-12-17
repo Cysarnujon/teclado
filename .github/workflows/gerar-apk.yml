@@ -178,6 +178,11 @@ jobs:
                       android:exported="false"
                       android:windowSoftInputMode="adjustResize" />
                   <activity
+                      android:name=".ShortcutEditorActivity"
+                      android:exported="false"
+                      android:theme="@style/Theme.AppCompat.NoActionBar"
+                      android:windowSoftInputMode="adjustResize" />
+                  <activity
                       android:name=".SpeechCaptureActivity"
                       android:exported="false"
                       android:theme="@style/Theme.AppCompat.Dialog.Alert" />

@@ -179,4 +179,66 @@ internal object RibbonCommandCatalog {
         wordTabs.firstOrNull { categoryId in it.categoryIds } ?: wordTabs.first()
 
     fun wordTabLabel(categoryId: String): String = wordTabForCategory(categoryId).label
+
+    // ----- Comandos atribuíveis a direções/ao segurar (valor persistido com sentinela).
+
+    /** Valor de um slot: texto digitado pelo dono, comando da Faixa ou tecla especial (Esc/Tab). */
+    sealed class ShortcutValue {
+        data class Texto(val text: String) : ShortcutValue()
+        data class Comando(val id: String) : ShortcutValue()
+        data class Key(val keyCode: Int) : ShortcutValue()
+    }
+
+    /** Prefixo em Private Use Area: texto comum digitado nunca colide. */
+    const val COMMAND_SENTINEL_PREFIX = "\uE000cmd:"
+
+    /** Prefixo (mesma família PUA) dos valores sintéticos de tecla especial (Esc/Tab). */
+    const val KEY_SENTINEL_PREFIX = "\uE000key:"
+
+    fun encodeCommandValue(id: String): String = COMMAND_SENTINEL_PREFIX + id
+
+    fun encodeKeyValue(keyCode: Int): String = KEY_SENTINEL_PREFIX + keyCode.toString()
+
+    fun resolveShortcutValue(value: String): ShortcutValue = when {
+        value.startsWith(COMMAND_SENTINEL_PREFIX) ->
+            ShortcutValue.Comando(value.removePrefix(COMMAND_SENTINEL_PREFIX))
+        value.startsWith(KEY_SENTINEL_PREFIX) ->
+            ShortcutValue.Key(value.removePrefix(KEY_SENTINEL_PREFIX).toIntOrNull() ?: -1)
+        else -> ShortcutValue.Texto(value)
+    }
+
+    /** ID estável do comando: categoria interna + grupo (sem sufixo ▾) + rótulo atual. */
+    fun commandId(categoryId: String, groupTitle: String, label: String): String =
+        "$categoryId|${groupTitle.replace(" ▾", "").trim()}|${label.trim()}"
+
+    /** Glifo curto (1-2 caracteres) desenhado na direção/popup para um rótulo de comando. */
+    fun shortGlyphFor(label: String): String {
+        val cleaned = label.dropWhile { !it.isLetterOrDigit() }.trim()
+        return when {
+            cleaned.startsWith("Negrito") -> "B"
+            cleaned.startsWith("Itálico") -> "I"
+            cleaned.startsWith("Sublinhado") -> "S"
+            cleaned.startsWith("Tachado") || cleaned.startsWith("Riscado") -> "S\u0336"
+            cleaned.contains("Cor da letra") || cleaned.contains("Cor de fundo") ||
+                cleaned.startsWith("Realce") -> "A"
+            cleaned.isBlank() -> "•"
+            else -> cleaned.split(Regex("\\s+"))
+                .filter { it.isNotEmpty() }
+                .take(2)
+                .joinToString("") { it.first().uppercaseChar().toString() }
+                .ifBlank { "•" }
+        }
+    }
+
+    /** Glifo exibido para um valor salvo: curto do comando (fallback •), Esc/Tab ou o próprio texto. */
+    fun displayGlyphForValue(value: String, glyphsById: Map<String, String>): String =
+        when (val resolved = resolveShortcutValue(value)) {
+            is ShortcutValue.Comando -> glyphsById[resolved.id] ?: "•"
+            is ShortcutValue.Key -> when (resolved.keyCode) {
+                android.view.KeyEvent.KEYCODE_ESCAPE -> "Esc"
+                android.view.KeyEvent.KEYCODE_TAB -> "→|"
+                else -> "•"
+            }
+            is ShortcutValue.Texto -> resolved.text
+        }
 }

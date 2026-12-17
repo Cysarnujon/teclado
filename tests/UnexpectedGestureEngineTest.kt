@@ -408,6 +408,59 @@ class UnexpectedGestureEngineTest {
         )
     }
 
+    @Test fun editPopupItemIsActionNotText() {
+        assertEquals("✎ Editar", UnexpectedGestureEngine.EDIT_POPUP_LABEL)
+        assertEquals(true, UnexpectedGestureEngine.isEditPopupIndex(2, 3))
+        assertEquals(true, UnexpectedGestureEngine.isEditPopupIndex(0, 1))
+        assertEquals(false, UnexpectedGestureEngine.isEditPopupIndex(0, 3))
+        assertEquals(false, UnexpectedGestureEngine.isEditPopupIndex(-1, 0))
+        // A lista exibida termina em Editar, mas as alternativas digitáveis ficam antes dele.
+        val popup = UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), emptyMap()) +
+            UnexpectedGestureEngine.EDIT_POPUP_LABEL
+        assertEquals(true, UnexpectedGestureEngine.isEditPopupIndex(popup.lastIndex, popup.size))
+        assertEquals("á", popup.firstOrNull())
+    }
+
+    @Test fun cardinalDirectionAcceptsCommandValue() {
+        val commandId = RibbonCommandCatalog.commandId("texto", "Formatação rápida", "Negrito")
+        val sentinel = RibbonCommandCatalog.encodeCommandValue(commandId)
+        val overrides = mapOf("1" to listOf(sentinel, "", "", "", "", "", "", ""))
+        val resolved = UnexpectedGestureEngine.resolveGestureValue(
+            "1", 0f, 0f, 0f, -50f, 20f, overrides, uppercaseResult = true
+        )
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Comando(commandId),
+            RibbonCommandCatalog.resolveShortcutValue(resolved.orEmpty())
+        )
+        // Codec v2 preserva o sentinela no slot cardinal (direção 0).
+        assertEquals(
+            sentinel,
+            UnexpectedGestureEngine.decodeDirectionOverrides(
+                UnexpectedGestureEngine.encodeDirectionOverrides(overrides)
+            )["1"]?.getOrNull(0)
+        )
+        // Glifo desenhado na borda superior é o curto do comando, não o sentinela.
+        assertEquals(
+            "B",
+            RibbonCommandCatalog.displayGlyphForValue(
+                sentinel,
+                mapOf(commandId to RibbonCommandCatalog.shortGlyphFor("Negrito"))
+            )
+        )
+    }
+
+    @Test fun longPressAppendNeverResurrectsRemovedItem() {
+        // Sessão: lista salva [a,b] -> usuário remove "a" -> adiciona "c" -> salva [b,c].
+        val working = mutableListOf("a", "b")
+        working.removeAt(0)
+        val appended = UnexpectedGestureEngine.appendLongPressItem(working, "c")
+        assertEquals(listOf("b", "c"), appended)
+        // Teto da lista.
+        val full = List(UnexpectedGestureEngine.LONG_PRESS_MAX_ITEMS) { "x$it" }
+        assertNull(UnexpectedGestureEngine.appendLongPressItem(full, "z"))
+        assertEquals(12, UnexpectedGestureEngine.LONG_PRESS_MAX_ITEMS)
+    }
+
     @Test fun longPressPopupHasAccentsForVowelsInBothCases() {
         val lower = UnexpectedGestureEngine.longPressAlternativesFor("a", emptyMap(), emptyMap())
         assertEquals(true, lower.containsAll(listOf("á", "à", "â", "ã", "ä")))
@@ -417,5 +470,78 @@ class UnexpectedGestureEngineTest {
             assertEquals(false, UnexpectedGestureEngine.longPressAlternativesFor(key, emptyMap(), emptyMap()).isEmpty())
             assertEquals(false, UnexpectedGestureEngine.longPressAlternativesFor(key.uppercase(), emptyMap(), emptyMap()).isEmpty())
         }
+    }
+
+    @Test fun specialEscTabDirectionsResolveToKeyActions() {
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.specialDirectionKeyCode("Q", 5))
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.specialDirectionKeyCode("q", 5))
+        assertEquals(android.view.KeyEvent.KEYCODE_TAB, UnexpectedGestureEngine.specialDirectionKeyCode("A", 6))
+        assertEquals(null, UnexpectedGestureEngine.specialDirectionKeyCode("Q", 6))
+        assertEquals(null, UnexpectedGestureEngine.specialDirectionKeyCode("A", 5))
+        assertEquals(null, UnexpectedGestureEngine.specialDirectionKeyCode("B", 5))
+
+        // Sem override: lista efetiva/Sugestões carrega o sentinela de tecla, nunca texto "Esc"/"Tab".
+        val qGlyphs = UnexpectedGestureEngine.effectiveGlyphs("Q", emptyMap()).toMap()
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Key(android.view.KeyEvent.KEYCODE_ESCAPE),
+            RibbonCommandCatalog.resolveShortcutValue(qGlyphs[5].orEmpty())
+        )
+        assertEquals("Esc", RibbonCommandCatalog.displayGlyphForValue(qGlyphs[5].orEmpty(), emptyMap()))
+        val aAlternatives = UnexpectedGestureEngine.effectiveGestureAlternatives("A", emptyMap())
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Key(android.view.KeyEvent.KEYCODE_TAB),
+            RibbonCommandCatalog.resolveShortcutValue(aAlternatives[6])
+        )
+        // Glifo desenhado do Tab é o ícone determinístico, não a palavra nem o æ do mapa.
+        assertEquals("→|", RibbonCommandCatalog.displayGlyphForValue(aAlternatives[6], emptyMap()))
+
+        // Override do dono na direção especial vence o Esc fixo (desenho e lista).
+        val customQ = mapOf("q" to listOf("", "", "", "", "", "★", "", ""))
+        assertEquals("★", UnexpectedGestureEngine.effectiveGlyphs("Q", customQ).toMap()[5])
+        assertEquals("★", UnexpectedGestureEngine.effectiveGestureAlternatives("q", customQ).lastOrNull {
+            RibbonCommandCatalog.resolveShortcutValue(it) is RibbonCommandCatalog.ShortcutValue.Texto && it == "★"
+        })
+
+        // Texto comum "Esc" digitado pelo dono continua texto (sem o sentinela PUA).
+        assertEquals(
+            RibbonCommandCatalog.ShortcutValue.Texto("Esc"),
+            RibbonCommandCatalog.resolveShortcutValue("Esc")
+        )
+    }
+
+    @Test fun fnAndCtrlKeyCodesFollowModifierRules() {
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.fnKeyCodeFor("Q"))
+        assertEquals(android.view.KeyEvent.KEYCODE_ESCAPE, UnexpectedGestureEngine.fnKeyCodeFor("q"))
+        assertEquals(android.view.KeyEvent.KEYCODE_TAB, UnexpectedGestureEngine.fnKeyCodeFor("A"))
+        assertEquals(null, UnexpectedGestureEngine.fnKeyCodeFor("B"))
+        assertEquals(null, UnexpectedGestureEngine.fnKeyCodeFor("1"))
+        assertEquals(android.view.KeyEvent.KEYCODE_A, UnexpectedGestureEngine.ctrlKeyCodeFor("a"))
+        assertEquals(android.view.KeyEvent.KEYCODE_Z, UnexpectedGestureEngine.ctrlKeyCodeFor("Z"))
+        assertEquals(android.view.KeyEvent.KEYCODE_5, UnexpectedGestureEngine.ctrlKeyCodeFor("5"))
+        assertEquals(android.view.KeyEvent.KEYCODE_COMMA, UnexpectedGestureEngine.ctrlKeyCodeFor(","))
+        assertEquals(android.view.KeyEvent.KEYCODE_SEMICOLON, UnexpectedGestureEngine.ctrlKeyCodeFor(";"))
+        assertEquals(null, UnexpectedGestureEngine.ctrlKeyCodeFor("!"))
+        assertEquals(null, UnexpectedGestureEngine.ctrlKeyCodeFor(" "))
+        assertEquals(null, UnexpectedGestureEngine.ctrlKeyCodeFor("CTRL"))
+    }
+
+    @Test fun directionOfMatchesGestureSectors() {
+        assertEquals(0, UnexpectedGestureEngine.directionOf(0f, -50f))
+        assertEquals(1, UnexpectedGestureEngine.directionOf(50f, -50f))
+        assertEquals(3, UnexpectedGestureEngine.directionOf(50f, 50f))
+        assertEquals(5, UnexpectedGestureEngine.directionOf(-50f, 50f))
+        assertEquals(6, UnexpectedGestureEngine.directionOf(-50f, 0f))
+    }
+
+    @Test fun semicolonLivesAtCommaBottomRight() {
+        assertEquals(
+            ";",
+            UnexpectedGestureEngine.resolveGestureValue(",", 0f, 0f, 50f, 50f, 20f, emptyMap(), uppercaseResult = false)
+        )
+        assertEquals(
+            true,
+            UnexpectedGestureEngine.longPressAlternativesFor(",", emptyMap(), emptyMap()).contains(";")
+        )
+        assertEquals(true, UnexpectedGestureEngine.hasAlternatives(";"))
     }
 }
