@@ -43,7 +43,7 @@ jobs:
           mkdir -p app/src/main/java/com/meueditor/app
           mkdir -p app/src/main/res/xml
           mkdir -p app/src/main/assets/dictionaries
-          cp dicionarios/pt_br_50k.txt app/src/main/assets/dictionaries/pt_br_50k.txt
+          cp dicionarios/ptbr_gelocci.tsv app/src/main/assets/dictionaries/ptbr_gelocci.tsv
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
           cp KeyboardModels.kt app/src/main/java/com/meueditor/app/KeyboardModels.kt
           cp FontCatalog.kt app/src/main/java/com/meueditor/app/FontCatalog.kt

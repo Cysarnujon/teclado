@@ -2757,6 +2757,7 @@ class SuperKeyboardService : InputMethodService() {
     // lido e indexado em SEGUNDO PLANO, 1×; enquanto não carrega, o dicionário
     // pequeno continua valendo (nada de I/O/fold massivo na thread principal).
     private var bundledPortugueseWords: Map<String, Int>? = null
+    private var bundledPortugueseAcceptable: Set<String>? = null
     private var bundledPortugueseByFold: Map<String, List<String>>? = null
     private var bundledLoadStarted = false
     private var foldedCoreDictionaryCache: List<Pair<String, String>>? = null
@@ -2771,15 +2772,22 @@ class SuperKeyboardService : InputMethodService() {
         if (bundledLoadStarted) return
         bundledLoadStarted = true
         thread(name = "teclado-dicionario", isDaemon = true) {
-            val words = runCatching {
-                assets.open("dictionaries/pt_br_50k.txt").bufferedReader().useLines { lines ->
-                    TypingLanguageCatalog.parseFrequencyWords(lines).toMap()
+            val parsed = runCatching {
+                assets.open("dictionaries/ptbr_gelocci.tsv").bufferedReader().useLines { lines ->
+                    TypingLanguageCatalog.parsePortugueseCorpus(lines)
                 }
-            }.getOrDefault(emptyMap())
+            }.getOrDefault(emptyList())
+            val words = LinkedHashMap<String, Int>(parsed.size)
+            val acceptable = HashSet<String>()
+            parsed.forEach { entry ->
+                words[entry.word] = entry.frequency
+                if (!entry.correct) acceptable.add(entry.word)
+            }
             val byFold = runCatching { TypingLanguageCatalog.foldedIndex(words.keys) }
                 .getOrDefault(emptyMap())
             Handler(Looper.getMainLooper()).post {
                 bundledPortugueseWords = words
+                bundledPortugueseAcceptable = acceptable
                 bundledPortugueseByFold = byFold
                 // Resultados calculados sem o dicionário grande deixam de valer.
                 invalidateDictionaryCache()
@@ -2796,6 +2804,10 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun frequencyOf(word: String): Int =
         bundledPortugueseWords?.get(word.lowercase(Locale.ROOT)) ?: 0
+
+    /** Nível "aceitavel": pode sugerir, nunca ser alvo de correção automática. */
+    private fun isAcceptableBundledWord(word: String): Boolean =
+        bundledPortugueseAcceptable?.contains(word.lowercase(Locale.ROOT)) == true
 
     // Núcleo curado + pessoal/aprendido: a correção por distância usa só ele
     // (rápida e sem ruído); o dicionário grande alimenta validade, acentos e
@@ -2912,7 +2924,9 @@ class SuperKeyboardService : InputMethodService() {
             TypingTextAlgorithms.uniqueCloseCandidate(w, candidatesFor(word))
                 ?.takeIf { confidentCorrection(word, it, knownCandidate = true) }
         } else null
-        val result = fromMap ?: fromSpell ?: fromDistance
+        // Nível "aceitavel" nunca é alvo de correção automática (só sugestão).
+        val result = (fromMap ?: fromSpell ?: fromDistance)
+            ?.takeIf { !isAcceptableBundledWord(it) }
         if (correctionCache.size > 500) correctionCache.clear()
         // O cache guarda a forma canônica; a capitalização é aplicada em cada consulta.
         correctionCache[w] = result?.lowercase(Locale.ROOT)

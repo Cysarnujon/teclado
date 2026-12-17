@@ -176,51 +176,50 @@ internal object TypingLanguageCatalog {
         else -> Locale("pt", "BR")
     }
 
+    /** Palavra do corpus PT-BR: frequência de uso e nível de confiança. */
+    data class CorpusWord(val word: String, val frequency: Int, val correct: Boolean)
+
     /**
-     * Palavras + frequência de linhas no formato "palavra frequência"
-     * (FrequencyWords/OpenSubtitles). Só palavras plausíveis de PT-BR (ver
-     * [isPlausiblePortugueseWord]), caixa baixa, sem duplicar (mantém a maior
-     * frequência) e na ordem do arquivo (já ordenado por frequência).
+     * Palavras do TSV "palavra<TAB>frequência<TAB>nível" (palavras-ptbr):
+     * nível "correto" = pode ser sugerida e alvo de correção; "aceitavel" =
+     * só sugerida, nunca alvo. Caixa baixa, só palavras plausíveis de PT-BR
+     * (ver [isPlausiblePortugueseWord]), sem duplicar (maior frequência) e na
+     * ordem do arquivo (já ordenado por frequência). Linha malformada cai.
      */
-    fun parseFrequencyWords(lines: Sequence<String>): List<Pair<String, Int>> {
-        val seen = linkedMapOf<String, Int>()
+    fun parsePortugueseCorpus(lines: Sequence<String>): List<CorpusWord> {
+        val seen = linkedMapOf<String, CorpusWord>()
         lines.forEach { line ->
-            val parts = line.trim().split(' ', '\t').filter { it.isNotEmpty() }
-            if (parts.size < 2) return@forEach
+            val parts = line.trim().split('\t')
+            if (parts.size < 3) return@forEach
             val word = parts[0].lowercase(Locale.ROOT)
             if (!isPlausiblePortugueseWord(word)) return@forEach
             val frequency = parts[1].toIntOrNull() ?: return@forEach
+            val correct = when (parts[2].trim().lowercase(Locale.ROOT)) {
+                "correto" -> true
+                "aceitavel" -> false
+                else -> return@forEach
+            }
             val current = seen[word]
-            if (current == null || frequency > current) seen[word] = frequency
+            if (current == null || frequency > current.frequency) {
+                seen[word] = CorpusWord(word, frequency, correct)
+            }
         }
-        return seen.toList()
+        return seen.values.toList()
     }
 
     /** Letras aceitas em palavra PT-BR (minúsculas): ASCII + acentos usuais + ç. */
     private const val PORTUGUESE_EXTRA_LETTERS = "áàâãéêíóôõúüç"
 
-    /** Palavras funcionais inglesas que vazam das legendas (nunca PT). */
-    private val englishSubtitleNoise: Set<String> = (
-        "the be to of and in that have it for not on with he you at this but his by from " +
-            "they we say her she or an will my one all would there their what so up out if about " +
-            "who get which go when make can like time just him know take people into year your " +
-            "good some could them see other than then now look only come its over think also back " +
-            "after use two how our work first well way even new want because any these give day " +
-            "most us hello thanks please sorry today tomorrow morning night message keyboard phone " +
-            "project update help great"
-        ).split(Regex("\\s+")).toSet()
-
     /**
-     * Filtro conservador do dicionário embutido: só letras do inventário PT-BR
-     * (rejeita formas corrompidas "năo"/"vocę" e estrangeiras "señor"/"fräulein")
-     * e sem as palavras funcionais inglesas das legendas ("ok"/"show" seguem
-     * aceitos). Núcleo curado e palavras pessoais não passam por aqui.
+     * Filtro básico do corpus PT-BR: só letras do inventário PT-BR (rejeita
+     * formas corrompidas "năo"/"vocę" e estrangeiras "señor"/"fräulein"); o
+     * nível (correto/aceitável) da própria lista curada decide o resto.
+     * Núcleo curado e palavras pessoais não passam por aqui.
      */
     fun isPlausiblePortugueseWord(word: String): Boolean {
         val lower = word.lowercase(Locale.ROOT)
         if (lower.length !in 2..40) return false
-        if (!lower.all { it in 'a'..'z' || it in PORTUGUESE_EXTRA_LETTERS }) return false
-        return lower !in englishSubtitleNoise
+        return lower.all { it in 'a'..'z' || it in PORTUGUESE_EXTRA_LETTERS }
     }
 
     /**

@@ -51,34 +51,35 @@ class TypingCorrectionTest {
     }
 
     @Test
-    fun plausiblePortugueseFilterRejectsCorruptedAndEnglishForms() {
-        listOf("não", "você", "casa", "freqüência", "ok", "show", "me", "no").forEach {
+    fun plausiblePortugueseFilterRejectsCorruptedAndForeignForms() {
+        listOf("não", "você", "casa", "freqüência", "ok", "show", "me", "no", "the").forEach {
             assertTrue("deve aceitar $it", TypingLanguageCatalog.isPlausiblePortugueseWord(it))
         }
-        listOf("năo", "vocę", "señor", "the", "you", "and", "fräulein", "µé").forEach {
+        listOf("năo", "vocę", "señor", "fräulein", "µé").forEach {
             assertFalse("deve rejeitar $it", TypingLanguageCatalog.isPlausiblePortugueseWord(it))
         }
     }
 
     @Test
-    fun parsesFrequencyWordLinesIgnoringNoiseAndDuplicates() {
-        val parsed = TypingLanguageCatalog.parseFrequencyWords(
+    fun parsesPortugueseCorpusWithLevels() {
+        val parsed = TypingLanguageCatalog.parsePortugueseCorpus(
             sequenceOf(
-                "que 15044152",
-                "não 12169729",
-                "năo 12000000",
-                "the 89783",
-                "",
-                "so-frequencia-sem-palavra",
-                "casa abc",
-                "Casa 500",
-                "casa 400",
-                "x 10",
-                "  de   9999  "
+                "palavra\tfreq\tnivel",
+                "de\t255\tcorreto",
+                "look\t98\taceitavel",
+                "look\t50\taceitavel",
+                "señor\t10\tcorreto",
+                "casa\tx\tcorreto",
+                "casa\t100\toutro",
+                "  Casa\t120\tCORRETO  "
             )
         )
         assertEquals(
-            listOf("que" to 15044152, "não" to 12169729, "casa" to 500, "de" to 9999),
+            listOf(
+                TypingLanguageCatalog.CorpusWord("de", 255, true),
+                TypingLanguageCatalog.CorpusWord("look", 98, false),
+                TypingLanguageCatalog.CorpusWord("casa", 120, true)
+            ),
             parsed
         )
     }
