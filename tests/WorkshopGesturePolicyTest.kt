@@ -116,7 +116,8 @@ class WorkshopGesturePolicyTest {
         assertEquals(WorkshopGesturePolicy.WHEEL_CENTER_EDIT, sel(0f, 0f))
         assertEquals(WorkshopGesturePolicy.WHEEL_CENTER_EDIT, sel(10f, 10f))
         assertEquals(WorkshopGesturePolicy.WHEEL_OUTSIDE, sel(0f, -150f))
-        // Topo (fatia 0) nas duas camadas: interna 45px, externa 80px.
+        // Topo (fatia 0) nas duas camadas: interna 45px (anel interno = atalhos da
+        // tecla), externa 80px (anel externo = comandos da Faixa).
         assertEquals(0, sel(0f, -45f))
         assertEquals(12, sel(0f, -80f))
         // Direita (fatia 3) e baixo (fatia 6), alinhadas entre camadas.
@@ -129,7 +130,7 @@ class WorkshopGesturePolicyTest {
     }
 
     @Test
-    fun wheelInnerCommandIdsPickPreferredWithoutRepeating() {
+    fun wheelOuterCommandIdsPickPreferredWithoutRepeating() {
         val catalog = listOf(
             "id-negrito" to "Negrito",
             "id-copiar" to "📋 Copiar",
@@ -140,7 +141,7 @@ class WorkshopGesturePolicyTest {
             "id-selecionar" to "☑ Selecionar Tudo",
             "id-limpar" to "Limpar estilo"
         )
-        val ids = WorkshopGesturePolicy.wheelInnerCommandIds(catalog)
+        val ids = WorkshopGesturePolicy.wheelOuterCommandIds(catalog)
         assertEquals(12, ids.size)
         assertEquals("id-copiar", ids[0]) // Copiar preferido, sem repetir no 2º "Copiar..."
         assertEquals("id-colar", ids[1])

@@ -11180,13 +11180,14 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     /**
-     * Roda circular de atalhos (apresentação alternativa da mesma lista do popup):
-     * 12 setores em ordem horária desde o topo; seleção é estado desenhado aqui,
-     * sem lookup de mapa no draw (slots/glifos pré-montados pelo serviço).
+     * Roda dupla de 2 camadas (apresentação alternativa da mesma lista do popup):
+     * 2 anéis de 12 fatias alinhadas angularmente (mesma fatia = mesmo ângulo);
+     * seleção é estado desenhado aqui, sem lookup de mapa no draw
+     * (slots/glifos pré-montados pelo serviço).
      */
     private inner class ShortcutWheelView(context: Context) : View(context) {
-        // Roda dupla: externa = atalhos da tecla (12 fatias, 8 direções mapeadas);
-        // interna = comandos da Faixa (12 fatias alinhadas angularmente).
+        // Roda dupla: externa = comandos da Faixa (12 fatias);
+        // interna = atalhos da tecla (8 direções mapeadas em 12 fatias).
         var outerValues: List<String?> = emptyList()
         var outerDisplays: List<String?> = emptyList()
         var innerValues: List<String?> = emptyList()
@@ -11335,13 +11336,19 @@ class SuperKeyboardService : InputMethodService() {
         }
         val anchorKey = anchor.tag?.toString()
         if (anchorKey == null || !UnexpectedGestureEngine.hasAlternatives(anchorKey)) {
-            // Tecla de acesso (Ctrl/Fn): a roda dupla é de atalhos/comandos — volta p/ a barra.
+            // Tecla de acesso (Ctrl/Fn): a roda dupla é de comandos/atalhos — volta p/ a barra.
             showAlternativeStrip(anchor, alternatives)
             return
         }
-        // Camada externa: as 8 direções efetivas da tecla nas fatias fixas do
+        // Camada externa: os 12 comandos preferidos da Faixa (sentinela de comando).
+        val commands = currentAssignableCommands()
+        val glyphsById = commands.associate { it.id to it.glyph }
+        val outerIds = WorkshopGesturePolicy.wheelOuterCommandIds(commands.map { it.id to it.label })
+        val outerValues = outerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
+        val outerDisplays = outerIds.map { id -> id?.let { glyphsById[it] } }
+        // Camada interna: as 8 direções efetivas da tecla nas fatias fixas do
         // mapeamento 8→12 (cardinais 0/3/6/9, diagonais 2/5/8/11; resto vazio).
-        val outerValues = MutableList<String?>(12) { null }
+        val innerValues = MutableList<String?>(12) { null }
         for (direction in 0..7) {
             val value = UnexpectedGestureEngine.customGlyphFor(anchorKey, direction, gestureShortcutOverrides)
                 ?: UnexpectedGestureEngine.specialDirectionKeyCode(anchorKey, direction)
@@ -11349,18 +11356,12 @@ class SuperKeyboardService : InputMethodService() {
                 ?: UnexpectedGestureEngine.alternativesFor(anchorKey).getOrNull(direction)
                     ?.takeIf { it.isNotBlank() }
             if (value != null) {
-                outerValues[WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value
+                innerValues[WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value
             }
         }
-        // Camada interna: os 12 comandos preferidos da Faixa (sentinela de comando).
-        val commands = currentAssignableCommands()
-        val glyphsById = commands.associate { it.id to it.glyph }
-        val innerIds = WorkshopGesturePolicy.wheelInnerCommandIds(commands.map { it.id to it.label })
-        val innerValues = innerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
-        val outerDisplays = outerValues.map { value ->
+        val innerDisplays = innerValues.map { value ->
             value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
         }
-        val innerDisplays = innerIds.map { id -> id?.let { glyphsById[it] } }
         val deadRadius = placement.radius * 0.26f
         val ringSplit = placement.radius * 0.60f
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"

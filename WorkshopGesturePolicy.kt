@@ -117,21 +117,22 @@ internal object WorkshopGesturePolicy {
         return if (distance < ringSplitPx.toDouble()) sector else 12 + sector
     }
 
-    /** Rótulos preferidos dos comandos da Faixa na camada interna da roda dupla, em ordem. */
-    val wheelInnerCommandLabels: List<String> = listOf(
+    /** Rótulos preferidos dos comandos da Faixa na camada externa da roda dupla, em ordem. */
+    val wheelOuterCommandLabels: List<String> = listOf(
         "Copiar", "Colar", "Recortar", "Desfazer", "Refazer", "Selecionar Tudo",
         "Localizar", "Voz", "Traduzir", "IA", "Limpar", "Negrito"
     )
 
     /**
-     * Escolhe os ids dos 12 comandos internos a partir do catálogo atribuível
-     * (pares id→rótulo): cada rótulo preferido casa 1 comando (limpo de emoji
-     * inicial, sem repetir comando), na ordem [wheelInnerCommandLabels];
-     * preferido sem correspondente vira null (fatia vazia/desabilitada).
+     * Escolhe os ids dos 12 comandos da Faixa (camada externa) a partir do
+     * catálogo atribuível (pares id→rótulo): cada rótulo preferido casa 1
+     * comando (limpo de emoji inicial, sem repetir comando), na ordem
+     * [wheelOuterCommandLabels]; preferido sem correspondente vira null
+     * (fatia vazia/desabilitada).
      */
-    fun wheelInnerCommandIds(catalog: List<Pair<String, String>>): List<String?> {
+    fun wheelOuterCommandIds(catalog: List<Pair<String, String>>): List<String?> {
         val usedIds = mutableSetOf<String>()
-        return wheelInnerCommandLabels.map { preferred ->
+        return wheelOuterCommandLabels.map { preferred ->
             val prefix = preferred.lowercase()
             val match = catalog.firstOrNull { (id, label) ->
                 if (id in usedIds) return@firstOrNull false
