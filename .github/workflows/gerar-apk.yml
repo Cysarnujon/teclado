@@ -42,6 +42,8 @@ jobs:
         run: |
           mkdir -p app/src/main/java/com/meueditor/app
           mkdir -p app/src/main/res/xml
+          mkdir -p app/src/main/assets/dictionaries
+          cp dicionarios/ptbr_gelocci.tsv app/src/main/assets/dictionaries/ptbr_gelocci.tsv
           cp MainActivity.kt app/src/main/java/com/meueditor/app/MainActivity.kt
           cp KeyboardModels.kt app/src/main/java/com/meueditor/app/KeyboardModels.kt
           cp FontCatalog.kt app/src/main/java/com/meueditor/app/FontCatalog.kt
@@ -80,6 +82,7 @@ jobs:
           cp tests/WorkshopLayoutEditorTest.kt app/src/test/java/com/meueditor/app/WorkshopLayoutEditorTest.kt
           cp tests/WorkshopCustomKeyPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopCustomKeyPolicyTest.kt
           cp tests/WorkshopGesturePolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopGesturePolicyTest.kt
+          cp tests/TypingCorrectionTest.kt app/src/test/java/com/meueditor/app/TypingCorrectionTest.kt
           cp tests/WorkshopDictionaryPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDictionaryPolicyTest.kt
           cp tests/WorkshopDimensionPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDimensionPolicyTest.kt
           cp tests/KeyboardLayoutRowsCatalogTest.kt app/src/test/java/com/meueditor/app/KeyboardLayoutRowsCatalogTest.kt

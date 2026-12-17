@@ -582,4 +582,50 @@ class UnexpectedGestureEngineTest {
         )
         assertEquals(true, UnexpectedGestureEngine.hasAlternatives(";"))
     }
+
+    @Test fun wheelOverridesRoundTrip24SlotsWithPipesInValues() {
+        val overrides = mapOf(
+            "a" to MutableList(24) { "" }.apply { this[0] = "á"; this[13] = "\uE000cmd:bold"; this[23] = "x|y" },
+            "Q" to MutableList(24) { "" }.apply { this[5] = "¿" }
+        )
+        val encoded = UnexpectedGestureEngine.encodeWheelOverrides(overrides)
+        // Só slots não-vazios viram entrada (3 + 1).
+        assertEquals(4, encoded.size)
+        val decoded = UnexpectedGestureEngine.decodeWheelOverrides(encoded)
+        assertEquals(setOf("a", "q"), decoded.keys)
+        assertEquals("á", decoded["a"]!![0])
+        assertEquals("\uE000cmd:bold", decoded["a"]!![13])
+        assertEquals("x|y", decoded["a"]!![23])
+        assertEquals("¿", decoded["q"]!![5])
+        assertEquals("", decoded["q"]!![0])
+    }
+
+    @Test fun wheelOverrideDecodeIgnoresCorruptedAndOutOfRange() {
+        val decoded = UnexpectedGestureEngine.decodeWheelOverrides(
+            setOf(
+                "1|a|0|x",
+                "1|a|24|fora",
+                "1|a|abc|nao",
+                "sem pipe",
+                "9|zzz|1|x",
+                "1|a|1|"
+            )
+        )
+        assertEquals(
+            mapOf("a" to MutableList(24) { "" }.apply { this[0] = "x" }),
+            decoded
+        )
+    }
+
+    @Test fun moveWheelSlotSwapsAndIsSafe() {
+        val slots = MutableList(24) { "" }.apply { this[0] = "a"; this[1] = "b" }
+        val moved = UnexpectedGestureEngine.moveWheelSlot(slots, 0, 1)
+        assertEquals("b", moved[0])
+        assertEquals("a", moved[1])
+        assertEquals(slots, UnexpectedGestureEngine.moveWheelSlot(slots, 0, 0))
+        assertEquals(slots, UnexpectedGestureEngine.moveWheelSlot(slots, -1, 5))
+        assertEquals(slots, UnexpectedGestureEngine.moveWheelSlot(slots, 0, 24))
+        // Lista curta é completada com 24 slots.
+        assertEquals(24, UnexpectedGestureEngine.moveWheelSlot(listOf("a"), 0, 3).size)
+    }
 }

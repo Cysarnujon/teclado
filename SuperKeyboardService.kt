@@ -63,6 +63,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
 import java.text.Normalizer
 import java.util.*
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.pow
 
@@ -169,7 +170,7 @@ class SuperKeyboardService : InputMethodService() {
     private var activeFormatButton = ""
     private var richTextHost = false
     private val suggestionHandler = Handler(Looper.getMainLooper())
-    private var autoCorrectEnabled = false
+    private var autoCorrectEnabled = true
     private var doubleSpacePeriodEnabled = true
     private var lastSpaceTapTime = 0L
     private var suggestionsEnabled = true
@@ -257,6 +258,8 @@ class SuperKeyboardService : InputMethodService() {
     private val favoriteCharacters = mutableListOf<String>()
     /** Textos customizados das 8 direções por tecla (slots = direções 0-7), editáveis na Oficina. */
     private val gestureShortcutOverrides = mutableMapOf<String, MutableList<String>>()
+    /** Roda circular por tecla: 24 slots (0-11 externos, 12-23 internos), editáveis na Oficina. */
+    private val wheelShortcutOverrides = mutableMapOf<String, MutableList<String>>()
     /** Lista customizada do long-press (Tipo 1) por tecla; ausente = padrão do mapa. */
     private val longPressShortcutOverrides = mutableMapOf<String, MutableList<String>>()
     private var ctrlArmed = false
@@ -268,11 +271,13 @@ class SuperKeyboardService : InputMethodService() {
     private var activeAlternativePopup: PopupWindow? = null
     private var activeWheelPopup: PopupWindow? = null
     private var activeWheelView: ShortcutWheelView? = null
-    private var activeWheelValues: List<String?> = emptyList()
-    private var activeWheelEditAtCenter = false
+    private var activeWheelOuterValues: List<String?> = emptyList()
+    private var activeWheelInnerValues: List<String?> = emptyList()
     private var activeWheelCenterX = 0
     private var activeWheelCenterY = 0
     private var activeWheelDeadZonePx = 0f
+    private var activeWheelRingSplitPx = 0f
+    private var activeWheelOuterRadiusPx = 0f
     private var activeWheelSelected = -1
     private var gesturePopupStyle = WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
     private var activeAlternativeViews: List<TextView> = emptyList()
@@ -289,6 +294,14 @@ class SuperKeyboardService : InputMethodService() {
     private var lastCorrection: Pair<String, String>? = null
     private val learnedWords = linkedMapOf<String, Int>()
     private val learnedNextWords = mutableMapOf<String, MutableList<String>>()
+    private companion object {
+        /** Teto de palavras aprendidas por idioma (as mais usadas ficam). */
+        const val MAX_LEARNED_WORDS = 2000
+        /** Teto de palavras-fonte de bigramas por idioma (até 6 próximas cada). */
+        const val MAX_LEARNED_BIGRAM_KEYS = 800
+        /** Teto de candidatos de prefixo coletados antes do ranking (evita varrer 50k). */
+        const val PREFIX_SCAN_CAP = 200
+    }
     private val spellListener = object : SpellCheckerSession.SpellCheckerSessionListener {
         override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
             val info = results?.firstOrNull() ?: return
@@ -322,6 +335,8 @@ class SuperKeyboardService : InputMethodService() {
         isSensitiveInputField(info) || ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
     private fun refreshLanguageServices() {
+        // Idioma mudou: o aprendizado também é por idioma.
+        loadLearnedForLanguage(getSharedPreferences("teclado_config", Context.MODE_PRIVATE))
         invalidateDictionaryCache()
         lastSpellQuery = ""
         systemSpellWord = ""
@@ -411,11 +426,7 @@ class SuperKeyboardService : InputMethodService() {
             if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
         }
         showAccentKey = prefs.getBoolean("show_accent_key", false)
-        if (!prefs.getBoolean("auto_correct_default_applied", false)) {
-            prefs.edit().putBoolean("auto_correct", false)
-                .putBoolean("auto_correct_default_applied", true).apply()
-        }
-        autoCorrectEnabled = prefs.getBoolean("auto_correct", false)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
         doubleSpacePeriodEnabled = prefs.getBoolean("double_space_period", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
@@ -426,12 +437,9 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        loadWheelShortcutOverrides(prefs)
         gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
-        prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
-        prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
-            val parts = entry.split("|", limit = 2)
-            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
-        }
+        loadLearnedForLanguage(prefs)
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         val initialLocale = TypingLanguageCatalog.localeFor(keyboardLanguage)
@@ -988,7 +996,7 @@ class SuperKeyboardService : InputMethodService() {
         showAccentKey = prefs.getBoolean("show_accent_key", false)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
-        autoCorrectEnabled = prefs.getBoolean("auto_correct", false)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
         doubleSpacePeriodEnabled = prefs.getBoolean("double_space_period", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
 
@@ -1017,14 +1025,9 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        loadWheelShortcutOverrides(prefs)
         gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
-        learnedWords.clear()
-        prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
-        learnedNextWords.clear()
-        prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
-            val parts = entry.split("|", limit = 2)
-            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
-        }
+        loadLearnedForLanguage(prefs)
         loadCustomKeySizesFromPrefs()
 
         val locale = TypingLanguageCatalog.localeFor(keyboardLanguage)
@@ -1883,13 +1886,18 @@ class SuperKeyboardService : InputMethodService() {
                                 repeatHandler.removeCallbacks(longPressAction)
                                 if (longPressTriggered && activeWheelPopup != null) {
                                     val selectedWheel = activeWheelSelected
-                                    val wheelValues = activeWheelValues
+                                    val wheelOuterValues = activeWheelOuterValues
+                                    val wheelInnerValues = activeWheelInnerValues
                                     val wheelEditKey = activeAlternativeEditKey ?: key
                                     dismissAlternativeStrip()
                                     when {
-                                        selectedWheel == -2 -> openShortcutEditorActivity(wheelEditKey)
-                                        selectedWheel >= 0 -> executeWheelValue(wheelValues.getOrNull(selectedWheel), wheelEditKey)
-                                        else -> Unit // centro sem Editar: cancela sem digitar
+                                        selectedWheel == WorkshopGesturePolicy.WHEEL_CENTER_EDIT ->
+                                            openShortcutEditorActivity(wheelEditKey)
+                                        selectedWheel in 0..11 ->
+                                            executeWheelValue(wheelInnerValues.getOrNull(selectedWheel), wheelEditKey)
+                                        selectedWheel in 12..23 ->
+                                            executeWheelValue(wheelOuterValues.getOrNull(selectedWheel - 12), wheelEditKey)
+                                        else -> Unit // fora da roda/fatia vazia: cancela sem digitar
                                     }
                                     v.isPressed = false
                                     swipePath.clear()
@@ -2080,6 +2088,15 @@ class SuperKeyboardService : InputMethodService() {
         longPressShortcutOverrides.putAll(
             UnexpectedGestureEngine.decodeLongPressOverrides(
                 prefs.getStringSet("workshop_longpress_alternatives_v1", emptySet())
+            ).mapValues { it.value.toMutableList() }
+        )
+    }
+
+    private fun loadWheelShortcutOverrides(prefs: android.content.SharedPreferences) {
+        wheelShortcutOverrides.clear()
+        wheelShortcutOverrides.putAll(
+            UnexpectedGestureEngine.decodeWheelOverrides(
+                prefs.getStringSet("workshop_wheel_overrides_v1", emptySet())
             ).mapValues { it.value.toMutableList() }
         )
     }
@@ -2777,31 +2794,88 @@ class SuperKeyboardService : InputMethodService() {
 
     private val correctionCache = LinkedHashMap<String, String?>()
     private val personalWords = linkedSetOf<String>()
-    // Cache do dicionário e das formas normalizadas: não reconstruir e normalizar
-    // centenas de palavras a cada toque no teclado.
-    private var dictionaryCache: List<String>? = null
-    private var foldedDictionaryCache: List<Pair<String, String>>? = null
+    // Dicionário PT-BR grande embutido nos assets (FrequencyWords/CC-BY-SA):
+    // lido e indexado em SEGUNDO PLANO, 1×; enquanto não carrega, o dicionário
+    // pequeno continua valendo (nada de I/O/fold massivo na thread principal).
+    private var bundledPortugueseWords: Map<String, Int>? = null
+    private var bundledPortugueseAcceptable: Set<String>? = null
+    private var bundledPortugueseByFold: Map<String, List<String>>? = null
+    private var bundledLoadStarted = false
+    private var foldedCoreDictionaryCache: List<Pair<String, String>>? = null
 
     private fun invalidateDictionaryCache() {
-        dictionaryCache = null
-        foldedDictionaryCache = null
+        foldedCoreDictionaryCache = null
         correctionCache.clear()
     }
 
-    private fun dictionaryWords(): List<String> {
-        dictionaryCache?.let { return it }
+    /** Dispara 1× a leitura/indexação do dicionário grande em segundo plano. */
+    private fun requestBundledPortugueseDictionary() {
+        if (bundledLoadStarted) return
+        bundledLoadStarted = true
+        thread(name = "teclado-dicionario", isDaemon = true) {
+            val parsed = runCatching {
+                assets.open("dictionaries/ptbr_gelocci.tsv").bufferedReader().useLines { lines ->
+                    TypingLanguageCatalog.parsePortugueseCorpus(lines)
+                }
+            }.getOrDefault(emptyList())
+            val words = LinkedHashMap<String, Int>(parsed.size)
+            val acceptable = HashSet<String>()
+            parsed.forEach { entry ->
+                words[entry.word] = entry.frequency
+                if (!entry.correct) acceptable.add(entry.word)
+            }
+            val byFold = runCatching { TypingLanguageCatalog.foldedIndex(words.keys) }
+                .getOrDefault(emptyMap())
+            Handler(Looper.getMainLooper()).post {
+                bundledPortugueseWords = words
+                bundledPortugueseAcceptable = acceptable
+                bundledPortugueseByFold = byFold
+                // Resultados calculados sem o dicionário grande deixam de valer.
+                invalidateDictionaryCache()
+                if (::candidateRow.isInitialized) updateSuggestions()
+            }
+        }
+    }
+
+    /** Índice dobrado do dicionário grande: vazio até carregar; nunca bloqueia. */
+    private fun bundledByFoldIndex(): Map<String, List<String>> {
+        if (keyboardLanguage == "Português") requestBundledPortugueseDictionary()
+        return bundledPortugueseByFold ?: emptyMap()
+    }
+
+    private fun frequencyOf(word: String): Int =
+        bundledPortugueseWords?.get(word.lowercase(Locale.ROOT)) ?: 0
+
+    /** Nível "aceitavel": pode sugerir, nunca ser alvo de correção automática. */
+    private fun isAcceptableBundledWord(word: String): Boolean =
+        bundledPortugueseAcceptable?.contains(word.lowercase(Locale.ROOT)) == true
+
+    /**
+     * Candidato exibível: existe de fato no dicionário PT-BR (núcleo ou lista
+     * embutida, qualquer nível), no mapa de correções, ou é pessoal/aprendida.
+     * Barra variantes inventadas pelo corretor do sistema ("nâo", "estâ").
+     */
+    private fun isKnownSuggestion(candidate: String): Boolean {
+        val low = candidate.lowercase(Locale.ROOT)
+        val corrections = TypingLanguageCatalog.correctionsFor(keyboardLanguage)
+        if (corrections.containsKey(low)) return true
+        if (corrections.values.any { it.equals(candidate, ignoreCase = true) }) return true
+        if (foldedCoreDictionaryWords().any { it.first.equals(candidate, ignoreCase = true) }) return true
+        val folded = foldWord(low)
+        return bundledByFoldIndex()[folded]?.any { it.equals(candidate, ignoreCase = true) } == true
+    }
+
+    // Núcleo curado + pessoal/aprendido: a correção por distância usa só ele
+    // (rápida e sem ruído); o dicionário grande alimenta validade, acentos e
+    // sugestões de prefixo.
+    private fun foldedCoreDictionaryWords(): List<Pair<String, String>> {
+        foldedCoreDictionaryCache?.let { return it }
         return (
             TypingLanguageCatalog.commonWordsFor(keyboardLanguage) +
                 TypingLanguageCatalog.extendedWordsFor(keyboardLanguage) +
                 personalWords +
                 learnedWords.keys
-            ).toList().also { dictionaryCache = it }
-    }
-
-    private fun foldedDictionaryWords(): List<Pair<String, String>> {
-        foldedDictionaryCache?.let { return it }
-        return dictionaryWords().map { it to foldWord(it) }
-            .also { foldedDictionaryCache = it }
+            ).map { it to foldWord(it) }.also { foldedCoreDictionaryCache = it }
     }
 
     private fun previousWord(): String {
@@ -2818,19 +2892,43 @@ class SuperKeyboardService : InputMethodService() {
         val low = word.lowercase(locale)
         val folded = foldWord(low)
         val result = linkedSetOf<String>()
+        // Ordem de qualidade: mapa explícito → match dobrado exato (acento
+        // faltando) → corretor do sistema → prefixo → distância de edição.
         TypingLanguageCatalog.correctionsFor(keyboardLanguage)[low]?.let { result.add(matchWordCase(word, it)) }
-        if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
-        val dictionary = foldedDictionaryWords()
-        dictionary.asSequence().filter { it.second == folded }
+        val core = foldedCoreDictionaryWords()
+        val byFold = bundledByFoldIndex()
+        core.asSequence().filter { it.second == folded }
             .forEach { result.add(matchWordCase(word, it.first)) }
-        dictionary.asSequence()
+        // Índice O(1) do dicionário grande: nada de varrer 50k por tecla.
+        byFold[folded]?.forEach { result.add(matchWordCase(word, it)) }
+        // Corretor do sistema só entra se for palavra conhecida do PT-BR
+        // (nada de variantes inventadas "nâo"/"estâ").
+        if (systemSpellWord == low) systemSpellSuggestions.filter { isKnownSuggestion(it) }
+            .forEach { result.add(matchWordCase(word, it)) }
+        // Prefixo com teto de coleta: não materializa o dicionário inteiro antes
+        // do ranking (o índice guarda as formas mais frequentes primeiro).
+        val prefixMatches = linkedSetOf<String>()
+        core.asSequence()
             .filter { it.second.startsWith(folded) && it.second != folded }
-            .sortedWith(compareBy<Pair<String, String>> { it.first.length }
-                .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
-            .take(8).forEach { result.add(matchWordCase(word, it.first)) }
+            .forEach { prefixMatches.add(it.first) }
+        if (prefixMatches.size < PREFIX_SCAN_CAP) {
+            for ((foldedKey, originals) in byFold) {
+                if (foldedKey == folded || !foldedKey.startsWith(folded)) continue
+                for (original in originals) {
+                    prefixMatches.add(original)
+                    if (prefixMatches.size >= PREFIX_SCAN_CAP) break
+                }
+                if (prefixMatches.size >= PREFIX_SCAN_CAP) break
+            }
+        }
+        TypingTextAlgorithms.rankSuggestions(
+            prefixMatches.toList(),
+            { learnedWords[it.lowercase(Locale.ROOT)] ?: 0 },
+            { frequencyOf(it) }
+        ).take(8).forEach { result.add(matchWordCase(word, it)) }
         if (result.size < 5 && folded.length >= 3) {
             val maxDistance = if (folded.length >= 6) 2 else 1
-            dictionary.asSequence()
+            foldedCoreDictionaryWords().asSequence()
                 .filter { kotlin.math.abs(it.second.length - folded.length) <= maxDistance && it.second != folded }
                 .map { it.first to editDistance(folded, it.second) }
                 .filter { it.second in 1..maxDistance }
@@ -2838,18 +2936,25 @@ class SuperKeyboardService : InputMethodService() {
                     .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
                 .take(6).forEach { result.add(matchWordCase(word, it.first)) }
         }
-        return result.take(12)
+        // Nunca sugerir a própria palavra digitada e só formas conhecidas.
+        return result.filter { !it.equals(word, ignoreCase = true) && isKnownSuggestion(it) }.take(12)
     }
 
-    private fun confidentCorrection(typed: String, candidate: String): Boolean {
+    private fun confidentCorrection(
+        typed: String,
+        candidate: String,
+        knownCandidate: Boolean = false
+    ): Boolean {
         val low = typed.lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
         if (TypingLanguageCatalog.correctionsFor(keyboardLanguage).containsKey(low)) return true
         val folded = foldWord(low)
-        if (foldedDictionaryWords().any { it.second == folded }) return false
+        // Palavra válida (núcleo ou índice O(1) do dicionário grande): não corrige.
+        if (foldedCoreDictionaryWords().any { it.second == folded }) return false
+        if (bundledByFoldIndex().containsKey(folded)) return false
         val target = foldWord(candidate)
         val distance = editDistance(folded, target)
         return folded.length >= 3 && distance == 1 &&
-            (systemSpellWord == low || candidate in candidatesFor(typed))
+            (systemSpellWord == low || knownCandidate || candidate in candidatesFor(typed))
     }
 
     private fun bestCorrection(word: String): String? {
@@ -2858,10 +2963,29 @@ class SuperKeyboardService : InputMethodService() {
             return correctionCache[w]?.let { matchWordCase(word, it) }
         }
         // A correção automática usa apenas substituições explícitas e confiáveis.
-        // A busca aproximada continua disponível como sugestão, mas nunca troca
-        // sozinha uma palavra válida que não esteja no dicionário interno.
-        val result = TypingLanguageCatalog.correctionsFor(keyboardLanguage)[w]
-            ?: if (systemSpellWord == w) systemSpellSuggestions.firstOrNull() else null
+        // A busca aproximada só troca sozinha quando há UM candidato a uma edição
+        // de distância, fora do dicionário e confirmado: nunca troca uma palavra
+        // válida do dicionário nem escolhe entre alternativas igualmente plausíveis.
+        val fromMap = TypingLanguageCatalog.autoCorrectionsFor(keyboardLanguage)[w]
+        if (fromMap == null && TypingLanguageCatalog.correctionsFor(keyboardLanguage).containsKey(w)) {
+            // Abreviação conhecida (vc, pq, tb...): vira sugestão, mas nunca
+            // troca sozinha ao apertar espaço.
+            correctionCache[w] = null
+            return null
+        }
+        // Sugestão do corretor do sistema só entra se também for confiável:
+        // evita trocar palavra por palpite de dicionário de outro idioma.
+        // knownCandidate: o corretor já entra em candidatesFor (sem reentrar).
+        val fromSpell = if (systemSpellWord == w) {
+            systemSpellSuggestions.firstOrNull()?.takeIf { confidentCorrection(word, it, knownCandidate = true) }
+        } else null
+        val fromDistance = if (fromMap == null && fromSpell == null) {
+            TypingTextAlgorithms.uniqueCloseCandidate(w, candidatesFor(word))
+                ?.takeIf { confidentCorrection(word, it, knownCandidate = true) }
+        } else null
+        // Nível "aceitavel" nunca é alvo de correção automática (só sugestão).
+        val result = (fromMap ?: fromSpell ?: fromDistance)
+            ?.takeIf { !isAcceptableBundledWord(it) }
         if (correctionCache.size > 500) correctionCache.clear()
         // O cache guarda a forma canônica; a capitalização é aplicada em cada consulta.
         correctionCache[w] = result?.lowercase(Locale.ROOT)
@@ -2874,10 +2998,14 @@ class SuperKeyboardService : InputMethodService() {
         if (clean.length < 2 || !clean.all { it.isLetter() }) return
         val key = clean.lowercase(Locale.ROOT)
         learnedWords[key] = (learnedWords[key] ?: 0) + 1
+        // Limite alto, mas finito: descarta a menos usada p/ não crescer sem fim.
+        if (learnedWords.size > MAX_LEARNED_WORDS) {
+            learnedWords.entries.minByOrNull { it.value }?.let { learnedWords.remove(it.key) }
+        }
         invalidateDictionaryCache()
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        prefs.edit().putStringSet("learned_words_pt", learnedWords.entries
-            .sortedByDescending { it.value }.take(500).map { it.key }.toSet()).apply()
+        prefs.edit().putStringSet("learned_words_${languageKey()}", learnedWords.entries
+            .sortedByDescending { it.value }.take(MAX_LEARNED_WORDS).map { it.key }.toSet()).apply()
     }
 
     private fun learnBigram(previous: String, next: String) {
@@ -2888,9 +3016,33 @@ class SuperKeyboardService : InputMethodService() {
         list.remove(next)
         list.add(0, next)
         while (list.size > 6) list.removeAt(list.lastIndex)
+        while (learnedNextWords.size > MAX_LEARNED_BIGRAM_KEYS) learnedNextWords.remove(learnedNextWords.keys.first())
         val saved = learnedNextWords.flatMap { (word, values) -> values.map { "$word|$it" } }.toSet()
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
-            .putStringSet("learned_bigrams_pt", saved).apply()
+            .putStringSet("learned_bigrams_${languageKey()}", saved).apply()
+    }
+
+    /** Sufixo das preferências de aprendizado do idioma atual. */
+    private fun languageKey(): String = when (keyboardLanguage) {
+        "Inglês" -> "en"
+        "Espanhol" -> "es"
+        else -> "pt"
+    }
+
+    /**
+     * Carrega aprendizado (palavras + bigramas) do idioma atual. Em Português a
+     * chave nova é a mesma legada (`_pt`), então dados antigos continuam valendo;
+     * EN/ES começam do zero (o legado era rotulado pt e não é copiado).
+     */
+    private fun loadLearnedForLanguage(prefs: android.content.SharedPreferences) {
+        learnedWords.clear()
+        learnedNextWords.clear()
+        val langKey = languageKey()
+        prefs.getStringSet("learned_words_$langKey", emptySet())?.forEach { learnedWords[it] = 1 }
+        prefs.getStringSet("learned_bigrams_$langKey", emptySet())?.forEach { entry ->
+            val parts = entry.split("|", limit = 2)
+            if (parts.size == 2) learnedNextWords.getOrPut(parts[0]) { mutableListOf() }.add(parts[1])
+        }
     }
 
 
@@ -3038,8 +3190,6 @@ class SuperKeyboardService : InputMethodService() {
         val rawWord = Regex("[\\p{L}]+$").find(trimmed)?.value.orEmpty()
         val word = rawWord.lowercase(locale)
         requestSystemSpellCheck(word)
-        val completedWord = if (word.isBlank() && trimmed.length < before.length)
-            Regex("[\\p{L}]+$").find(trimmed)?.value?.lowercase(locale).orEmpty() else ""
         val previous = run {
             val withoutCurrent = if (rawWord.isNotEmpty() && trimmed.endsWith(rawWord))
                 trimmed.dropLast(rawWord.length).trimEnd() else trimmed
@@ -3049,26 +3199,29 @@ class SuperKeyboardService : InputMethodService() {
         val langPredictions = TypingLanguageCatalog.nextWordPredictionsFor(keyboardLanguage)
         val langFallback = TypingLanguageCatalog.nextWordFallbackFor(keyboardLanguage)
         val choices = linkedSetOf<String>()
+        var candidatePool: List<String> = emptyList()
         if (word.isBlank()) {
             learnedNextWords[foldWord(previous)]?.forEach { choices.add(it) }
             langPredictions[foldWord(previous)]?.forEach { choices.add(it) }
             if (choices.isEmpty()) langPredictions[previous.lowercase(locale)]?.forEach { choices.add(it) }
             langFallback.take(8).forEach { choices.add(it) }
         } else {
-            candidatesFor(rawWord).forEach { if (!it.equals(rawWord, true)) choices.add(it) }
+            // Pool calculado 1× e reaproveitado na ênfase de cada sugestão.
+            candidatePool = candidatesFor(rawWord)
+            candidatePool.forEach { if (!it.equals(rawWord, true)) choices.add(it) }
             if (choices.size < 8) langFallback.filter { foldWord(it).startsWith(foldWord(word)) }.forEach { choices.add(it) }
         }
 
+        // Só sinaliza correção com o cursor NA palavra (depois do espaço, não).
         val flaggedWord = when {
             word.isNotBlank() && (langCorrections.containsKey(word) || bestCorrection(word) != null || (systemSpellWord == word && systemSpellSuggestions.isNotEmpty())) -> word
-            completedWord.isNotBlank() && (langCorrections.containsKey(completedWord) || bestCorrection(completedWord) != null) -> completedWord
             else -> ""
         }
         if (flaggedWord.isNotBlank()) {
             val best = bestCorrection(flaggedWord)
             val warningLabel = if (best != null && best != flaggedWord) "⚠ " + flaggedWord + " → " + best else "⚠ " + flaggedWord
             val warning = makeBarBtn(warningLabel, suggestionAccent) {
-                showWordCorrections(flaggedWord, word.isBlank())
+                showWordCorrections(flaggedWord)
             }.apply {
                 setOnLongClickListener {
                     personalWords.add(flaggedWord)
@@ -3090,7 +3243,8 @@ class SuperKeyboardService : InputMethodService() {
         // A faixa permanece visível mesmo sem palavras sugeridas.
         candidateScroll.visibility = View.VISIBLE
         choices.take(6).forEach { candidate ->
-            val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
+            val isCorrection = word.isNotBlank() &&
+                confidentCorrection(rawWord, candidate, knownCandidate = candidate in candidatePool)
             val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && (keyboardTheme == "Claro" || keyboardTheme == "CinzaEscuro")) Color.WHITE else suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
                 val previousWord = previous
@@ -3114,7 +3268,27 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
-    private fun showWordCorrections(word: String, completedWithSpace: Boolean) {
+    /**
+     * Troca a palavra SOB o cursor por [chosen], atomicamente e pelo tamanho
+     * real do texto antes do cursor. Se o cursor já estiver depois de um
+     * espaço/pontuação (palavra completada), não mexe em nada: correção só
+     * com o cursor na palavra. Retorna false quando nada foi alterado.
+     */
+    private fun replaceWordBeforeCursor(word: String, chosen: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(word.length, 0)?.toString().orEmpty()
+        if (before.isEmpty() || !before.equals(word, ignoreCase = true)) return false
+        ic.beginBatchEdit()
+        try {
+            ic.deleteSurroundingText(before.length, 0)
+            ic.commitText(chosen, 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        return true
+    }
+
+    private fun showWordCorrections(word: String) {
         val normalized = word.lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
         val options = linkedSetOf<String>()
         if (systemSpellWord == normalized) {
@@ -3123,22 +3297,22 @@ class SuperKeyboardService : InputMethodService() {
         TypingLanguageCatalog.correctionsFor(keyboardLanguage)[normalized]?.let { options.add(matchWordCase(word, it)) }
         bestCorrection(word)?.let { if (!it.equals(word, true)) options.add(it) }
         candidatesFor(word).filter { !it.equals(word, true) }.forEach { options.add(it) }
-        if (options.isEmpty()) {
+        // Só palavras conhecidas (dicionário/mapa/aprendidas/pessoais): nada de
+        // variantes inventadas pelo corretor do sistema ("nâo", "estâ"...).
+        val known = options.filter { isKnownSuggestion(it) }
+        if (known.isEmpty()) {
             Toast.makeText(this, "Não encontrei uma correção segura para essa palavra.", Toast.LENGTH_SHORT).show()
             return
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Corrigir “$word”")
-            .setItems(options.toTypedArray()) { _, index ->
-                val ic = currentInputConnection ?: return@setItems
-                val chosen = options.elementAt(index)
-                ic.beginBatchEdit()
-                ic.deleteSurroundingText(word.length + if (completedWithSpace) 1 else 0, 0)
-                commitTypedText(chosen)
-                if (completedWithSpace) commitText(" ")
-                ic.endBatchEdit()
-                learnWord(chosen)
-                learnBigram(previousWord(), chosen)
+            .setItems(known.toTypedArray()) { _, index ->
+                val chosen = known.elementAt(index)
+                if (replaceWordBeforeCursor(word, chosen)) {
+                    learnWord(chosen)
+                    learnBigram(previousWord(), chosen)
+                    correctionCache.remove(normalized)
+                }
                 updateSuggestions()
             }
             .setNegativeButton("Cancelar", null)
@@ -3162,21 +3336,29 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         // Corrige somente a palavra atual; não reescreve frases automaticamente.
-        if (autoCorrectEnabled && !isSensitiveInputField() && word.isNotBlank()) {
-            val corrected = bestCorrection(word)
-            if (corrected != null && !corrected.equals(word, true)) {
-                ic?.deleteSurroundingText(word.length, 0)
-                commitTypedText(corrected)
-                lastCorrection = word to (corrected + " ")
-                learnWord(corrected)
-            } else {
-                learnWord(word)
+        val corrected = if (autoCorrectEnabled && !isSensitiveInputField() && word.isNotBlank()) {
+            bestCorrection(word)?.takeIf { !it.equals(word, true) }
+        } else null
+        if (corrected != null && ic != null) {
+            // Substituição + espaço numa única edição atômica: sem estado
+            // intermediário (nem região de composição do app) entre o delete e
+            // o commit, que duplicava letra ("vvocê").
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(word.length, 0)
+                ic.commitText(corrected, 1)
+                ic.commitText(" ", 1)
+            } finally {
+                ic.endBatchEdit()
             }
-        } else if (word.isNotBlank()) {
-            learnWord(word)
+            lastCorrection = word to (corrected + " ")
+            learnWord(corrected)
+        } else {
+            if (word.isNotBlank()) learnWord(word)
+            lastCorrection = null
+            commitText(" ")
         }
 
-        commitText(" ")
         lastSpaceTapTime = now
         val completed = lastCorrection?.second?.removeSuffix(" ") ?: word
         if (completed.isNotBlank()) learnBigram(previous, completed)
@@ -3646,7 +3828,7 @@ class SuperKeyboardService : InputMethodService() {
                 "🔎 Revisar palavra atual" to {
                     val word = currentWord()
                     if (word.isBlank()) Toast.makeText(this, "Posicione o cursor em uma palavra", Toast.LENGTH_SHORT).show()
-                    else showWordCorrections(word, false)
+                    else showWordCorrections(word)
                 },
                 "💡 Atualizar sugestões" to { updateSuggestions() },
                 "✓ Adicionar ao dicionário" to {
@@ -11201,20 +11383,28 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     /**
-     * Roda circular de atalhos (apresentação alternativa da mesma lista do popup):
-     * 12 setores em ordem horária desde o topo; seleção é estado desenhado aqui,
-     * sem lookup de mapa no draw (slots/glifos pré-montados pelo serviço).
+     * Roda dupla de 2 camadas (apresentação alternativa da mesma lista do popup):
+     * 2 anéis de 12 fatias alinhadas angularmente (mesma fatia = mesmo ângulo);
+     * seleção é estado desenhado aqui, sem lookup de mapa no draw
+     * (slots/glifos pré-montados pelo serviço).
      */
     private inner class ShortcutWheelView(context: Context) : View(context) {
-        var slotValues: List<String?> = emptyList()
-        var slotDisplays: List<String?> = emptyList()
-        var editAtCenter: Boolean = false
+        // Roda dupla: externa = comandos da Faixa (12 fatias);
+        // interna = atalhos da tecla (8 direções mapeadas em 12 fatias).
+        var outerValues: List<String?> = emptyList()
+        var outerDisplays: List<String?> = emptyList()
+        var innerValues: List<String?> = emptyList()
+        var innerDisplays: List<String?> = emptyList()
+        /** Miolo é sempre o Editar na roda dupla (seleção -2). */
+        var editAtCenter: Boolean = true
+        /** Seleção: -2 centro(Editar), -1 nenhuma, 0-11 interna, 12-23 externa. */
         var selectedIndex: Int = -1
             set(value) {
                 field = value
                 invalidate()
             }
         var deadRadiusPx: Float = 0f
+        var ringSplitPx: Float = 0f
         var surfaceColor: Int = Color.WHITE
         var inkColor: Int = Color.BLACK
         var accentColor: Int = Color.BLUE
@@ -11233,15 +11423,19 @@ class SuperKeyboardService : InputMethodService() {
             val radius = minOf(width, height) / 2f
             if (radius <= 0f) return
             val rect = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
+            val innerRect = RectF(
+                centerX - ringSplitPx, centerY - ringSplitPx,
+                centerX + ringSplitPx, centerY + ringSplitPx
+            )
             // Fundo do círculo (superfície elevada do tema).
             wheelPaint.style = Paint.Style.FILL
             wheelPaint.alpha = 255
             wheelPaint.color = surfaceColor
             canvas.drawCircle(centerX, centerY, radius, wheelPaint)
-            // Setores.
+            // Fatias externas (12): torta cheia; a interna é desenhada por cima.
             for (slot in 0..11) {
-                val value = slotValues.getOrNull(slot)
-                val selected = selectedIndex == slot
+                val value = outerValues.getOrNull(slot)
+                val selected = selectedIndex == 12 + slot
                 wheelPaint.color = when {
                     value == null -> separatorColor
                     selected -> accentColor
@@ -11250,8 +11444,20 @@ class SuperKeyboardService : InputMethodService() {
                 wheelPaint.alpha = if (value == null) 70 else 255
                 canvas.drawArc(rect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
             }
+            // Fatias internas (12), alinhadas com as externas.
+            for (slot in 0..11) {
+                val value = innerValues.getOrNull(slot)
+                val selected = selectedIndex == slot
+                wheelPaint.color = when {
+                    value == null -> separatorColor
+                    selected -> accentColor
+                    else -> Color.TRANSPARENT
+                }
+                wheelPaint.alpha = if (value == null) 70 else 255
+                canvas.drawArc(innerRect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
+            }
             wheelPaint.alpha = 255
-            // Separadores radiais (hairlines).
+            // Separadores radiais (hairlines) do miolo até a borda + anel divisor.
             wheelPaint.style = Paint.Style.STROKE
             wheelPaint.strokeWidth = dp(1).toFloat()
             wheelPaint.color = separatorColor
@@ -11263,33 +11469,37 @@ class SuperKeyboardService : InputMethodService() {
                 val toY = centerY + (radius * kotlin.math.sin(angle)).toFloat()
                 canvas.drawLine(fromX, fromY, toX, toY, wheelPaint)
             }
-            // Miolo: Editorial central quando 12 itens; senão disco neutro.
+            canvas.drawCircle(centerX, centerY, ringSplitPx, wheelPaint)
+            // Miolo: Editar (seleção -2 destaca em accent).
             wheelPaint.style = Paint.Style.FILL
             wheelPaint.color = if (selectedIndex == -2) accentColor else separatorColor
             wheelPaint.alpha = if (selectedIndex == -2) 255 else 60
             canvas.drawCircle(centerX, centerY, deadRadiusPx, wheelPaint)
             wheelPaint.alpha = 255
-            // Rótulos dos setores no meio do anel.
-            val middleRadius = (deadRadiusPx + radius) / 2f
-            for (slot in 0..11) {
-                val display = slotDisplays.getOrNull(slot) ?: continue
-                val selected = selectedIndex == slot
-                wheelPaint.color = if (selected) accentTextColor else inkColor
-                wheelPaint.textSize = TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_SP,
-                    when {
-                        display.length <= 2 -> 15f
-                        display.length <= 4 -> 13f
-                        else -> 11f
-                    },
-                    resources.displayMetrics
-                )
-                val angle = Math.toRadians((-90 + slot * 30 + 15).toDouble())
-                val lx = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
-                val ly = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
-                val metrics = wheelPaint.fontMetrics
-                canvas.drawText(display, lx, ly - (metrics.ascent + metrics.descent) / 2f, wheelPaint)
+            // Rótulos: externa no meio do anel externo; interna (ícone) no anel interno.
+            fun drawLabels(displays: List<String?>, middleRadius: Float, selectedBase: Int) {
+                for (slot in 0..11) {
+                    val display = displays.getOrNull(slot) ?: continue
+                    val selected = selectedIndex == selectedBase + slot
+                    wheelPaint.color = if (selected) accentTextColor else inkColor
+                    wheelPaint.textSize = TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        when {
+                            display.length <= 2 -> 15f
+                            display.length <= 4 -> 13f
+                            else -> 11f
+                        },
+                        resources.displayMetrics
+                    )
+                    val angle = Math.toRadians((-90 + slot * 30 + 15).toDouble())
+                    val lx = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
+                    val ly = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
+                    val metrics = wheelPaint.fontMetrics
+                    canvas.drawText(display, lx, ly - (metrics.ascent + metrics.descent) / 2f, wheelPaint)
+                }
             }
+            drawLabels(outerDisplays, (ringSplitPx + radius) / 2f, 12)
+            drawLabels(innerDisplays, (deadRadiusPx + ringSplitPx) / 2f, 0)
             if (editAtCenter) {
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
@@ -11308,7 +11518,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
         dismissAlternativeStrip()
         val metrics = resources.displayMetrics
-        val desiredDiameter = minOf(dp(280), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
+        val desiredDiameter = minOf(dp(300), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
         val anchorScreen = IntArray(2)
         anchor.getLocationOnScreen(anchorScreen)
         val anchorCenterX = anchorScreen[0] + anchor.width / 2
@@ -11317,7 +11527,7 @@ class SuperKeyboardService : InputMethodService() {
             anchorCenterX = anchorCenterX,
             anchorCenterY = anchorCenterY,
             desiredDiameterPx = desiredDiameter,
-            minDiameterPx = dp(96),
+            minDiameterPx = dp(168),
             screenWidthPx = metrics.widthPixels,
             screenHeightPx = metrics.heightPixels,
             marginPx = dp(8)
@@ -11327,19 +11537,67 @@ class SuperKeyboardService : InputMethodService() {
             showAlternativeStrip(anchor, alternatives)
             return
         }
-        val (slots, editAtCenter) = WorkshopGesturePolicy.wheelSlots(
-            alternatives, UnexpectedGestureEngine.EDIT_POPUP_LABEL
-        )
-        val glyphsById = currentAssignableCommands().associate { it.id to it.glyph }
-        val displays = slots.map { value ->
+        val anchorKey = anchor.tag?.toString()
+        if (anchorKey == null || !UnexpectedGestureEngine.hasAlternatives(anchorKey)) {
+            // Tecla de acesso (Ctrl/Fn): a roda dupla é de comandos/atalhos — volta p/ a barra.
+            showAlternativeStrip(anchor, alternatives)
+            return
+        }
+        // Camada externa: 12 comandos da Faixa por tecla, em grupos disjuntos:
+        // a tecla ocupa um bloco de 12 na ordem estável das teclas (sem repetir
+        // comando entre teclas; lista esgotada = fatia vazia/desabilitada).
+        val commands = currentAssignableCommands()
+        val glyphsById = commands.associate { it.id to it.glyph }
+        // Override da roda (24 slots: 0-11 externos, 12-23 internos) vence os
+        // defaults calculados; sem override, o comportamento atual permanece.
+        val wheelOverride = wheelShortcutOverrides[anchorKey.lowercase()]
+        val outerValues: List<String?>
+        val innerValues: MutableList<String?>
+        if (wheelOverride != null) {
+            outerValues = List(12) { wheelOverride.getOrNull(it)?.takeIf { value -> value.isNotBlank() } }
+            innerValues = MutableList(12) { wheelOverride.getOrNull(12 + it)?.takeIf { value -> value.isNotBlank() } }
+        } else {
+            val keyOrder = WorkshopGesturePolicy.wheelKeyOrder(
+                defaultKeyRowsForLayer(0),
+                UnexpectedGestureEngine.mappedKeys
+            )
+            val outerIds = WorkshopGesturePolicy.wheelCommandBlock(
+                commands.map { it.id },
+                keyOrder,
+                anchorKey
+            )
+            outerValues = outerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
+            // Camada interna: as 8 direções efetivas da tecla nas fatias fixas do
+            // mapeamento 8→12 (cardinais 0/3/6/9, diagonais 2/5/8/11; resto vazio).
+            innerValues = MutableList(12) { null }
+            for (direction in 0..7) {
+                val value = UnexpectedGestureEngine.customGlyphFor(anchorKey, direction, gestureShortcutOverrides)
+                    ?: UnexpectedGestureEngine.specialDirectionKeyCode(anchorKey, direction)
+                        ?.let { RibbonCommandCatalog.encodeKeyValue(it) }
+                    ?: UnexpectedGestureEngine.alternativesFor(anchorKey).getOrNull(direction)
+                        ?.takeIf { it.isNotBlank() }
+                if (value != null) {
+                    innerValues[WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value
+                }
+            }
+        }
+        val outerDisplays = outerValues.map { value ->
             value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
         }
+        val innerDisplays = innerValues.map { value ->
+            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
+        }
+        val deadRadius = placement.radius * 0.26f
+        val ringSplit = placement.radius * 0.60f
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val wheelView = ShortcutWheelView(this).apply {
-            slotValues = slots
-            slotDisplays = displays
-            this.editAtCenter = editAtCenter
-            deadRadiusPx = placement.radius * 0.30f
+            this.outerValues = outerValues
+            this.outerDisplays = outerDisplays
+            this.innerValues = innerValues
+            this.innerDisplays = innerDisplays
+            this.editAtCenter = true
+            deadRadiusPx = deadRadius
+            ringSplitPx = ringSplit
             surfaceColor = when {
                 keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
                 light -> Color.WHITE
@@ -11368,14 +11626,16 @@ class SuperKeyboardService : InputMethodService() {
         }
         activeWheelPopup = popup
         activeWheelView = wheelView
-        activeWheelValues = slots
-        activeWheelEditAtCenter = editAtCenter
+        activeWheelOuterValues = outerValues
+        activeWheelInnerValues = innerValues
         activeWheelCenterX = placement.centerX
         activeWheelCenterY = placement.centerY
-        activeWheelDeadZonePx = placement.radius * 0.30f
+        activeWheelDeadZonePx = deadRadius
+        activeWheelRingSplitPx = ringSplit
+        activeWheelOuterRadiusPx = placement.radius.toFloat()
         activeWheelSelected = -1
         activeAlternativeEditKey = anchor.tag?.toString()
-        activeAlternativeValues = slots.filterNotNull()
+        activeAlternativeValues = outerValues.filterNotNull()
         // Coordenadas relativas à janela do token (nunca coordenadas de tela cruas):
         // origem da janela = posição na tela menos posição na janela da âncora.
         val windowLocation = IntArray(2)
@@ -11392,14 +11652,18 @@ class SuperKeyboardService : InputMethodService() {
         wheelView.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_UP) {
                 val picked = wheelSelectionAt(event.rawX, event.rawY)
-                if (picked >= 0 || picked == -2) {
+                if (picked >= 0 || picked == WorkshopGesturePolicy.WHEEL_CENTER_EDIT) {
                     val pickedKey = activeAlternativeEditKey.orEmpty()
-                    val pickedValues = activeWheelValues
+                    val pickedOuter = activeWheelOuterValues
+                    val pickedInner = activeWheelInnerValues
                     dismissAlternativeStrip()
-                    if (picked == -2) {
-                        openShortcutEditorActivity(pickedKey)
-                    } else {
-                        executeWheelValue(pickedValues.getOrNull(picked), pickedKey)
+                    when {
+                        picked == WorkshopGesturePolicy.WHEEL_CENTER_EDIT ->
+                            openShortcutEditorActivity(pickedKey)
+                        picked in 0..11 ->
+                            executeWheelValue(pickedInner.getOrNull(picked), pickedKey)
+                        else ->
+                            executeWheelValue(pickedOuter.getOrNull(picked - 12), pickedKey)
                     }
                 }
             }
@@ -11410,8 +11674,9 @@ class SuperKeyboardService : InputMethodService() {
     private fun wheelSelectionAt(rawX: Float, rawY: Float): Int {
         val dx = rawX - activeWheelCenterX
         val dy = rawY - activeWheelCenterY
-        val sector = WorkshopGesturePolicy.wheelSectorIndex(dx, dy, activeWheelDeadZonePx)
-        return if (sector == -1 && activeWheelEditAtCenter) -2 else sector
+        return WorkshopGesturePolicy.wheelSelection(
+            dx, dy, activeWheelDeadZonePx, activeWheelRingSplitPx, activeWheelOuterRadiusPx
+        )
     }
 
     private fun updateWheelSelection(rawX: Float, rawY: Float) {
@@ -11587,8 +11852,10 @@ class SuperKeyboardService : InputMethodService() {
         activeWheelPopup?.dismiss()
         activeWheelPopup = null
         activeWheelView = null
-        activeWheelValues = emptyList()
-        activeWheelEditAtCenter = false
+        activeWheelOuterValues = emptyList()
+        activeWheelInnerValues = emptyList()
+        activeWheelRingSplitPx = 0f
+        activeWheelOuterRadiusPx = 0f
         activeWheelSelected = -1
         activeAlternativeViews = emptyList()
         activeAlternativeValues = emptyList()

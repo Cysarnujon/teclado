@@ -99,6 +99,62 @@ class WorkshopGesturePolicyTest {
     }
 
     @Test
+    fun wheelDirectionSliceMapsEightDirectionsOntoTwelveSlices() {
+        // Cardinais em 0/3/6/9; diagonais em 2/5/8/11; 1/4/7/10 vazias.
+        val expected = listOf(0, 2, 3, 5, 6, 8, 9, 11)
+        (0..7).forEach { direction ->
+            assertEquals("direção $direction", expected[direction], WorkshopGesturePolicy.wheelDirectionSlice(direction))
+        }
+        assertEquals(8, expected.toSet().size)
+    }
+
+    @Test
+    fun wheelSelectionDistinguishesLayersSectorsCenterAndOutside() {
+        // dead=30, divisão dos anéis=60, raio externo=100.
+        fun sel(dx: Float, dy: Float) = WorkshopGesturePolicy.wheelSelection(dx, dy, 30f, 60f, 100f)
+        // Miolo e fora.
+        assertEquals(WorkshopGesturePolicy.WHEEL_CENTER_EDIT, sel(0f, 0f))
+        assertEquals(WorkshopGesturePolicy.WHEEL_CENTER_EDIT, sel(10f, 10f))
+        assertEquals(WorkshopGesturePolicy.WHEEL_OUTSIDE, sel(0f, -150f))
+        // Topo (fatia 0) nas duas camadas: interna 45px (anel interno = atalhos da
+        // tecla), externa 80px (anel externo = comandos da Faixa).
+        assertEquals(0, sel(0f, -45f))
+        assertEquals(12, sel(0f, -80f))
+        // Direita (fatia 3) e baixo (fatia 6), alinhadas entre camadas.
+        assertEquals(3, sel(45f, 0f))
+        assertEquals(15, sel(80f, 0f))
+        assertEquals(6, sel(0f, 45f))
+        assertEquals(18, sel(0f, 80f))
+        // Diagonal inf.-esq. (fatia 8) externa (dy positivo = baixo).
+        assertEquals(20, sel(-56f, 56f))
+    }
+
+    @Test
+    fun wheelOuterCommandIdsPickPreferredWithoutRepeating() {
+        val catalog = listOf(
+            "id-negrito" to "Negrito",
+            "id-copiar" to "📋 Copiar",
+            "id-copiar2" to "Copiar formatação",
+            "id-colar" to "📥 Colar",
+            "id-ia" to "✨ IA com Copilot",
+            "id-voz" to "Voz",
+            "id-selecionar" to "☑ Selecionar Tudo",
+            "id-limpar" to "Limpar estilo"
+        )
+        val ids = WorkshopGesturePolicy.wheelOuterCommandIds(catalog)
+        assertEquals(12, ids.size)
+        assertEquals("id-copiar", ids[0]) // Copiar preferido, sem repetir no 2º "Copiar..."
+        assertEquals("id-colar", ids[1])
+        assertEquals(null, ids[2]) // Recortar ausente
+        assertEquals("id-selecionar", ids[5])
+        assertEquals("id-voz", ids[7])
+        assertEquals("id-ia", ids[9])
+        assertEquals("id-limpar", ids[10])
+        assertEquals("id-negrito", ids[11])
+        assertEquals(ids.filterNotNull().size, ids.filterNotNull().toSet().size)
+    }
+
+    @Test
     fun cursorStepsBelowThresholdAndPureHorizontal() {
         val below = WorkshopGesturePolicy.cursorSteps(20f, 0f, 0f, 0f, 36f)
         assertEquals(0, below.rightSteps)
@@ -142,5 +198,50 @@ class WorkshopGesturePolicyTest {
         val second = WorkshopGesturePolicy.cursorSteps(20f, 0f, first.remainderX, first.remainderY, 36f)
         assertEquals(1, second.rightSteps)
         assertEquals(4f, second.remainderX)
+    }
+
+    @Test
+    fun wheelKeyOrderFollowsVisualRowsThenDigitsThenMappedSymbols() {
+        val rows = listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"),
+            listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"),
+            listOf("CTRL", "FN", ",", "ESPAÇO", ".", "↵")
+        )
+        // Mapa do engine em runtime contém as duas caixas da mesma tecla;
+        // a ordem não pode duplicar nem depender da caixa.
+        val mapped = listOf("A", "q", "1", "0", ".", "#", ",", "z", "Q")
+        assertEquals(
+            listOf("q", "a", "z", "1", "0", ".", "#", ","),
+            WorkshopGesturePolicy.wheelKeyOrder(rows, mapped)
+        )
+        // Tecla fora do mapa não entra na ordem.
+        assertEquals(
+            listOf("q", "z"),
+            WorkshopGesturePolicy.wheelKeyOrder(rows, listOf("q", "z"))
+        )
+    }
+
+    @Test
+    fun wheelCommandBlockGivesEachKeyItsOwnTwelveAndEmptiesWhenExhausted() {
+        val keyOrder = listOf("q", "w", "e")
+        val commands = (0..30).map { "cmd-$it" }
+        val q = WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "Q")
+        val w = WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "w")
+        val e = WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "e")
+        // Tecla 1 = comandos 0-11; tecla 2 = 12-23; blocos disjuntos.
+        assertEquals(commands.subList(0, 12), q.filterNotNull())
+        assertEquals(commands.subList(12, 24), w.filterNotNull())
+        assertEquals(emptySet<String>(), q.filterNotNull().toSet() intersect w.filterNotNull().toSet())
+        // 31 comandos: a 3ª tecla recebe só os 7 restantes; o resto vem null.
+        assertEquals(commands.subList(24, 31), e.filterNotNull())
+        assertEquals(7, e.count { it != null })
+        assertEquals(List<String?>(5) { null }, e.drop(7))
+        // Tecla fora do mapa: roda toda vazia (desabilitada).
+        assertEquals(List<String?>(12) { null }, WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "#"))
+        // Catálogo menor que 12: só as primeiras fatias preenchem.
+        val short = WorkshopGesturePolicy.wheelCommandBlock(listOf("só"), keyOrder, "q")
+        assertEquals("só", short[0])
+        assertEquals(List<String?>(11) { null }, short.drop(1))
     }
 }

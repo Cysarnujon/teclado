@@ -17,7 +17,8 @@ internal object TypingLanguageCatalog {
         "ideia","ferramenta","palavra","palavras","correção","automática","sugestão","digitação"
     )
 
-    val commonCorrections = mapOf(
+    /** Expansões de abreviação: aparecem como sugestão, mas não trocam sozinhas. */
+    private val commonAbbreviations = mapOf(
         "vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque",
         "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado", "obgd" to "obrigado",
         "blz" to "beleza", "msg" to "mensagem", "hj" to "hoje", "qtd" to "quantidade", "n" to "não",
@@ -25,6 +26,20 @@ internal object TypingLanguageCatalog {
         "pf" to "por favor", "msm" to "mesmo", "dps" to "depois", "agr" to "agora", "aq" to "aqui",
         "att" to "atenciosamente", "abs" to "abraços", "vdd" to "verdade", "nd" to "nada", "p" to "para"
     )
+
+    /**
+     * Auto-correção no espaço: só acento faltando (mesma forma dobrada) ou typo
+     * inequívoco. Abreviações ficam de fora de propósito (o dono não quer "vc"
+     * virando "você" sozinho).
+     */
+    private val commonAutoCorrections = mapOf(
+        "nao" to "não", "voce" to "você", "voces" to "vocês", "tambem" to "também",
+        "ja" to "já", "ate" to "até", "cafe" to "café", "porem" to "porém", "entao" to "então",
+        "alguem" to "alguém", "ninguem" to "ninguém", "coracao" to "coração"
+    )
+
+    /** Todas as correções (auto + abreviações) p/ sugestão; auto usa [autoCorrectionsFor]. */
+    val commonCorrections = commonAbbreviations + commonAutoCorrections
 
     val extendedWords = (
         "agora ainda alguém alguma algumas alguns antes depois acima abaixo abrir abraço aceitar achar " +
@@ -161,6 +176,64 @@ internal object TypingLanguageCatalog {
         else -> Locale("pt", "BR")
     }
 
+    /** Palavra do corpus PT-BR: frequência de uso e nível de confiança. */
+    data class CorpusWord(val word: String, val frequency: Int, val correct: Boolean)
+
+    /**
+     * Palavras do TSV "palavra<TAB>frequência<TAB>nível" (palavras-ptbr):
+     * nível "correto" = pode ser sugerida e alvo de correção; "aceitavel" =
+     * só sugerida, nunca alvo. Caixa baixa, só palavras plausíveis de PT-BR
+     * (ver [isPlausiblePortugueseWord]), sem duplicar (maior frequência) e na
+     * ordem do arquivo (já ordenado por frequência). Linha malformada cai.
+     */
+    fun parsePortugueseCorpus(lines: Sequence<String>): List<CorpusWord> {
+        val seen = linkedMapOf<String, CorpusWord>()
+        lines.forEach { line ->
+            val parts = line.trim().split('\t')
+            if (parts.size < 3) return@forEach
+            val word = parts[0].lowercase(Locale.ROOT)
+            if (!isPlausiblePortugueseWord(word)) return@forEach
+            val frequency = parts[1].toIntOrNull() ?: return@forEach
+            val correct = when (parts[2].trim().lowercase(Locale.ROOT)) {
+                "correto" -> true
+                "aceitavel" -> false
+                else -> return@forEach
+            }
+            val current = seen[word]
+            if (current == null || frequency > current.frequency) {
+                seen[word] = CorpusWord(word, frequency, correct)
+            }
+        }
+        return seen.values.toList()
+    }
+
+    /** Letras aceitas em palavra PT-BR (minúsculas): ASCII + acentos usuais + ç. */
+    private const val PORTUGUESE_EXTRA_LETTERS = "áàâãéêíóôõúüç"
+
+    /**
+     * Filtro básico do corpus PT-BR: só letras do inventário PT-BR (rejeita
+     * formas corrompidas "năo"/"vocę" e estrangeiras "señor"/"fräulein"); o
+     * nível (correto/aceitável) da própria lista curada decide o resto.
+     * Núcleo curado e palavras pessoais não passam por aqui.
+     */
+    fun isPlausiblePortugueseWord(word: String): Boolean {
+        val lower = word.lowercase(Locale.ROOT)
+        if (lower.length !in 2..40) return false
+        return lower.all { it in 'a'..'z' || it in PORTUGUESE_EXTRA_LETTERS }
+    }
+
+    /**
+     * Índice forma dobrada → palavras originais (na ordem de entrada), p/ busca
+     * O(1) de acento/validade sem varrer o dicionário inteiro a cada tecla.
+     */
+    fun foldedIndex(words: Collection<String>): Map<String, List<String>> {
+        val index = linkedMapOf<String, MutableList<String>>()
+        words.forEach { word ->
+            index.getOrPut(TypingTextAlgorithms.foldWord(word)) { mutableListOf() }.add(word)
+        }
+        return index.mapValues { it.value.toList() }
+    }
+
     fun commonWordsFor(language: String): Set<String> = when (language) {
         "Inglês" -> englishCommonWords
         "Espanhol" -> spanishCommonWords
@@ -176,6 +249,15 @@ internal object TypingLanguageCatalog {
         "Inglês" -> englishCorrections
         "Espanhol" -> spanishCorrections
         else -> commonCorrections
+    }
+
+    /**
+     * Subconjunto que pode trocar sozinho no espaço: acento/typo seguro.
+     * EN/ES mantêm o mapa atual; PT exclui as abreviações.
+     */
+    fun autoCorrectionsFor(language: String): Map<String, String> = when (language) {
+        "Inglês", "Espanhol" -> correctionsFor(language)
+        else -> commonAutoCorrections
     }
 
     fun nextWordPredictionsFor(language: String): Map<String, List<String>> = when (language) {

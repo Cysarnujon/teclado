@@ -179,6 +179,12 @@ class ShortcutEditorActivity : Activity() {
                     key, directionOverrides, emptyMap()
                 ).toMutableList()
         var longPressDirty = false
+        val wheelOverrides = UnexpectedGestureEngine.decodeWheelOverrides(
+            prefs.getStringSet("workshop_wheel_overrides_v1", emptySet())
+        ).mapValues { it.value.toMutableList() }.toMutableMap()
+        val hasWheelOverride = wheelOverrides.containsKey(normalizedKey)
+        val workingWheel: MutableList<String> = wheelOverrides[normalizedKey]?.toMutableList()
+            ?: MutableList(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { "" }
 
         fun fieldBackground(): GradientDrawable = GradientDrawable().apply {
             setColor(cellColor)
@@ -530,6 +536,269 @@ class ShortcutEditorActivity : Activity() {
         root.addView(addCommandRow)
         refreshListRows()
 
+        // ----- Roda circular: prévia + 24 slots editáveis (12 externos + 12 internos).
+        root.addView(TextView(this).apply {
+            text = "Roda circular"
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ink)
+            setPadding(0, dp(20), 0, dp(4))
+        })
+        root.addView(TextView(this).apply {
+            text = "Os 24 setores da roda desta tecla, no sentido horário a partir do topo " +
+                "(0 = topo, 3 = direita, 6 = baixo, 9 = esquerda). Sem roda salva, os setores " +
+                "já vêm preenchidos com os atalhos atuais da tecla. Toque em Mover num setor " +
+                "para trocá-lo com qualquer outra posição (anel interno ou externo)."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, 0, 0, dp(8))
+        })
+        val wheelPreview = WheelPreviewView(this)
+        wheelPreview.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(210)
+        )
+        wheelPreview.glyphsById = glyphsById
+        wheelPreview.inkColor = ink
+        wheelPreview.mutedColor = muted
+        wheelPreview.accentColor = Color.parseColor("#2563EB")
+        wheelPreview.surfaceColor = surfaceColor
+        wheelPreview.borderColor = Color.parseColor(
+            when {
+                theme == "CinzaEscuro" -> "#363C44"
+                light -> "#DADCE0"
+                else -> "#41444D"
+            }
+        )
+        root.addView(wheelPreview)
+        // Sem override salvo, o editor já abre com os 24 atalhos atuais da tecla
+        // (mesma conta do serviço em SuperKeyboardService: externos por bloco de
+        // comandos + internos das 8 direções efetivas).
+        if (!hasWheelOverride) {
+            val outerIds = WorkshopGesturePolicy.wheelCommandBlock(
+                pickerEntries.map { it[0] },
+                WorkshopGesturePolicy.wheelKeyOrder(
+                    KeyboardLayoutRowsCatalog.defaults(
+                        0,
+                        prefs.getString("layout", "QWERTY") ?: "QWERTY",
+                        prefs.getString("language", "Português") ?: "Português",
+                        prefs.getBoolean("show_accent_key", false),
+                        prefs.getBoolean("show_language_key", false),
+                        prefs.getBoolean("number_row_enabled", true),
+                        0
+                    ),
+                    UnexpectedGestureEngine.mappedKeys
+                ),
+                normalizedKey
+            )
+            outerIds.forEachIndexed { slot, id ->
+                workingWheel[slot] = id?.let { RibbonCommandCatalog.encodeCommandValue(it) } ?: ""
+            }
+            for (direction in 0..7) {
+                val value = UnexpectedGestureEngine.customGlyphFor(normalizedKey, direction, directionOverrides)
+                    ?: UnexpectedGestureEngine.specialDirectionKeyCode(normalizedKey, direction)
+                        ?.let { RibbonCommandCatalog.encodeKeyValue(it) }
+                    ?: UnexpectedGestureEngine.alternativesFor(normalizedKey).getOrNull(direction)
+                        ?.takeIf { it.isNotBlank() }
+                workingWheel[12 + WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value ?: ""
+            }
+        }
+        val wheelFields = MutableList<EditText?>(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { null }
+        val wheelCommandButtons = MutableList<Button?>(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { null }
+        val wheelCommandIds = MutableList<String?>(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { slot ->
+            (RibbonCommandCatalog.resolveShortcutValue(workingWheel.getOrElse(slot) { "" })
+                as? RibbonCommandCatalog.ShortcutValue.Comando)?.id
+        }
+        var settingWheelField = false
+        val wheelArrows = listOf("↑", "·", "↗", "→", "·", "↘", "↓", "·", "↙", "←", "·", "↖")
+        fun wheelSlotLabel(slot: Int): String =
+            (if (slot < 12) "Ext " else "Int ") + (slot % 12) + " " + wheelArrows[slot % 12]
+        val wheelDirectionNames = listOf(
+            "↑ topo", "↗ topo-direita", "→ direita-cima", "→ direita",
+            "↘ direita-baixo", "↘ baixo-direita", "↓ baixo", "↙ baixo-esquerda",
+            "← esquerda-baixo", "← esquerda", "↖ esquerda-cima", "↖ cima-esquerda"
+        )
+        fun wheelSlotName(slot: Int): String =
+            (if (slot < 12) "Externo " else "Interno ") + wheelDirectionNames[slot % 12]
+        lateinit var refreshWheelPreview: () -> Unit
+        lateinit var refreshWheelRow: (Int) -> Unit
+        refreshWheelPreview = {
+            wheelPreview.slots = workingWheel.toList()
+            wheelPreview.invalidate()
+        }
+        refreshWheelRow = { slot ->
+            val value = workingWheel.getOrElse(slot) { "" }
+            val commandId = wheelCommandIds[slot]
+            settingWheelField = true
+            wheelFields[slot]?.let { field ->
+                when {
+                    commandId != null -> {
+                        field.setText("")
+                        field.hint = commandLabelFor(commandId)
+                    }
+                    value.isNotBlank() -> {
+                        val resolved = RibbonCommandCatalog.resolveShortcutValue(value)
+                        field.setText(
+                            if (resolved is RibbonCommandCatalog.ShortcutValue.Texto) resolved.text else ""
+                        )
+                        field.hint = if (resolved is RibbonCommandCatalog.ShortcutValue.Key) {
+                            RibbonCommandCatalog.displayGlyphForValue(value, glyphsById)
+                        } else ""
+                    }
+                    else -> {
+                        field.setText("")
+                        field.hint = ""
+                    }
+                }
+            }
+            settingWheelField = false
+            wheelCommandButtons[slot]?.let { button ->
+                button.text = if (commandId != null) {
+                    val label = commandLabelFor(commandId)
+                    val icon = RibbonCommandCatalog.shortGlyphFor(label)
+                    val cleanLabel = label.dropWhile { !it.isLetterOrDigit() }.trim()
+                    if (cleanLabel.isBlank()) icon else "$icon $cleanLabel"
+                } else "⌘"
+                button.contentDescription = if (commandId != null) {
+                    "Comando do setor ${wheelSlotLabel(slot)}: ${commandLabelFor(commandId)}"
+                } else {
+                    "Escolher comando do setor ${wheelSlotLabel(slot)}"
+                }
+            }
+        }
+        for (ring in 0..1) {
+            root.addView(TextView(this).apply {
+                text = if (ring == 0) "Anel externo (12)" else "Anel interno (12)"
+                textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(ink)
+                setPadding(0, dp(12), 0, dp(2))
+            })
+            for (sector in 0..11) {
+                val slot = ring * 12 + sector
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(TextView(this@ShortcutEditorActivity).apply {
+                    text = wheelSlotLabel(slot)
+                    textSize = 11f
+                    setTextColor(muted)
+                    layoutParams = LinearLayout.LayoutParams(
+                        dp(52), ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                })
+                val field = EditText(this).apply {
+                    isSingleLine = true
+                    textSize = 14f
+                    minHeight = dp(38)
+                    filters = arrayOf(InputFilter.LengthFilter(6))
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    background = fieldBackground()
+                    setTextColor(ink)
+                    setHintTextColor(muted)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
+                    contentDescription = "Atalho do setor ${wheelSlotLabel(slot)}"
+                }
+                field.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        if (settingWheelField) return
+                        workingWheel[slot] = s?.toString().orEmpty()
+                        if (!s.isNullOrBlank() && wheelCommandIds[slot] != null) {
+                            wheelCommandIds[slot] = null
+                            wheelCommandButtons[slot]?.let { button ->
+                                button.text = "⌘"
+                                button.contentDescription = "Escolher comando do setor ${wheelSlotLabel(slot)}"
+                            }
+                        }
+                        refreshWheelPreview()
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
+                wheelFields[slot] = field
+                row.addView(field)
+                val commandButton = Button(this).apply {
+                    text = "⌘"
+                    textSize = 13f
+                    minHeight = dp(38)
+                    minWidth = dp(40)
+                    setPadding(dp(2), 0, dp(2), 0)
+                    background = GradientDrawable().apply {
+                        setColor(cellColor)
+                        cornerRadius = dp(10).toFloat()
+                    }
+                    setTextColor(ink)
+                    setOnClickListener {
+                        showCommandPicker { pickedId ->
+                            wheelCommandIds[slot] = pickedId
+                            workingWheel[slot] = RibbonCommandCatalog.encodeCommandValue(pickedId)
+                            refreshWheelRow(slot)
+                            refreshWheelPreview()
+                        }
+                    }
+                }
+                wheelCommandButtons[slot] = commandButton
+                row.addView(commandButton)
+                row.addView(Button(this).apply {
+                    text = "✕"
+                    textSize = 13f
+                    minHeight = dp(38)
+                    minWidth = dp(34)
+                    setPadding(dp(2), 0, dp(2), 0)
+                    background = GradientDrawable().apply {
+                        setColor(Color.TRANSPARENT)
+                        cornerRadius = dp(10).toFloat()
+                    }
+                    setTextColor(muted)
+                    contentDescription = "Limpar setor ${wheelSlotLabel(slot)} da roda"
+                    setOnClickListener {
+                        wheelCommandIds[slot] = null
+                        workingWheel[slot] = ""
+                        refreshWheelRow(slot)
+                        refreshWheelPreview()
+                    }
+                })
+                row.addView(Button(this).apply {
+                    text = "Mover"
+                    textSize = 13f
+                    minHeight = dp(38)
+                    minWidth = dp(58)
+                    setPadding(dp(2), 0, dp(2), 0)
+                    background = GradientDrawable().apply {
+                        setColor(cellColor)
+                        cornerRadius = dp(10).toFloat()
+                    }
+                    setTextColor(ink)
+                    contentDescription = "Mover setor ${wheelSlotLabel(slot)} para outra posição da roda"
+                    setOnClickListener {
+                        val destinations = Array(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { destination ->
+                            wheelSlotName(destination) + if (destination == slot) " • atual" else ""
+                        }
+                        android.app.AlertDialog.Builder(this@ShortcutEditorActivity)
+                            .setTitle("Mover ${wheelSlotName(slot)} para…")
+                            .setItems(destinations) { _, destination ->
+                                if (destination != slot) {
+                                    val value = workingWheel[slot]
+                                    workingWheel[slot] = workingWheel[destination]
+                                    workingWheel[destination] = value
+                                    val command = wheelCommandIds[slot]
+                                    wheelCommandIds[slot] = wheelCommandIds[destination]
+                                    wheelCommandIds[destination] = command
+                                    refreshWheelRow(slot)
+                                    refreshWheelRow(destination)
+                                    refreshWheelPreview()
+                                }
+                            }
+                            .setNegativeButton("Cancelar", null)
+                            .show()
+                    }
+                })
+                root.addView(row)
+                refreshWheelRow(slot)
+            }
+        }
+        refreshWheelPreview()
+
         fun persistAndBroadcast(): Boolean {
             val savedDirections = prefs.edit()
                 .putStringSet(
@@ -545,6 +814,12 @@ class ShortcutEditorActivity : Activity() {
                     ).commit()
                 if (!savedLongPress) return false
             }
+            val savedWheel = prefs.edit()
+                .putStringSet(
+                    "workshop_wheel_overrides_v1",
+                    UnexpectedGestureEngine.encodeWheelOverrides(wheelOverrides)
+                ).commit()
+            if (!savedWheel) return false
             sendBroadcast(Intent(WorkshopBackupActivity.ACTION_CONFIG_RESTORED).setPackage(packageName))
             return true
         }
@@ -553,6 +828,7 @@ class ShortcutEditorActivity : Activity() {
             setOnClickListener {
                 val previousDirections = directionOverrides[normalizedKey]?.toList()
                 val previousLongPress = longPressOverrides[normalizedKey]?.toList()
+                val previousWheel = wheelOverrides[normalizedKey]?.toList()
                 val previousDirty = longPressDirty
                 val values = directionFields.mapIndexed { direction, field ->
                     selectedCommands[direction]?.let { RibbonCommandCatalog.encodeCommandValue(it) }
@@ -562,6 +838,11 @@ class ShortcutEditorActivity : Activity() {
                     directionOverrides.remove(normalizedKey)
                 } else {
                     directionOverrides[normalizedKey] = values.toMutableList()
+                }
+                if (workingWheel.all { it.isBlank() }) {
+                    wheelOverrides.remove(normalizedKey)
+                } else {
+                    wheelOverrides[normalizedKey] = workingWheel.toMutableList()
                 }
                 val newItem = newItemField.text.toString().trim().take(6)
                 var longPressProblem: String? = null
@@ -588,6 +869,8 @@ class ShortcutEditorActivity : Activity() {
                         if (previousLongPress == null) longPressOverrides.remove(normalizedKey)
                         else longPressOverrides[normalizedKey] = previousLongPress.toMutableList()
                     }
+                    if (previousWheel == null) wheelOverrides.remove(normalizedKey)
+                    else wheelOverrides[normalizedKey] = previousWheel.toMutableList()
                     longPressDirty = previousDirty
                     Toast.makeText(this@ShortcutEditorActivity, "Não foi possível salvar os atalhos", Toast.LENGTH_SHORT).show()
                 }
@@ -597,8 +880,10 @@ class ShortcutEditorActivity : Activity() {
             setOnClickListener {
                 val previousDirections = directionOverrides[normalizedKey]?.toList()
                 val previousLongPress = longPressOverrides[normalizedKey]?.toList()
+                val previousWheel = wheelOverrides[normalizedKey]?.toList()
                 directionOverrides.remove(normalizedKey)
                 longPressOverrides.remove(normalizedKey)
+                wheelOverrides.remove(normalizedKey)
                 val wasDirty = longPressDirty
                 longPressDirty = true
                 if (persistAndBroadcast()) {
@@ -607,6 +892,7 @@ class ShortcutEditorActivity : Activity() {
                 } else {
                     if (previousDirections != null) directionOverrides[normalizedKey] = previousDirections.toMutableList()
                     if (previousLongPress != null) longPressOverrides[normalizedKey] = previousLongPress.toMutableList()
+                    if (previousWheel != null) wheelOverrides[normalizedKey] = previousWheel.toMutableList()
                     longPressDirty = wasDirty
                     Toast.makeText(this@ShortcutEditorActivity, "Não foi possível salvar", Toast.LENGTH_SHORT).show()
                 }
@@ -616,13 +902,15 @@ class ShortcutEditorActivity : Activity() {
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@ShortcutEditorActivity)
                     .setTitle("Restaurar todos os atalhos?")
-                    .setMessage("Todos os textos customizados de direções e de long-press serão apagados.")
+                    .setMessage("Todos os textos customizados de direções, de long-press e da roda serão apagados.")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Restaurar") { _, _ ->
                         val backupDirections = directionOverrides.mapValues { it.value.toMutableList() }
                         val backupLongPress = longPressOverrides.mapValues { it.value.toMutableList() }
+                        val backupWheel = wheelOverrides.mapValues { it.value.toMutableList() }
                         directionOverrides.clear()
                         longPressOverrides.clear()
+                        wheelOverrides.clear()
                         longPressDirty = true
                         if (persistAndBroadcast()) {
                             Toast.makeText(this@ShortcutEditorActivity, "Todos os atalhos restaurados", Toast.LENGTH_SHORT).show()
@@ -632,6 +920,8 @@ class ShortcutEditorActivity : Activity() {
                             directionOverrides.putAll(backupDirections)
                             longPressOverrides.clear()
                             longPressOverrides.putAll(backupLongPress)
+                            wheelOverrides.clear()
+                            wheelOverrides.putAll(backupWheel)
                             Toast.makeText(this@ShortcutEditorActivity, "Não foi possível salvar", Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -644,5 +934,86 @@ class ShortcutEditorActivity : Activity() {
 
         setContentView(ScrollView(this).apply { addView(root) })
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surfaceColor))
+    }
+}
+
+/** Prévia simples da roda dupla do editor: 2 anéis × 12 fatias com os 24 slots. */
+private class WheelPreviewView(context: android.content.Context) : View(context) {
+    var slots: List<String> = List(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { "" }
+    var glyphsById: Map<String, String> = emptyMap()
+    var inkColor: Int = Color.BLACK
+    var mutedColor: Int = Color.GRAY
+    var accentColor: Int = Color.BLUE
+    var surfaceColor: Int = Color.WHITE
+    var borderColor: Int = Color.GRAY
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val centerX = width / 2f
+        val centerY = height / 2f
+        val radius = minOf(width, height) / 2f - 6f
+        if (radius <= 0f) return
+        val dead = radius * 0.26f
+        val split = radius * 0.60f
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = surfaceColor
+        canvas.drawCircle(centerX, centerY, radius, paint)
+        val outerRect = android.graphics.RectF(
+            centerX - radius, centerY - radius, centerX + radius, centerY + radius
+        )
+        val innerRect = android.graphics.RectF(
+            centerX - split, centerY - split, centerX + split, centerY + split
+        )
+        for (sector in 0..11) {
+            val outerValue = slots.getOrNull(sector).orEmpty()
+            paint.color = if (outerValue.isBlank()) borderColor else accentColor
+            paint.alpha = if (outerValue.isBlank()) 40 else 80
+            canvas.drawArc(outerRect, -90f + sector * 30f + 0.5f, 29f, true, paint)
+            val innerValue = slots.getOrNull(12 + sector).orEmpty()
+            paint.color = if (innerValue.isBlank()) borderColor else accentColor
+            paint.alpha = if (innerValue.isBlank()) 40 else 80
+            canvas.drawArc(innerRect, -90f + sector * 30f + 0.5f, 29f, true, paint)
+        }
+        paint.alpha = 220
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 2f
+        paint.color = borderColor
+        for (sector in 0..11) {
+            val angle = Math.toRadians((-90 + sector * 30).toDouble())
+            canvas.drawLine(
+                centerX + (dead * kotlin.math.cos(angle)).toFloat(),
+                centerY + (dead * kotlin.math.sin(angle)).toFloat(),
+                centerX + (radius * kotlin.math.cos(angle)).toFloat(),
+                centerY + (radius * kotlin.math.sin(angle)).toFloat(),
+                paint
+            )
+        }
+        canvas.drawCircle(centerX, centerY, split, paint)
+        canvas.drawCircle(centerX, centerY, radius, paint)
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.textAlign = android.graphics.Paint.Align.CENTER
+        paint.textSize = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics
+        )
+        fun drawRing(ringOffset: Int, middleRadius: Float) {
+            for (sector in 0..11) {
+                val value = slots.getOrNull(ringOffset + sector).orEmpty()
+                if (value.isBlank()) continue
+                val display = RibbonCommandCatalog.displayGlyphForValue(value, glyphsById)
+                val angle = Math.toRadians((-90 + sector * 30 + 15).toDouble())
+                val x = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
+                val y = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
+                paint.color = inkColor
+                val metrics = paint.fontMetrics
+                canvas.drawText(
+                    display.take(4), x, y - (metrics.ascent + metrics.descent) / 2f, paint
+                )
+            }
+        }
+        drawRing(0, (split + radius) / 2f)
+        drawRing(12, (dead + split) / 2f)
+        paint.color = mutedColor
+        paint.alpha = 60
+        canvas.drawCircle(centerX, centerY, dead, paint)
     }
 }

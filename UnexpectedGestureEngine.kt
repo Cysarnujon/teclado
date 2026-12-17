@@ -146,6 +146,9 @@ internal object UnexpectedGestureEngine {
     /** Alternativas da tecla (mesma fonte do gesto direcional), para o long-press e a ajuda. */
     fun alternativesFor(key: String): List<String> = alternatives[key] ?: emptyList()
 
+    /** Identidade das teclas com mapa (ordem de declaração estável), p/ ordenar a roda. */
+    val mappedKeys: Collection<String> get() = alternatives.keys
+
     /** Último item da faixa de long-press: ação de editar (nunca vira texto digitado). */
     const val EDIT_POPUP_LABEL = "✎ Editar"
 
@@ -510,6 +513,63 @@ internal object UnexpectedGestureEngine {
 
     /** Máximo de itens da lista customizada do long-press (limite da faixa). */
     const val LONG_PRESS_MAX_ITEMS = 12
+
+    // ----- Roda circular: 24 slots por tecla (12 externos + 12 internos).
+
+    /** Fatias da roda: 12 externas (0-11) + 12 internas (12-23), horário do topo. */
+    const val WHEEL_SLOT_COUNT = 24
+
+    /**
+     * Codifica overrides da roda no mesmo formato prefixado do long-press:
+     * `"<tam>|<tecla>|<slot>|<texto>"` (slots 0-11 = anel externo, 12-23 =
+     * interno, na ordem dos setores 0..11 a partir do topo, horário).
+     * Só slots não-vazios são gravados; tecla em minúscula.
+     */
+    fun encodeWheelOverrides(overrides: Map<String, List<String>>): Set<String> =
+        overrides.flatMap { (key, slots) ->
+            val normalizedKey = key.lowercase()
+            if (normalizedKey.isEmpty()) emptyList()
+            else slots.mapIndexedNotNull { slot, text ->
+                if (text.isBlank() || slot !in 0 until WHEEL_SLOT_COUNT) null
+                else "${normalizedKey.length}|$normalizedKey|$slot|$text"
+            }
+        }.toSet()
+
+    /** Decodifica [encodeWheelOverrides]; entradas corrompidas são ignoradas. */
+    fun decodeWheelOverrides(entries: Set<String>?): Map<String, List<String>> {
+        val result = mutableMapOf<String, MutableList<String>>()
+        entries.orEmpty().forEach { entry ->
+            val firstPipe = entry.indexOf('|')
+            if (firstPipe <= 0) return@forEach
+            val keyLength = entry.substring(0, firstPipe).toIntOrNull() ?: return@forEach
+            if (keyLength <= 0) return@forEach
+            val keyStart = firstPipe + 1
+            val keyEnd = keyStart + keyLength
+            if (keyEnd >= entry.length || entry[keyEnd] != '|') return@forEach
+            val parts = entry.substring(keyEnd + 1).split('|', limit = 2)
+            if (parts.size != 2 || parts[1].isBlank()) return@forEach
+            val slot = parts[0].toIntOrNull()?.takeIf { it in 0 until WHEEL_SLOT_COUNT } ?: return@forEach
+            result.getOrPut(entry.substring(keyStart, keyEnd).lowercase()) {
+                MutableList(WHEEL_SLOT_COUNT) { "" }
+            }[slot] = parts[1]
+        }
+        return result
+    }
+
+    /**
+     * Move o conteúdo do slot [from] para [to] (troca com o destino) e devolve
+     * a lista de 24 slots (completada com vazios se vier curta). Índice
+     * inválido ou igual devolve a lista normalizada sem troca.
+     */
+    fun moveWheelSlot(slots: List<String>, from: Int, to: Int): List<String> {
+        val moved = MutableList(WHEEL_SLOT_COUNT) { slots.getOrElse(it) { "" } }
+        if (from in 0 until WHEEL_SLOT_COUNT && to in 0 until WHEEL_SLOT_COUNT && from != to) {
+            val target = moved[to]
+            moved[to] = moved[from]
+            moved[from] = target
+        }
+        return moved
+    }
 
     /**
      * Anexa um item à lista **editada na tela** ([current]); null se já atingiu
