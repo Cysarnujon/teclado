@@ -268,11 +268,13 @@ class SuperKeyboardService : InputMethodService() {
     private var activeAlternativePopup: PopupWindow? = null
     private var activeWheelPopup: PopupWindow? = null
     private var activeWheelView: ShortcutWheelView? = null
-    private var activeWheelValues: List<String?> = emptyList()
-    private var activeWheelEditAtCenter = false
+    private var activeWheelOuterValues: List<String?> = emptyList()
+    private var activeWheelInnerValues: List<String?> = emptyList()
     private var activeWheelCenterX = 0
     private var activeWheelCenterY = 0
     private var activeWheelDeadZonePx = 0f
+    private var activeWheelRingSplitPx = 0f
+    private var activeWheelOuterRadiusPx = 0f
     private var activeWheelSelected = -1
     private var gesturePopupStyle = WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
     private var activeAlternativeViews: List<TextView> = emptyList()
@@ -1883,13 +1885,18 @@ class SuperKeyboardService : InputMethodService() {
                                 repeatHandler.removeCallbacks(longPressAction)
                                 if (longPressTriggered && activeWheelPopup != null) {
                                     val selectedWheel = activeWheelSelected
-                                    val wheelValues = activeWheelValues
+                                    val wheelOuterValues = activeWheelOuterValues
+                                    val wheelInnerValues = activeWheelInnerValues
                                     val wheelEditKey = activeAlternativeEditKey ?: key
                                     dismissAlternativeStrip()
                                     when {
-                                        selectedWheel == -2 -> openShortcutEditorActivity(wheelEditKey)
-                                        selectedWheel >= 0 -> executeWheelValue(wheelValues.getOrNull(selectedWheel), wheelEditKey)
-                                        else -> Unit // centro sem Editar: cancela sem digitar
+                                        selectedWheel == WorkshopGesturePolicy.WHEEL_CENTER_EDIT ->
+                                            openShortcutEditorActivity(wheelEditKey)
+                                        selectedWheel in 0..11 ->
+                                            executeWheelValue(wheelInnerValues.getOrNull(selectedWheel), wheelEditKey)
+                                        selectedWheel in 12..23 ->
+                                            executeWheelValue(wheelOuterValues.getOrNull(selectedWheel - 12), wheelEditKey)
+                                        else -> Unit // fora da roda/fatia vazia: cancela sem digitar
                                     }
                                     v.isPressed = false
                                     swipePath.clear()
@@ -11178,15 +11185,22 @@ class SuperKeyboardService : InputMethodService() {
      * sem lookup de mapa no draw (slots/glifos pré-montados pelo serviço).
      */
     private inner class ShortcutWheelView(context: Context) : View(context) {
-        var slotValues: List<String?> = emptyList()
-        var slotDisplays: List<String?> = emptyList()
-        var editAtCenter: Boolean = false
+        // Roda dupla: externa = atalhos da tecla (12 fatias, 8 direções mapeadas);
+        // interna = comandos da Faixa (12 fatias alinhadas angularmente).
+        var outerValues: List<String?> = emptyList()
+        var outerDisplays: List<String?> = emptyList()
+        var innerValues: List<String?> = emptyList()
+        var innerDisplays: List<String?> = emptyList()
+        /** Miolo é sempre o Editar na roda dupla (seleção -2). */
+        var editAtCenter: Boolean = true
+        /** Seleção: -2 centro(Editar), -1 nenhuma, 0-11 interna, 12-23 externa. */
         var selectedIndex: Int = -1
             set(value) {
                 field = value
                 invalidate()
             }
         var deadRadiusPx: Float = 0f
+        var ringSplitPx: Float = 0f
         var surfaceColor: Int = Color.WHITE
         var inkColor: Int = Color.BLACK
         var accentColor: Int = Color.BLUE
@@ -11205,15 +11219,19 @@ class SuperKeyboardService : InputMethodService() {
             val radius = minOf(width, height) / 2f
             if (radius <= 0f) return
             val rect = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
+            val innerRect = RectF(
+                centerX - ringSplitPx, centerY - ringSplitPx,
+                centerX + ringSplitPx, centerY + ringSplitPx
+            )
             // Fundo do círculo (superfície elevada do tema).
             wheelPaint.style = Paint.Style.FILL
             wheelPaint.alpha = 255
             wheelPaint.color = surfaceColor
             canvas.drawCircle(centerX, centerY, radius, wheelPaint)
-            // Setores.
+            // Fatias externas (12): torta cheia; a interna é desenhada por cima.
             for (slot in 0..11) {
-                val value = slotValues.getOrNull(slot)
-                val selected = selectedIndex == slot
+                val value = outerValues.getOrNull(slot)
+                val selected = selectedIndex == 12 + slot
                 wheelPaint.color = when {
                     value == null -> separatorColor
                     selected -> accentColor
@@ -11222,8 +11240,20 @@ class SuperKeyboardService : InputMethodService() {
                 wheelPaint.alpha = if (value == null) 70 else 255
                 canvas.drawArc(rect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
             }
+            // Fatias internas (12), alinhadas com as externas.
+            for (slot in 0..11) {
+                val value = innerValues.getOrNull(slot)
+                val selected = selectedIndex == slot
+                wheelPaint.color = when {
+                    value == null -> separatorColor
+                    selected -> accentColor
+                    else -> Color.TRANSPARENT
+                }
+                wheelPaint.alpha = if (value == null) 70 else 255
+                canvas.drawArc(innerRect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
+            }
             wheelPaint.alpha = 255
-            // Separadores radiais (hairlines).
+            // Separadores radiais (hairlines) do miolo até a borda + anel divisor.
             wheelPaint.style = Paint.Style.STROKE
             wheelPaint.strokeWidth = dp(1).toFloat()
             wheelPaint.color = separatorColor
@@ -11235,33 +11265,37 @@ class SuperKeyboardService : InputMethodService() {
                 val toY = centerY + (radius * kotlin.math.sin(angle)).toFloat()
                 canvas.drawLine(fromX, fromY, toX, toY, wheelPaint)
             }
-            // Miolo: Editorial central quando 12 itens; senão disco neutro.
+            canvas.drawCircle(centerX, centerY, ringSplitPx, wheelPaint)
+            // Miolo: Editar (seleção -2 destaca em accent).
             wheelPaint.style = Paint.Style.FILL
             wheelPaint.color = if (selectedIndex == -2) accentColor else separatorColor
             wheelPaint.alpha = if (selectedIndex == -2) 255 else 60
             canvas.drawCircle(centerX, centerY, deadRadiusPx, wheelPaint)
             wheelPaint.alpha = 255
-            // Rótulos dos setores no meio do anel.
-            val middleRadius = (deadRadiusPx + radius) / 2f
-            for (slot in 0..11) {
-                val display = slotDisplays.getOrNull(slot) ?: continue
-                val selected = selectedIndex == slot
-                wheelPaint.color = if (selected) accentTextColor else inkColor
-                wheelPaint.textSize = TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_SP,
-                    when {
-                        display.length <= 2 -> 15f
-                        display.length <= 4 -> 13f
-                        else -> 11f
-                    },
-                    resources.displayMetrics
-                )
-                val angle = Math.toRadians((-90 + slot * 30 + 15).toDouble())
-                val lx = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
-                val ly = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
-                val metrics = wheelPaint.fontMetrics
-                canvas.drawText(display, lx, ly - (metrics.ascent + metrics.descent) / 2f, wheelPaint)
+            // Rótulos: externa no meio do anel externo; interna (ícone) no anel interno.
+            fun drawLabels(displays: List<String?>, middleRadius: Float, selectedBase: Int) {
+                for (slot in 0..11) {
+                    val display = displays.getOrNull(slot) ?: continue
+                    val selected = selectedIndex == selectedBase + slot
+                    wheelPaint.color = if (selected) accentTextColor else inkColor
+                    wheelPaint.textSize = TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        when {
+                            display.length <= 2 -> 15f
+                            display.length <= 4 -> 13f
+                            else -> 11f
+                        },
+                        resources.displayMetrics
+                    )
+                    val angle = Math.toRadians((-90 + slot * 30 + 15).toDouble())
+                    val lx = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
+                    val ly = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
+                    val metrics = wheelPaint.fontMetrics
+                    canvas.drawText(display, lx, ly - (metrics.ascent + metrics.descent) / 2f, wheelPaint)
+                }
             }
+            drawLabels(outerDisplays, (ringSplitPx + radius) / 2f, 12)
+            drawLabels(innerDisplays, (deadRadiusPx + ringSplitPx) / 2f, 0)
             if (editAtCenter) {
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
@@ -11280,7 +11314,7 @@ class SuperKeyboardService : InputMethodService() {
     private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
         dismissAlternativeStrip()
         val metrics = resources.displayMetrics
-        val desiredDiameter = minOf(dp(280), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
+        val desiredDiameter = minOf(dp(300), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
         val anchorScreen = IntArray(2)
         anchor.getLocationOnScreen(anchorScreen)
         val anchorCenterX = anchorScreen[0] + anchor.width / 2
@@ -11289,7 +11323,7 @@ class SuperKeyboardService : InputMethodService() {
             anchorCenterX = anchorCenterX,
             anchorCenterY = anchorCenterY,
             desiredDiameterPx = desiredDiameter,
-            minDiameterPx = dp(96),
+            minDiameterPx = dp(168),
             screenWidthPx = metrics.widthPixels,
             screenHeightPx = metrics.heightPixels,
             marginPx = dp(8)
@@ -11299,19 +11333,45 @@ class SuperKeyboardService : InputMethodService() {
             showAlternativeStrip(anchor, alternatives)
             return
         }
-        val (slots, editAtCenter) = WorkshopGesturePolicy.wheelSlots(
-            alternatives, UnexpectedGestureEngine.EDIT_POPUP_LABEL
-        )
-        val glyphsById = currentAssignableCommands().associate { it.id to it.glyph }
-        val displays = slots.map { value ->
+        val anchorKey = anchor.tag?.toString()
+        if (anchorKey == null || !UnexpectedGestureEngine.hasAlternatives(anchorKey)) {
+            // Tecla de acesso (Ctrl/Fn): a roda dupla é de atalhos/comandos — volta p/ a barra.
+            showAlternativeStrip(anchor, alternatives)
+            return
+        }
+        // Camada externa: as 8 direções efetivas da tecla nas fatias fixas do
+        // mapeamento 8→12 (cardinais 0/3/6/9, diagonais 2/5/8/11; resto vazio).
+        val outerValues = MutableList<String?>(12) { null }
+        for (direction in 0..7) {
+            val value = UnexpectedGestureEngine.customGlyphFor(anchorKey, direction, gestureShortcutOverrides)
+                ?: UnexpectedGestureEngine.specialDirectionKeyCode(anchorKey, direction)
+                    ?.let { RibbonCommandCatalog.encodeKeyValue(it) }
+                ?: UnexpectedGestureEngine.alternativesFor(anchorKey).getOrNull(direction)
+                    ?.takeIf { it.isNotBlank() }
+            if (value != null) {
+                outerValues[WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value
+            }
+        }
+        // Camada interna: os 12 comandos preferidos da Faixa (sentinela de comando).
+        val commands = currentAssignableCommands()
+        val glyphsById = commands.associate { it.id to it.glyph }
+        val innerIds = WorkshopGesturePolicy.wheelInnerCommandIds(commands.map { it.id to it.label })
+        val innerValues = innerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
+        val outerDisplays = outerValues.map { value ->
             value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
         }
+        val innerDisplays = innerIds.map { id -> id?.let { glyphsById[it] } }
+        val deadRadius = placement.radius * 0.26f
+        val ringSplit = placement.radius * 0.60f
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val wheelView = ShortcutWheelView(this).apply {
-            slotValues = slots
-            slotDisplays = displays
-            this.editAtCenter = editAtCenter
-            deadRadiusPx = placement.radius * 0.30f
+            this.outerValues = outerValues
+            this.outerDisplays = outerDisplays
+            this.innerValues = innerValues
+            this.innerDisplays = innerDisplays
+            this.editAtCenter = true
+            deadRadiusPx = deadRadius
+            ringSplitPx = ringSplit
             surfaceColor = when {
                 keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
                 light -> Color.WHITE
@@ -11340,14 +11400,16 @@ class SuperKeyboardService : InputMethodService() {
         }
         activeWheelPopup = popup
         activeWheelView = wheelView
-        activeWheelValues = slots
-        activeWheelEditAtCenter = editAtCenter
+        activeWheelOuterValues = outerValues
+        activeWheelInnerValues = innerValues
         activeWheelCenterX = placement.centerX
         activeWheelCenterY = placement.centerY
-        activeWheelDeadZonePx = placement.radius * 0.30f
+        activeWheelDeadZonePx = deadRadius
+        activeWheelRingSplitPx = ringSplit
+        activeWheelOuterRadiusPx = placement.radius.toFloat()
         activeWheelSelected = -1
         activeAlternativeEditKey = anchor.tag?.toString()
-        activeAlternativeValues = slots.filterNotNull()
+        activeAlternativeValues = outerValues.filterNotNull()
         // Coordenadas relativas à janela do token (nunca coordenadas de tela cruas):
         // origem da janela = posição na tela menos posição na janela da âncora.
         val windowLocation = IntArray(2)
@@ -11364,14 +11426,18 @@ class SuperKeyboardService : InputMethodService() {
         wheelView.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_UP) {
                 val picked = wheelSelectionAt(event.rawX, event.rawY)
-                if (picked >= 0 || picked == -2) {
+                if (picked >= 0 || picked == WorkshopGesturePolicy.WHEEL_CENTER_EDIT) {
                     val pickedKey = activeAlternativeEditKey.orEmpty()
-                    val pickedValues = activeWheelValues
+                    val pickedOuter = activeWheelOuterValues
+                    val pickedInner = activeWheelInnerValues
                     dismissAlternativeStrip()
-                    if (picked == -2) {
-                        openShortcutEditorActivity(pickedKey)
-                    } else {
-                        executeWheelValue(pickedValues.getOrNull(picked), pickedKey)
+                    when {
+                        picked == WorkshopGesturePolicy.WHEEL_CENTER_EDIT ->
+                            openShortcutEditorActivity(pickedKey)
+                        picked in 0..11 ->
+                            executeWheelValue(pickedInner.getOrNull(picked), pickedKey)
+                        else ->
+                            executeWheelValue(pickedOuter.getOrNull(picked - 12), pickedKey)
                     }
                 }
             }
@@ -11382,8 +11448,9 @@ class SuperKeyboardService : InputMethodService() {
     private fun wheelSelectionAt(rawX: Float, rawY: Float): Int {
         val dx = rawX - activeWheelCenterX
         val dy = rawY - activeWheelCenterY
-        val sector = WorkshopGesturePolicy.wheelSectorIndex(dx, dy, activeWheelDeadZonePx)
-        return if (sector == -1 && activeWheelEditAtCenter) -2 else sector
+        return WorkshopGesturePolicy.wheelSelection(
+            dx, dy, activeWheelDeadZonePx, activeWheelRingSplitPx, activeWheelOuterRadiusPx
+        )
     }
 
     private fun updateWheelSelection(rawX: Float, rawY: Float) {
@@ -11559,8 +11626,10 @@ class SuperKeyboardService : InputMethodService() {
         activeWheelPopup?.dismiss()
         activeWheelPopup = null
         activeWheelView = null
-        activeWheelValues = emptyList()
-        activeWheelEditAtCenter = false
+        activeWheelOuterValues = emptyList()
+        activeWheelInnerValues = emptyList()
+        activeWheelRingSplitPx = 0f
+        activeWheelOuterRadiusPx = 0f
         activeWheelSelected = -1
         activeAlternativeViews = emptyList()
         activeAlternativeValues = emptyList()
