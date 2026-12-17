@@ -39,17 +39,32 @@ internal object UnicodeCharacterCatalog {
         val pageCount: Int
     )
 
-    fun load(input: InputStream): List<Entry> {
-        val blockCache = HashMap<String, String>()
-        val scriptCache = HashMap<String, String>()
-        return GZIPInputStream(input).bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.mapNotNull(::parseLine).map { entry ->
-                entry.copy(
-                    block = blockCache.getOrPut(entry.block) { entry.block },
-                    script = scriptCache.getOrPut(entry.script) { entry.script }
-                )
-            }.toList()
+    /**
+     * Lê o arquivo em lotes pequenos. Cada lote pode ser exibido antes de o
+     * restante do catálogo terminar de descompactar e ser analisado.
+     */
+    fun loadBatches(
+        input: InputStream,
+        batchSize: Int = 2048,
+        onBatch: (List<Entry>, Boolean) -> Unit
+    ): Int {
+        val safeBatchSize = batchSize.coerceAtLeast(128)
+        var batch = ArrayList<Entry>(safeBatchSize)
+        var total = 0
+        GZIPInputStream(input).bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { line ->
+                val entry = parseLine(line) ?: return@forEach
+                batch.add(entry)
+                total++
+                if (batch.size >= safeBatchSize) {
+                    onBatch(batch, false)
+                    batch = ArrayList(safeBatchSize)
+                }
+            }
         }
+        if (batch.isNotEmpty()) onBatch(batch, true)
+        else onBatch(emptyList(), true)
+        return total
     }
 
     fun parseLine(line: String): Entry? {

@@ -2045,37 +2045,58 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
-    /** Carrega uma única vez o catálogo oficial Unicode 18.0, sem bloquear o teclado. */
+    /**
+     * Descompacta e publica o Unicode em lotes. A primeira página aparece assim
+     * que o primeiro lote chega; o restante continua sendo carregado em segundo plano.
+     */
     private fun ensureUnicodeCatalogLoaded() {
         if (unicodeCatalogEntries.isNotEmpty() || unicodeCatalogLoading) return
         unicodeCatalogLoading = true
         unicodeCatalogError = null
+        unicodeCatalogEntries = emptyList()
+        unicodeBlockGroups = emptyList()
+        unicodeScriptGroups = emptyList()
         thread(name = "teclado-unicode-catalogo", isDaemon = true) {
+            var batchNumber = 0
             val loaded = runCatching {
-                val entries = assets.open("unicode/unicode-18.0.tsv.gz").use { UnicodeCharacterCatalog.load(it) }
-                Triple(
-                    entries,
-                    UnicodeCharacterCatalog.groupNames(entries, false),
-                    UnicodeCharacterCatalog.groupNames(entries, true)
-                )
-            }
-            Handler(Looper.getMainLooper()).post {
-                unicodeCatalogLoading = false
-                loaded.onSuccess { catalog ->
-                    unicodeCatalogEntries = catalog.first
-                    unicodeBlockGroups = catalog.second
-                    unicodeScriptGroups = catalog.third
-                    if (selectedCharacterCategory == "Carregando…") {
-                        val groups = currentUnicodeGroups()
-                        selectedCharacterCategory = when {
-                            groups.contains("Basic Latin") && !unicodeGroupByScript -> "Basic Latin"
-                            else -> "Todos"
+                assets.open("unicode/unicode-18.0.tsv.gz").use { input ->
+                    UnicodeCharacterCatalog.loadBatches(input, 2048) { batch, finished ->
+                        if (batch.isNotEmpty()) {
+                            batchNumber++
+                            Handler(Looper.getMainLooper()).post {
+                                // Troca a referência de forma atômica; a UI nunca lê a lista
+                                // enquanto o worker está modificando a mesma instância.
+                                unicodeCatalogEntries = unicodeCatalogEntries + batch
+                                unicodeBlockGroups = (unicodeBlockGroups + batch.map { it.block })
+                                    .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+                                unicodeScriptGroups = (unicodeScriptGroups + batch.map { it.script })
+                                    .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
+                                if (selectedCharacterCategory == "Carregando…") {
+                                    selectedCharacterCategory =
+                                        if (!unicodeGroupByScript && unicodeBlockGroups.contains("Basic Latin")) "Basic Latin"
+                                        else "Todos"
+                                }
+                                // Atualiza a tela em intervalos para não reconstruir a grade a cada lote.
+                                if (batchNumber == 1 || batchNumber % 4 == 0) {
+                                    if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+                                }
+                            }
+                        }
+                        if (finished) {
+                            Handler(Looper.getMainLooper()).post {
+                                unicodeCatalogLoading = false
+                                if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+                            }
                         }
                     }
-                }.onFailure { error ->
-                    unicodeCatalogError = error.message ?: "Falha ao carregar o catálogo Unicode."
                 }
-                if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+            }
+            loaded.onFailure { error ->
+                Handler(Looper.getMainLooper()).post {
+                    unicodeCatalogLoading = false
+                    unicodeCatalogError = error.message ?: "Falha ao carregar o catálogo Unicode."
+                    if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+                }
             }
         }
     }
@@ -2467,18 +2488,7 @@ class SuperKeyboardService : InputMethodService() {
                 unicodeGrid.removeAllViews()
                 pagerRow.removeAllViews()
                 when {
-                    unicodeCatalogLoading -> {
-                        resultInfo.text = "Carregando o catálogo Unicode 18.0…"
-                        unicodeGrid.addView(TextView(this).apply {
-                            text = "Preparando todos os alfabetos e símbolos para uso offline."
-                            textSize = 13f
-                            gravity = Gravity.CENTER
-                            setTextColor(panelMutedTextColor)
-                            setPadding(dp(12), dp(24), dp(12), dp(24))
-                        })
-                        return
-                    }
-                    unicodeCatalogError != null -> {
+                    unicodeCatalogError != null && unicodeCatalogEntries.isEmpty() -> {
                         resultInfo.text = "Não foi possível abrir o catálogo."
                         unicodeGrid.addView(TextView(this).apply {
                             text = unicodeCatalogError ?: "Erro desconhecido"
@@ -2495,7 +2505,16 @@ class SuperKeyboardService : InputMethodService() {
                         return
                     }
                     unicodeCatalogEntries.isEmpty() -> {
-                        resultInfo.text = "Catálogo Unicode indisponível."
+                        resultInfo.text = if (unicodeCatalogLoading) "Iniciando carregamento progressivo…"
+                            else "Catálogo Unicode indisponível."
+                        unicodeGrid.addView(TextView(this).apply {
+                            text = if (unicodeCatalogLoading) "Preparando os primeiros caracteres…"
+                                else "Nenhum caractere disponível."
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            setTextColor(panelMutedTextColor)
+                            setPadding(dp(12), dp(20), dp(12), dp(20))
+                        })
                         return
                     }
                 }
@@ -2507,9 +2526,15 @@ class SuperKeyboardService : InputMethodService() {
                     unicodeSearchQuery,
                     unicodePageIndex
                 )
-                resultInfo.text = "%,d caracteres · página %,d de %,d".format(
-                    Locale.ROOT, page.total, page.pageIndex + 1, page.pageCount
-                )
+                resultInfo.text = if (unicodeCatalogLoading) {
+                    "%,d carregados · exibindo página %,d de %,d · carregando mais…".format(
+                        Locale.ROOT, unicodeCatalogEntries.size, page.pageIndex + 1, page.pageCount
+                    )
+                } else {
+                    "%,d caracteres · página %,d de %,d".format(
+                        Locale.ROOT, page.total, page.pageIndex + 1, page.pageCount
+                    )
+                }
                 if (page.entries.isEmpty()) {
                     unicodeGrid.addView(TextView(this).apply {
                         text = "Nenhum caractere encontrado. Tente outro nome ou código Unicode."
