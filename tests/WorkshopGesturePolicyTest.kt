@@ -9,6 +9,7 @@ class WorkshopGesturePolicyTest {
         assertEquals(430, WorkshopGesturePolicy.DEFAULT_LONG_PRESS_MS)
         assertEquals(65, WorkshopGesturePolicy.DEFAULT_SWIPE_DISTANCE_DP)
         assertEquals(12, WorkshopGesturePolicy.DEFAULT_CURSOR_STEP_DP)
+        assertEquals("roda", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE)
     }
 
     @Test
