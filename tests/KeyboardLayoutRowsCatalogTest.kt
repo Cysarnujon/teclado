@@ -206,13 +206,29 @@ class KeyboardLayoutRowsCatalogTest {
     fun shortGlyphsForNamedCommands() {
         assertEquals("B", RibbonCommandCatalog.shortGlyphFor("Negrito"))
         assertEquals("I", RibbonCommandCatalog.shortGlyphFor("Itálico"))
-        assertEquals("S", RibbonCommandCatalog.shortGlyphFor("Sublinhado"))
+        assertEquals("U", RibbonCommandCatalog.shortGlyphFor("Sublinhado"))
         assertEquals("S\u0336", RibbonCommandCatalog.shortGlyphFor("Tachado"))
         assertEquals("A", RibbonCommandCatalog.shortGlyphFor("🅰 Cor da letra"))
         assertEquals("A", RibbonCommandCatalog.shortGlyphFor("🅰 Cor de fundo"))
-        assertEquals("LE", RibbonCommandCatalog.shortGlyphFor("Limpar estilo"))
-        assertEquals("C", RibbonCommandCatalog.shortGlyphFor("Copiar"))
+        assertEquals("×", RibbonCommandCatalog.shortGlyphFor("Limpar estilo"))
+        assertEquals("📋", RibbonCommandCatalog.shortGlyphFor("Copiar"))
+        assertEquals("📋", RibbonCommandCatalog.shortGlyphFor("📋 Copiados"))
+        assertEquals("📄", RibbonCommandCatalog.shortGlyphFor("Colar"))
+        assertEquals("✂️", RibbonCommandCatalog.shortGlyphFor("Recortar"))
+        assertEquals("↩", RibbonCommandCatalog.shortGlyphFor("Desfazer"))
+        assertEquals("↪", RibbonCommandCatalog.shortGlyphFor("Refazer"))
+        assertEquals("☑", RibbonCommandCatalog.shortGlyphFor("Selecionar Tudo"))
+        assertEquals("🔍", RibbonCommandCatalog.shortGlyphFor("Localizar / substituir"))
         assertEquals("•", RibbonCommandCatalog.shortGlyphFor("   "))
+        // Direção com comando: glifo efetivo é o ícone, não o rótulo nem o sentinela.
+        val copyId = RibbonCommandCatalog.commandId("texto", "Transferência e área de transferência", "📋 Copiar")
+        assertEquals(
+            "📋",
+            RibbonCommandCatalog.displayGlyphForValue(
+                RibbonCommandCatalog.encodeCommandValue(copyId),
+                mapOf(copyId to RibbonCommandCatalog.shortGlyphFor("📋 Copiar"))
+            )
+        )
         // IDs diferem por grupo mesmo com o mesmo rótulo.
         assertEquals(
             false,

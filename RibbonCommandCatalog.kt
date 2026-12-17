@@ -215,9 +215,21 @@ internal object RibbonCommandCatalog {
     fun shortGlyphFor(label: String): String {
         val cleaned = label.dropWhile { !it.isLetterOrDigit() }.trim()
         return when {
+            cleaned.startsWith("Copiados") -> "📋"
+            cleaned.startsWith("Copiar") -> "📋"
+            cleaned.startsWith("Colar") -> "📄"
+            cleaned.startsWith("Recortar") -> "✂️"
+            cleaned.startsWith("Desfazer") -> "↩"
+            cleaned.startsWith("Refazer") -> "↪"
+            cleaned.startsWith("Selecionar") -> "☑"
+            cleaned.startsWith("Localizar") -> "🔍"
+            cleaned.startsWith("Voz") -> "🎤"
+            cleaned.startsWith("Traduzir") -> "🌐"
+            cleaned == "IA" || cleaned.startsWith("IA ") -> "✨"
+            cleaned.startsWith("Limpar") -> "×"
             cleaned.startsWith("Negrito") -> "B"
             cleaned.startsWith("Itálico") -> "I"
-            cleaned.startsWith("Sublinhado") -> "S"
+            cleaned.startsWith("Sublinhado") -> "U"
             cleaned.startsWith("Tachado") || cleaned.startsWith("Riscado") -> "S\u0336"
             cleaned.contains("Cor da letra") || cleaned.contains("Cor de fundo") ||
                 cleaned.startsWith("Realce") -> "A"
