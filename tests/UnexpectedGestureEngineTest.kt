@@ -45,8 +45,8 @@ class UnexpectedGestureEngineTest {
         assertEquals("Ƒ", UnexpectedGestureEngine.resolve("F", 0f, 0f, 0f, -50f, 20f))
         assertEquals("µ", UnexpectedGestureEngine.resolve("m", 0f, 0f, 0f, -50f, 20f))
         assertEquals("ɱ", UnexpectedGestureEngine.resolve("m", 0f, 0f, 50f, 0f, 20f))
-        assertEquals("¶", UnexpectedGestureEngine.resolve("p", 0f, 0f, 0f, -50f, 20f))
-        assertEquals("ƥ", UnexpectedGestureEngine.resolve("p", 0f, 0f, 50f, -50f, 20f))
+        assertEquals("ƥ", UnexpectedGestureEngine.resolve("p", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ṗ", UnexpectedGestureEngine.resolve("p", 0f, 0f, 50f, -50f, 20f))
         assertEquals("¿", UnexpectedGestureEngine.resolve("q", 0f, 0f, 0f, -50f, 20f))
         assertEquals("ɋ", UnexpectedGestureEngine.resolve("q", 0f, 0f, 50f, -50f, 20f))
         assertEquals("ŧ", UnexpectedGestureEngine.resolve("t", 0f, 0f, 0f, -50f, 20f))
@@ -91,18 +91,20 @@ class UnexpectedGestureEngineTest {
     }
 
     @Test fun cornerGlyphsOnlyIncludeDirectionsWithAlternatives() {
-        assertEquals(listOf(0 to "ƒ"), UnexpectedGestureEngine.cornerGlyphsFor("f"))
-        assertEquals(
-            listOf(0 to "ç", 1 to "Ç", 2 to "ć", 3 to "ĉ", 4 to "ċ", 5 to "č"),
-            UnexpectedGestureEngine.cornerGlyphsFor("c")
-        )
-        assertEquals(listOf(0 to "ķ"), UnexpectedGestureEngine.cornerGlyphsFor("k"))
+        // Mapa completo: as 8 direções de toda tecla do substrato.
+        assertEquals(8, UnexpectedGestureEngine.cornerGlyphsFor("f").size)
+        assertEquals(0 to "ƒ", UnexpectedGestureEngine.cornerGlyphsFor("f").first())
+        assertEquals(8, UnexpectedGestureEngine.cornerGlyphsFor("c").size)
+        assertEquals(0 to "ç", UnexpectedGestureEngine.cornerGlyphsFor("c").first())
+        assertEquals(8, UnexpectedGestureEngine.cornerGlyphsFor("k").size)
+        assertEquals(0 to "ķ", UnexpectedGestureEngine.cornerGlyphsFor("k").first())
     }
 
     @Test fun cornerGlyphsRespectCaseAndEmptyWithoutMap() {
         assertEquals(0 to "Á", UnexpectedGestureEngine.cornerGlyphsFor("A").first())
         assertEquals(8, UnexpectedGestureEngine.cornerGlyphsFor("E").size)
-        assertEquals(listOf(0 to "Ƒ"), UnexpectedGestureEngine.cornerGlyphsFor("F"))
+        assertEquals(0 to "Ƒ", UnexpectedGestureEngine.cornerGlyphsFor("F").first())
+        assertEquals(8, UnexpectedGestureEngine.cornerGlyphsFor("F").size)
         listOf(" ", "?123", "ESPAÇO", "á", "⌫").forEach { key ->
             assertEquals("sem mapa p/ '$key'", emptyList<Pair<Int, String>>(), UnexpectedGestureEngine.cornerGlyphsFor(key))
         }
@@ -149,12 +151,12 @@ class UnexpectedGestureEngineTest {
         assertEquals("TR", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, -50f, 20f, overrides))
         assertEquals("BL", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, -50f, 50f, 20f, overrides))
         assertEquals("BR", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 50f, 20f, overrides))
-        // Cardinal continua só o mapa (ƒ em cima; nulo nas demais bordas do "f")
+        // Cardinal direita segue o mapa (em vez de nulo, o 3º glifo do "f").
         assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, overrides))
-        assertNull(UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 0f, 20f, overrides))
+        assertEquals("f\u0301", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 0f, 20f, overrides))
         // Sem override, comportamento atual intacto
         assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, emptyMap()))
-        assertNull(UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, -50f, 20f, emptyMap()))
+        assertEquals("ḟ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, -50f, 20f, emptyMap()))
     }
 
     @Test fun effectiveGlyphsAndAlternativesApplyCustomCorners() {
@@ -172,7 +174,10 @@ class UnexpectedGestureEngineTest {
         assertEquals(8, alternatives.size)
         assertEquals("★", alternatives.last())
         assertEquals(false, alternatives.contains("ā"))
-        assertEquals(listOf("ƒ", "»"), UnexpectedGestureEngine.effectiveAlternatives("f", overrides))
+        val fAlternatives = UnexpectedGestureEngine.effectiveAlternatives("f", overrides)
+        assertEquals(8, fAlternatives.size)
+        assertEquals("ƒ", fAlternatives.first())
+        assertEquals("»", fAlternatives[1])
     }
 
     @Test fun cornerOverridesRoundTripThroughCodec() {
@@ -240,7 +245,7 @@ class UnexpectedGestureEngineTest {
         // Esparsa: override em direção sem default (direita do "f") também vale.
         val sparse = mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
         assertEquals("→f", UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, sparse, uppercaseResult = false))
-        assertNull(UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
+        assertEquals("f\u0301", UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
     }
 
     @Test fun emptyCardinalFallsBackToDefaultAndOverrideIsVerbatim() {
@@ -265,15 +270,20 @@ class UnexpectedGestureEngineTest {
         val fGlyphs = UnexpectedGestureEngine.effectiveGlyphs(
             "f", mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
         ).toMap()
-        assertEquals(mapOf(0 to "ƒ", 2 to "→f"), fGlyphs)
+        assertEquals(8, fGlyphs.size)
+        assertEquals("ƒ", fGlyphs[0])
+        assertEquals("→f", fGlyphs[2])
 
         val alternatives = UnexpectedGestureEngine.effectiveGestureAlternatives("a", overrides)
         assertEquals(8, alternatives.size)
         assertEquals("↑!", alternatives.first())
         assertEquals("↖!", alternatives.last())
-        assertEquals(listOf("ƒ", "→f"), UnexpectedGestureEngine.effectiveGestureAlternatives(
+        val fAlternatives = UnexpectedGestureEngine.effectiveGestureAlternatives(
             "f", mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
-        ))
+        )
+        assertEquals(8, fAlternatives.size)
+        assertEquals("ƒ", fAlternatives.first())
+        assertEquals("→f", fAlternatives[2])
     }
 
     @Test fun longPressOverridesRoundTripThroughCodec() {
@@ -336,17 +346,20 @@ class UnexpectedGestureEngineTest {
 
     @Test fun digitDefaultsAreConsistentAcrossGestureDrawingAndLongPress() {
         assertEquals(
-            listOf(0 to "!", 1 to "¹", 3 to "ª"),
+            listOf(
+                0 to "!", 1 to "¹", 2 to "₁", 3 to "⅒",
+                4 to "①", 5 to "⑴", 6 to "１", 7 to "Ⅰ"
+            ),
             UnexpectedGestureEngine.cornerGlyphsFor("1")
         )
         assertEquals("!", UnexpectedGestureEngine.resolveGestureValue("1", 0f, 0f, 0f, -50f, 20f, emptyMap(), uppercaseResult = false))
         assertEquals(
-            listOf("!", "¹", "ª"),
+            listOf("!", "¹", "₁", "⅒", "①", "⑴", "１", "Ⅰ"),
             UnexpectedGestureEngine.longPressAlternativesFor("1", emptyMap(), emptyMap())
         )
         val zeroLongPress = UnexpectedGestureEngine.longPressAlternativesFor("0", emptyMap(), emptyMap())
         assertEquals(")", zeroLongPress.first())
-        assertEquals(true, zeroLongPress.containsAll(listOf("°", "º")))
+        assertEquals(listOf("⁰", "₀", "↉", "⓪", "⑽", "０", "Ⅹ"), zeroLongPress.drop(1))
         ('0'..'9').forEach { digit ->
             val key = digit.toString()
             assertEquals("dígito $key sem mapa", true, UnexpectedGestureEngine.hasAlternatives(key))
@@ -359,23 +372,48 @@ class UnexpectedGestureEngineTest {
     }
 
     @Test fun symbolDefaultsMatchGestureDrawingAndLongPress() {
-        assertEquals("?", UnexpectedGestureEngine.resolveGestureValue(".", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
+        assertEquals("⸱", UnexpectedGestureEngine.resolveGestureValue(".", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
         assertEquals(
-            setOf("…", ",", "?", "!"),
+            setOf("…", "⋯", "⸱", "。", "…́", "⁚", "⸳", "、"),
             UnexpectedGestureEngine.longPressAlternativesFor(".", emptyMap(), emptyMap()).toSet()
         )
         assertEquals(
-            setOf(";", ":", "(", ")", "\""),
+            setOf("‹", ":", ",́", ";", "›", "⸴", "،", "⸲"),
             UnexpectedGestureEngine.longPressAlternativesFor(",", emptyMap(), emptyMap()).toSet()
         )
         assertEquals(
-            setOf("¿", "‽"),
+            setOf("⸮", "⁇", "⍰", "？", "﹖", "⁈", "‽", "⸘"),
             UnexpectedGestureEngine.longPressAlternativesFor("?", emptyMap(), emptyMap()).toSet()
         )
         assertEquals(
-            setOf("¡", "‼"),
+            setOf("¡", "‼", "⁉", "！", "﹗", "❗", "❕", "⚠"),
             UnexpectedGestureEngine.longPressAlternativesFor("!", emptyMap(), emptyMap()).toSet()
         )
+    }
+
+    @Test fun defaultMapIsCompleteAndDisjointAcrossKeys() {
+        // Substrato: letras (as 2 caixas), dígitos e todos os símbolos do mapa.
+        val substrate = mutableListOf<String>()
+        ('a'..'z').forEach { substrate += it.toString(); substrate += it.uppercaseChar().toString() }
+        ('0'..'9').forEach { substrate += it.toString() }
+        substrate += listOf(
+            ".", ",", "?", "!", "@", "#", "$", "_", "&", "-", "+", "(", ")", "/", "\\", "|",
+            "•", "√", "π", "÷", "×", "¶", "∆", "£", "¢", "€", "¥", "^", "°", "=", "{", "}",
+            "[", "]", "%", "©", "®", "™", "✓", "~", "`", "\"", "'", ":", ";", "*", "−", "º", "ª"
+        )
+        val glyphOwner = mutableMapOf<String, String>()
+        substrate.forEach { key ->
+            val alternatives = UnexpectedGestureEngine.alternativesFor(key)
+            assertEquals("8 direções p/ $key", 8, alternatives.size)
+            assertEquals("sem vazios p/ $key", true, alternatives.none { it.isBlank() })
+            assertEquals("sem repetição interna p/ $key", alternatives.size, alternatives.toSet().size)
+            alternatives.forEach { glyph ->
+                // Mesma letra em outra caixa é a mesma família (base); entre
+                // bases distintas, nenhum glifo pode se repetir.
+                val previous = glyphOwner.putIfAbsent(glyph.lowercase(), key.lowercase())
+                assertEquals("glifo $glyph repetido: $previous x ${key.lowercase()}", null, previous?.takeIf { it != key.lowercase() })
+            }
+        }
     }
 
     @Test fun overridesWinOnDigitAndSymbolAndAccessKeysStayEmpty() {

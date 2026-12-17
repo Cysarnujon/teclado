@@ -227,12 +227,18 @@ internal object RibbonCommandCatalog {
             cleaned.startsWith("Traduzir") -> "🌐"
             cleaned == "IA" || cleaned.startsWith("IA ") -> "✨"
             cleaned.startsWith("Limpar") -> "×"
+            cleaned.startsWith("Salvar") -> "💾"
+            cleaned.startsWith("Imprimir") -> "🖨"
+            cleaned.startsWith("Novo") -> "＋"
+            cleaned.startsWith("Abrir") -> "📂"
+            cleaned.startsWith("Fechar") -> "✕"
             cleaned.startsWith("Negrito") -> "B"
             cleaned.startsWith("Itálico") -> "I"
             cleaned.startsWith("Sublinhado") -> "U"
             cleaned.startsWith("Tachado") || cleaned.startsWith("Riscado") -> "S\u0336"
-            cleaned.contains("Cor da letra") || cleaned.contains("Cor de fundo") ||
-                cleaned.startsWith("Realce") -> "A"
+            cleaned.contains("Cor da letra") -> "A"
+            cleaned.contains("Cor de fundo") -> "◼"
+            cleaned.startsWith("Realce") -> "🖍"
             cleaned.isBlank() -> "•"
             else -> cleaned.split(Regex("\\s+"))
                 .filter { it.isNotEmpty() }

@@ -6,6 +6,9 @@ internal object WorkshopGesturePolicy {
     const val DEFAULT_SWIPE_DISTANCE_DP = 65
     const val DEFAULT_CURSOR_STEP_DP = 12
 
+    /** Estilo padrão do popup ao segurar a tecla (quem já escolheu mantém a chave salva). */
+    const val DEFAULT_GESTURE_POPUP_STYLE = "roda"
+
     fun longPressMillis(value: Int): Int = value.coerceIn(250, 1000)
     fun swipeDistanceDp(value: Int): Int = value.coerceIn(30, 150)
     fun cursorStepDp(value: Int): Int = value.coerceIn(6, 30)

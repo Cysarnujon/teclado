@@ -274,7 +274,7 @@ class SuperKeyboardService : InputMethodService() {
     private var activeWheelCenterY = 0
     private var activeWheelDeadZonePx = 0f
     private var activeWheelSelected = -1
-    private var gesturePopupStyle = "barra"
+    private var gesturePopupStyle = WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
     private var activeAlternativeViews: List<TextView> = emptyList()
     private var activeAlternativeValues: List<String> = emptyList()
     private var activeAlternativeBounds: List<RectF> = emptyList()
@@ -426,7 +426,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
-        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", "barra") ?: "barra"
+        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         prefs.getStringSet("learned_bigrams_pt", emptySet())?.forEach { entry ->
             val parts = entry.split("|", limit = 2)
@@ -1017,7 +1017,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
-        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", "barra") ?: "barra"
+        gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
         learnedWords.clear()
         prefs.getStringSet("learned_words_pt", emptySet())?.forEach { learnedWords[it] = 1 }
         learnedNextWords.clear()
