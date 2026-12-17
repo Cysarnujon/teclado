@@ -53,14 +53,27 @@ internal object UnicodeCharacterCatalog {
     fun loadBatches(
         input: InputStream,
         batchSize: Int = 2048,
+        retainNames: Boolean = true,
         onBatch: (List<Entry>, Boolean) -> Unit
     ): Int {
         val safeBatchSize = batchSize.coerceAtLeast(128)
         var batch = ArrayList<Entry>(safeBatchSize)
         var total = 0
+        // Bloco/escrita/categoria se repetem centenas de milhares de vezes:
+        // compartilhar as mesmas instâncias evita estourar a memória do IME.
+        val interned = HashMap<String, String>()
+        fun intern(value: String): String = interned.getOrPut(value) { value }
         GZIPInputStream(input).bufferedReader(Charsets.UTF_8).useLines { lines ->
             lines.forEach { line ->
-                val entry = parseLine(line) ?: return@forEach
+                val parsed = parseLine(line) ?: return@forEach
+                // Sem retainNames, o nome (a maior string de cada registro) não fica
+                // residente; a grade usa o glifo e o código U+XXXX.
+                val entry = parsed.copy(
+                    name = if (retainNames) parsed.name else "",
+                    generalCategory = intern(parsed.generalCategory),
+                    block = intern(parsed.block),
+                    script = intern(parsed.script)
+                )
                 batch.add(entry)
                 total++
                 if (batch.size >= safeBatchSize) {

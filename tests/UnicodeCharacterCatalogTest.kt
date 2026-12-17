@@ -5,6 +5,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 
 class UnicodeCharacterCatalogTest {
     @Test fun parsesUnicodeRecordAndBuildsGlyph() {
@@ -68,5 +71,25 @@ class UnicodeCharacterCatalogTest {
         // Iniciais acentuadas das categorias antigas caem na letra sem acento.
         assertEquals("A", UnicodeCharacterCatalog.categoryInitial("Árabes"))
         assertEquals("#", UnicodeCharacterCatalog.categoryInitial("★ Favoritos"))
+    }
+
+    @Test fun loadsBatchesInterningGroupsAndDroppingNamesWhenRequested() {
+        val tsv = listOf(
+            "0041\tLATIN CAPITAL LETTER A\tLu\tBasic Latin\tLatin",
+            "0042\tLATIN CAPITAL LETTER B\tLu\tBasic Latin\tLatin"
+        ).joinToString("\n")
+        val compressed = ByteArrayOutputStream().also { bytes ->
+            GZIPOutputStream(bytes).use { it.write(tsv.toByteArray(Charsets.UTF_8)) }
+        }.toByteArray()
+        val loaded = mutableListOf<UnicodeCharacterCatalog.Entry>()
+        val total = UnicodeCharacterCatalog.loadBatches(
+            ByteArrayInputStream(compressed), batchSize = 128, retainNames = false
+        ) { batch, _ -> loaded.addAll(batch) }
+        assertEquals(2, total)
+        assertEquals(listOf("", ""), loaded.map { it.name })
+        // Mesma instância para bloco/escrita/categoria repetidos (economia de memória).
+        assertTrue(loaded[0].block === loaded[1].block)
+        assertTrue(loaded[0].script === loaded[1].script)
+        assertTrue(loaded[0].generalCategory === loaded[1].generalCategory)
     }
 }

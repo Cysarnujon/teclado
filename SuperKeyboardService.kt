@@ -2073,9 +2073,11 @@ class SuperKeyboardService : InputMethodService() {
         // concatenando/sortendo centenas de milhares de itens antes de desenhar.
         thread(name = "teclado-unicode-catalogo", isDaemon = true) {
             val result = runCatching {
-                val entries = ArrayList<UnicodeCharacterCatalog.Entry>(180_000)
+                val entries = ArrayList<UnicodeCharacterCatalog.Entry>(320_000)
                 assets.open("unicode/unicode-18.0.tsv.gz").use { input ->
-                    UnicodeCharacterCatalog.loadBatches(input, 8192) { batch, _ ->
+                    // Sem os nomes residentes: são 310 mil registros e o processo
+                    // do IME tem heap limitado (era a causa do "catálogo indisponível").
+                    UnicodeCharacterCatalog.loadBatches(input, 8192, retainNames = false) { batch, _ ->
                         if (batch.isNotEmpty()) entries.addAll(batch)
                     }
                 }
@@ -2108,7 +2110,9 @@ class SuperKeyboardService : InputMethodService() {
                     if (emojiPanelActive && characterCollection in setOf("Unicode", "Símbolos")) renderKeyboardKeys()
                 }.onFailure { error ->
                     unicodeCatalogLoading = false
-                    unicodeCatalogError = error.message ?: error.javaClass.simpleName
+                    android.util.Log.e("TecladoUnicode", "Falha ao carregar catálogo Unicode", error)
+                    unicodeCatalogError = error.javaClass.simpleName +
+                        (error.message?.let { ": $it" } ?: "")
                     if (emojiPanelActive && characterCollection in setOf("Unicode", "Símbolos")) renderKeyboardKeys()
                 }
             }
@@ -2577,7 +2581,8 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     symbolCategoryGroup != "Antigas" && unicodeCatalogError != null -> {
                         categoryList.addView(TextView(this).apply {
-                            text = "Não foi possível carregar o catálogo Unicode."
+                            text = "Não foi possível carregar o catálogo Unicode.\n" +
+                                (unicodeCatalogError ?: "")
                             textSize = 12f
                             setTextColor(panelMutedTextColor)
                             gravity = Gravity.CENTER
@@ -2854,7 +2859,8 @@ class SuperKeyboardService : InputMethodService() {
                 text = when {
                     isUnicodeCategory && unicodeCatalogLoading -> "Carregando catálogo Unicode…"
                     isUnicodeCategory && unicodeCatalogError != null ->
-                        "Não foi possível carregar o catálogo Unicode. Toque na categoria acima para tentar novamente."
+                        "Não foi possível carregar o catálogo Unicode. Toque na categoria acima para tentar novamente.\n" +
+                            (unicodeCatalogError ?: "")
                     isUnicodeCategory -> "Nenhum caractere nesta categoria."
                     characterCollection == "★ Favoritos" ->
                         "Toque e segure um caractere para adicioná-lo aos favoritos."
@@ -2867,7 +2873,12 @@ class SuperKeyboardService : InputMethodService() {
         // mas o toque continua inserindo o caractere real.
         val displayItems: List<Triple<String, String, String>> = if (isUnicodeCategory) {
             unicodeMatches.map { entry ->
-                Triple(entry.displayGlyph, entry.value, "${entry.name}, U+${entry.hex}")
+                Triple(
+                    entry.displayGlyph,
+                    entry.value,
+                    if (entry.name.isNotBlank()) "${entry.name}, U+${entry.hex}"
+                    else "U+${entry.hex}, ${entry.block}"
+                )
             }
         } else {
             chars.map { Triple(it, it, it) }
