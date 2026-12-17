@@ -2188,7 +2188,18 @@ class SuperKeyboardService : InputMethodService() {
             "Letras circuladas e quadradas" to "Ⓐ Ⓑ Ⓒ Ⓓ Ⓔ Ⓕ Ⓖ Ⓗ Ⓘ Ⓙ Ⓚ Ⓛ Ⓜ Ⓝ Ⓞ Ⓟ Ⓠ Ⓡ Ⓢ Ⓣ Ⓤ Ⓥ Ⓦ Ⓧ Ⓨ Ⓩ ⓐ ⓑ ⓒ ⓓ ⓔ ⓕ ⓖ ⓗ ⓘ ⓙ ⓚ ⓛ ⓜ ⓝ ⓞ ⓟ ⓠ ⓡ ⓢ ⓣ ⓤ ⓥ ⓦ ⓧ ⓨ ⓩ",
             "Setas e direção extra" to "⇖ ⇗ ⇘ ⇙ ⇚ ⇛ ⇜ ⇝ ⇞ ⇟ ⇠ ⇡ ⇢ ⇣ ⇤ ⇥ ⇦ ⇧ ⇨ ⇩ ⇪ ⬅ ⬆ ⬇ ⬈ ⬉ ⬊ ⬋ ⬌ ⬍ ⬎ ⬏ ⬐ ⬑",
             "Símbolos de aviso" to "⚠ ⛔ 🚫 ⛐ ☢ ☣ ⚕ ⚖ ⚒ ⚙ ⚓ ⛭ ⛨ ⛑ ⛏ ⛓ ⛒",
-            "Frações adicionais" to "⅐ ⅑ ⅒ ⅟ ↉ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞"
+            "Frações adicionais" to "⅐ ⅑ ⅒ ⅟ ↉ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞",
+            "Cuneiformes — bloco Unicode" to buildString { for (codePoint in 73728..74751) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') }; for (codePoint in 74752..74879) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Egípcios — extensão A" to buildString { for (codePoint in 78944..82943) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Fenícios — bloco Unicode" to buildString { for (codePoint in 67840..67871) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Persas antigos — bloco Unicode" to buildString { for (codePoint in 66464..66527) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Números maias — bloco Unicode" to buildString { for (codePoint in 119520..119551) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Alquímicos — bloco Unicode" to buildString { for (codePoint in 128768..128895) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Algarismos romanos — bloco Unicode" to buildString { for (codePoint in 8544..8584) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Gregos politônicos — bloco Unicode" to buildString { for (codePoint in 7936..8191) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "IPA — extensões Unicode" to buildString { for (codePoint in 592..687) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') }; for (codePoint in 7424..7551) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') }; for (codePoint in 7552..7615) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Runas — bloco Unicode" to buildString { for (codePoint in 5792..5887) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } },
+            "Operadores matemáticos — bloco Unicode" to buildString { for (codePoint in 8704..8959) if (Character.isDefined(codePoint)) { append(String(Character.toChars(codePoint))); append(' ') } }
         )
         val elementCategories = linkedMapOf(
             "Formas" to "○ ● ◯ ◉ ◎ ◌ ◍ ◐ ◑ ◒ ◓ ◔ ◕ □ ■ ▢ ▣ ▤ ▥ ▦ ▧ ▨ ▩ ▪ ▫ ▬ ▲ △ ▴ ▵ ▼ ▽ ▾ ▿ ▶ ▷ ▸ ▹ ◀ ◁ ◂ ◃ ◆ ◇ ◈ ◊ ⬟ ⬠ ⬡ ⬢ ⬣",
