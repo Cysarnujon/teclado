@@ -2809,6 +2809,21 @@ class SuperKeyboardService : InputMethodService() {
     private fun isAcceptableBundledWord(word: String): Boolean =
         bundledPortugueseAcceptable?.contains(word.lowercase(Locale.ROOT)) == true
 
+    /**
+     * Candidato exibível: existe de fato no dicionário PT-BR (núcleo ou lista
+     * embutida, qualquer nível), no mapa de correções, ou é pessoal/aprendida.
+     * Barra variantes inventadas pelo corretor do sistema ("nâo", "estâ").
+     */
+    private fun isKnownSuggestion(candidate: String): Boolean {
+        val low = candidate.lowercase(Locale.ROOT)
+        val corrections = TypingLanguageCatalog.correctionsFor(keyboardLanguage)
+        if (corrections.containsKey(low)) return true
+        if (corrections.values.any { it.equals(candidate, ignoreCase = true) }) return true
+        if (foldedCoreDictionaryWords().any { it.first.equals(candidate, ignoreCase = true) }) return true
+        val folded = foldWord(low)
+        return bundledByFoldIndex()[folded]?.any { it.equals(candidate, ignoreCase = true) } == true
+    }
+
     // Núcleo curado + pessoal/aprendido: a correção por distância usa só ele
     // (rápida e sem ruído); o dicionário grande alimenta validade, acentos e
     // sugestões de prefixo.
@@ -2845,7 +2860,10 @@ class SuperKeyboardService : InputMethodService() {
             .forEach { result.add(matchWordCase(word, it.first)) }
         // Índice O(1) do dicionário grande: nada de varrer 50k por tecla.
         byFold[folded]?.forEach { result.add(matchWordCase(word, it)) }
-        if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
+        // Corretor do sistema só entra se for palavra conhecida do PT-BR
+        // (nada de variantes inventadas "nâo"/"estâ").
+        if (systemSpellWord == low) systemSpellSuggestions.filter { isKnownSuggestion(it) }
+            .forEach { result.add(matchWordCase(word, it)) }
         // Prefixo com teto de coleta: não materializa o dicionário inteiro antes
         // do ranking (o índice guarda as formas mais frequentes primeiro).
         val prefixMatches = linkedSetOf<String>()
@@ -2877,8 +2895,8 @@ class SuperKeyboardService : InputMethodService() {
                     .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
                 .take(6).forEach { result.add(matchWordCase(word, it.first)) }
         }
-        // Nunca sugerir a própria palavra digitada (ruído) e limitar a lista.
-        return result.filter { !it.equals(word, ignoreCase = true) }.take(12)
+        // Nunca sugerir a própria palavra digitada e só formas conhecidas.
+        return result.filter { !it.equals(word, ignoreCase = true) && isKnownSuggestion(it) }.take(12)
     }
 
     private fun confidentCorrection(
@@ -3164,7 +3182,7 @@ class SuperKeyboardService : InputMethodService() {
             val best = bestCorrection(flaggedWord)
             val warningLabel = if (best != null && best != flaggedWord) "⚠ " + flaggedWord + " → " + best else "⚠ " + flaggedWord
             val warning = makeBarBtn(warningLabel, suggestionAccent) {
-                showWordCorrections(flaggedWord, word.isBlank())
+                showWordCorrections(flaggedWord)
             }.apply {
                 setOnLongClickListener {
                     personalWords.add(flaggedWord)
@@ -3183,13 +3201,25 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         if (word.isBlank() && choices.isEmpty()) langFallback.take(6).forEach { choices.add(it) }
+        // Palavra já completada com espaço: se o chip é correção dela, o toque
+        // substitui palavra+espaço antes do cursor em vez de anexar (bug "vvocê").
+        val completedPool = if (word.isBlank() && completedWord.isNotBlank()) candidatesFor(completedWord) else emptyList()
         // A faixa permanece visível mesmo sem palavras sugeridas.
         candidateScroll.visibility = View.VISIBLE
         choices.take(6).forEach { candidate ->
             val isCorrection = word.isNotBlank() &&
                 confidentCorrection(rawWord, candidate, knownCandidate = candidate in candidatePool)
+            val completedCorrection = word.isBlank() && completedPool.any { it.equals(candidate, true) }
             val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && (keyboardTheme == "Claro" || keyboardTheme == "CinzaEscuro")) Color.WHITE else suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
+                if (completedCorrection) {
+                    if (replaceWordBeforeCursor(completedWord, candidate)) {
+                        learnWord(candidate)
+                        correctionCache.remove(completedWord.lowercase(locale))
+                    }
+                    updateSuggestions()
+                    return@makeBarBtn
+                }
                 val previousWord = previous
                 connection.beginBatchEdit()
                 try {
@@ -3211,7 +3241,30 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
-    private fun showWordCorrections(word: String, completedWithSpace: Boolean) {
+    /**
+     * Troca a palavra (mais o espaço, se já digitado) antes do cursor por
+     * [chosen], atomicamente e pelo tamanho REAL do texto — sem depender do
+     * estado do render, que pode estar desatualizado (bug "vvocê").
+     * Retorna false (sem alterar nada) se o texto antes do cursor não for [word].
+     */
+    private fun replaceWordBeforeCursor(word: String, chosen: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(word.length + 1, 0)?.toString().orEmpty()
+        val hasSpace = before.endsWith(" ")
+        val typed = if (hasSpace) before.dropLast(1) else before
+        if (typed.isEmpty() || !typed.equals(word, ignoreCase = true)) return false
+        ic.beginBatchEdit()
+        try {
+            ic.deleteSurroundingText(typed.length + if (hasSpace) 1 else 0, 0)
+            ic.commitText(chosen, 1)
+            if (hasSpace) ic.commitText(" ", 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        return true
+    }
+
+    private fun showWordCorrections(word: String) {
         val normalized = word.lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
         val options = linkedSetOf<String>()
         if (systemSpellWord == normalized) {
@@ -3220,22 +3273,22 @@ class SuperKeyboardService : InputMethodService() {
         TypingLanguageCatalog.correctionsFor(keyboardLanguage)[normalized]?.let { options.add(matchWordCase(word, it)) }
         bestCorrection(word)?.let { if (!it.equals(word, true)) options.add(it) }
         candidatesFor(word).filter { !it.equals(word, true) }.forEach { options.add(it) }
-        if (options.isEmpty()) {
+        // Só palavras conhecidas (dicionário/mapa/aprendidas/pessoais): nada de
+        // variantes inventadas pelo corretor do sistema ("nâo", "estâ"...).
+        val known = options.filter { isKnownSuggestion(it) }
+        if (known.isEmpty()) {
             Toast.makeText(this, "Não encontrei uma correção segura para essa palavra.", Toast.LENGTH_SHORT).show()
             return
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Corrigir “$word”")
-            .setItems(options.toTypedArray()) { _, index ->
-                val ic = currentInputConnection ?: return@setItems
-                val chosen = options.elementAt(index)
-                ic.beginBatchEdit()
-                ic.deleteSurroundingText(word.length + if (completedWithSpace) 1 else 0, 0)
-                commitTypedText(chosen)
-                if (completedWithSpace) commitText(" ")
-                ic.endBatchEdit()
-                learnWord(chosen)
-                learnBigram(previousWord(), chosen)
+            .setItems(known.toTypedArray()) { _, index ->
+                val chosen = known.elementAt(index)
+                if (replaceWordBeforeCursor(word, chosen)) {
+                    learnWord(chosen)
+                    learnBigram(previousWord(), chosen)
+                    correctionCache.remove(normalized)
+                }
                 updateSuggestions()
             }
             .setNegativeButton("Cancelar", null)
