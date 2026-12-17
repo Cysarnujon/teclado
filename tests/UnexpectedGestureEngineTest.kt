@@ -45,8 +45,8 @@ class UnexpectedGestureEngineTest {
         assertEquals("Ƒ", UnexpectedGestureEngine.resolve("F", 0f, 0f, 0f, -50f, 20f))
         assertEquals("µ", UnexpectedGestureEngine.resolve("m", 0f, 0f, 0f, -50f, 20f))
         assertEquals("ɱ", UnexpectedGestureEngine.resolve("m", 0f, 0f, 50f, 0f, 20f))
-        assertEquals("¶", UnexpectedGestureEngine.resolve("p", 0f, 0f, 0f, -50f, 20f))
-        assertEquals("ƥ", UnexpectedGestureEngine.resolve("p", 0f, 0f, 50f, -50f, 20f))
+        assertEquals("ƥ", UnexpectedGestureEngine.resolve("p", 0f, 0f, 0f, -50f, 20f))
+        assertEquals("ṗ", UnexpectedGestureEngine.resolve("p", 0f, 0f, 50f, -50f, 20f))
         assertEquals("¿", UnexpectedGestureEngine.resolve("q", 0f, 0f, 0f, -50f, 20f))
         assertEquals("ɋ", UnexpectedGestureEngine.resolve("q", 0f, 0f, 50f, -50f, 20f))
         assertEquals("ŧ", UnexpectedGestureEngine.resolve("t", 0f, 0f, 0f, -50f, 20f))
@@ -153,7 +153,7 @@ class UnexpectedGestureEngineTest {
         assertEquals("BR", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 50f, 20f, overrides))
         // Cardinal direita segue o mapa (em vez de nulo, o 3º glifo do "f").
         assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, overrides))
-        assertEquals("f\u0302", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 0f, 20f, overrides))
+        assertEquals("f\u0301", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 0f, 20f, overrides))
         // Sem override, comportamento atual intacto
         assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, emptyMap()))
         assertEquals("ḟ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, -50f, 20f, emptyMap()))
@@ -174,7 +174,10 @@ class UnexpectedGestureEngineTest {
         assertEquals(8, alternatives.size)
         assertEquals("★", alternatives.last())
         assertEquals(false, alternatives.contains("ā"))
-        assertEquals(listOf("ƒ", "»"), UnexpectedGestureEngine.effectiveAlternatives("f", overrides))
+        val fAlternatives = UnexpectedGestureEngine.effectiveAlternatives("f", overrides)
+        assertEquals(8, fAlternatives.size)
+        assertEquals("ƒ", fAlternatives.first())
+        assertEquals("»", fAlternatives[1])
     }
 
     @Test fun cornerOverridesRoundTripThroughCodec() {
@@ -242,7 +245,7 @@ class UnexpectedGestureEngineTest {
         // Esparsa: override em direção sem default (direita do "f") também vale.
         val sparse = mapOf("f" to listOf("", "", "→f", "", "", "", "", ""))
         assertEquals("→f", UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, sparse, uppercaseResult = false))
-        assertEquals("f\u0302", UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
+        assertEquals("f\u0301", UnexpectedGestureEngine.resolveGestureValue("f", 0f, 0f, 50f, 0f, 20f, emptyMap(), uppercaseResult = false))
     }
 
     @Test fun emptyCardinalFallsBackToDefaultAndOverrideIsVerbatim() {
