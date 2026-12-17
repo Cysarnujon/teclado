@@ -99,6 +99,61 @@ class WorkshopGesturePolicyTest {
     }
 
     @Test
+    fun wheelDirectionSliceMapsEightDirectionsOntoTwelveSlices() {
+        // Cardinais em 0/3/6/9; diagonais em 2/5/8/11; 1/4/7/10 vazias.
+        val expected = listOf(0, 2, 3, 5, 6, 8, 9, 11)
+        (0..7).forEach { direction ->
+            assertEquals("direção $direction", expected[direction], WorkshopGesturePolicy.wheelDirectionSlice(direction))
+        }
+        assertEquals(8, expected.toSet().size)
+    }
+
+    @Test
+    fun wheelSelectionDistinguishesLayersSectorsCenterAndOutside() {
+        // dead=30, divisão dos anéis=60, raio externo=100.
+        fun sel(dx: Float, dy: Float) = WorkshopGesturePolicy.wheelSelection(dx, dy, 30f, 60f, 100f)
+        // Miolo e fora.
+        assertEquals(WorkshopGesturePolicy.WHEEL_CENTER_EDIT, sel(0f, 0f))
+        assertEquals(WorkshopGesturePolicy.WHEEL_CENTER_EDIT, sel(10f, 10f))
+        assertEquals(WorkshopGesturePolicy.WHEEL_OUTSIDE, sel(0f, -150f))
+        // Topo (fatia 0) nas duas camadas: interna 45px, externa 80px.
+        assertEquals(0, sel(0f, -45f))
+        assertEquals(12, sel(0f, -80f))
+        // Direita (fatia 3) e baixo (fatia 6), alinhadas entre camadas.
+        assertEquals(3, sel(45f, 0f))
+        assertEquals(15, sel(80f, 0f))
+        assertEquals(6, sel(0f, 45f))
+        assertEquals(18, sel(0f, 80f))
+        // Diagonal inf.-esq. (fatia 8) externa (dy positivo = baixo).
+        assertEquals(20, sel(-56f, 56f))
+    }
+
+    @Test
+    fun wheelInnerCommandIdsPickPreferredWithoutRepeating() {
+        val catalog = listOf(
+            "id-negrito" to "Negrito",
+            "id-copiar" to "📋 Copiar",
+            "id-copiar2" to "Copiar formatação",
+            "id-colar" to "📥 Colar",
+            "id-ia" to "✨ IA com Copilot",
+            "id-voz" to "Voz",
+            "id-selecionar" to "☑ Selecionar Tudo",
+            "id-limpar" to "Limpar estilo"
+        )
+        val ids = WorkshopGesturePolicy.wheelInnerCommandIds(catalog)
+        assertEquals(12, ids.size)
+        assertEquals("id-copiar", ids[0]) // Copiar preferido, sem repetir no 2º "Copiar..."
+        assertEquals("id-colar", ids[1])
+        assertEquals(null, ids[2]) // Recortar ausente
+        assertEquals("id-selecionar", ids[5])
+        assertEquals("id-voz", ids[7])
+        assertEquals("id-ia", ids[9])
+        assertEquals("id-limpar", ids[10])
+        assertEquals("id-negrito", ids[11])
+        assertEquals(ids.filterNotNull().size, ids.filterNotNull().toSet().size)
+    }
+
+    @Test
     fun cursorStepsBelowThresholdAndPureHorizontal() {
         val below = WorkshopGesturePolicy.cursorSteps(20f, 0f, 0f, 0f, 36f)
         assertEquals(0, below.rightSteps)

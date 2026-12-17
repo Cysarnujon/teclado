@@ -79,6 +79,73 @@ internal object WorkshopGesturePolicy {
             (items + editLabel + List(11 - items.size) { null }) to false
         }
 
+    // ----- Roda dupla (2 camadas × 12 fatias) -----
+
+    /** Seleção no miolo da roda dupla: abre o editor (como na roda de 1 camada com 12 itens). */
+    const val WHEEL_CENTER_EDIT = -2
+
+    /** Seleção fora da roda dupla (ou em fatia vazia): cancela sem digitar. */
+    const val WHEEL_OUTSIDE = -1
+
+    /**
+     * Mapeamento das 8 direções do mapa → fatias da roda (12 setores horários
+     * desde o topo): cardinais nas fatias 0/3/6/9 (cima/direita/baixo/esquerda)
+     * e diagonais em 2/5/8/11 (↗/↘/↙/↖), espremendo cada direção no setor
+     * horário mais próximo; as fatias 1/4/7/10 ficam vazias (desabilitadas).
+     */
+    fun wheelDirectionSlice(direction: Int): Int =
+        ((direction.coerceIn(0, 7) * 3 + 1) / 2).coerceIn(0, 11)
+
+    /**
+     * Seleção da roda dupla p/ um deslocamento do centro: miolo (< zona morta)
+     * = [WHEEL_CENTER_EDIT]; fora do raio externo = [WHEEL_OUTSIDE]; senão o
+     * setor horário 0-11, somado de 12 na camada externa (12-23) ou cru na
+     * camada interna (0-11, entre a zona morta e o raio de divisão dos anéis).
+     * As camadas são alinhadas angularmente: mesma fatia = mesmo ângulo.
+     */
+    fun wheelSelection(
+        dx: Float,
+        dy: Float,
+        deadZonePx: Float,
+        ringSplitPx: Float,
+        outerRadiusPx: Float
+    ): Int {
+        val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble())
+        if (distance < deadZonePx.toDouble()) return WHEEL_CENTER_EDIT
+        if (distance > outerRadiusPx.toDouble()) return WHEEL_OUTSIDE
+        val sector = wheelSectorIndex(dx, dy, 0f)
+        return if (distance < ringSplitPx.toDouble()) sector else 12 + sector
+    }
+
+    /** Rótulos preferidos dos comandos da Faixa na camada interna da roda dupla, em ordem. */
+    val wheelInnerCommandLabels: List<String> = listOf(
+        "Copiar", "Colar", "Recortar", "Desfazer", "Refazer", "Selecionar Tudo",
+        "Localizar", "Voz", "Traduzir", "IA", "Limpar", "Negrito"
+    )
+
+    /**
+     * Escolhe os ids dos 12 comandos internos a partir do catálogo atribuível
+     * (pares id→rótulo): cada rótulo preferido casa 1 comando (limpo de emoji
+     * inicial, sem repetir comando), na ordem [wheelInnerCommandLabels];
+     * preferido sem correspondente vira null (fatia vazia/desabilitada).
+     */
+    fun wheelInnerCommandIds(catalog: List<Pair<String, String>>): List<String?> {
+        val usedIds = mutableSetOf<String>()
+        return wheelInnerCommandLabels.map { preferred ->
+            val prefix = preferred.lowercase()
+            val match = catalog.firstOrNull { (id, label) ->
+                if (id in usedIds) return@firstOrNull false
+                val cleaned = label.dropWhile { !it.isLetterOrDigit() }.trim().lowercase()
+                if (prefix == "ia") {
+                    cleaned == "ia" || cleaned.startsWith("ia ")
+                } else {
+                    cleaned.startsWith(prefix)
+                }
+            }
+            match?.let { usedIds += it.first; it.first }
+        }
+    }
+
     /** Resultado de um segmento de arraste no Espaço: passos com sinal por eixo + restos. */
     data class CursorStepResult(
         val rightSteps: Int,
