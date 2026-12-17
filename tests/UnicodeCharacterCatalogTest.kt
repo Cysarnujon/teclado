@@ -11,7 +11,7 @@ class UnicodeCharacterCatalogTest {
         assertNotNull(entry)
         assertEquals("A", entry!!.value)
         assertEquals("0041", entry.hex)
-        assertEquals("LATIN", entry.script)
+        assertEquals("Latin", entry.script)
     }
 
     @Test fun showsPlaceholderForNonPrintingAndCombiningCharacters() {
