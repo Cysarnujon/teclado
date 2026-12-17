@@ -153,7 +153,7 @@ class UnexpectedGestureEngineTest {
         assertEquals("BR", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 50f, 20f, overrides))
         // Cardinal direita segue o mapa (em vez de nulo, o 3º glifo do "f").
         assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, overrides))
-        assertEquals("f\u0302", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 0f, overrides))
+        assertEquals("f\u0302", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, 0f, 20f, overrides))
         // Sem override, comportamento atual intacto
         assertEquals("ƒ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 0f, -50f, 20f, emptyMap()))
         assertEquals("ḟ", UnexpectedGestureEngine.resolveWithCornerOverrides("f", 0f, 0f, 50f, -50f, 20f, emptyMap()))
