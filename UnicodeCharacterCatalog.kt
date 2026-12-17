@@ -39,10 +39,18 @@ internal object UnicodeCharacterCatalog {
         val pageCount: Int
     )
 
-    fun load(input: InputStream): List<Entry> =
-        GZIPInputStream(input).bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.mapNotNull(::parseLine).toList()
+    fun load(input: InputStream): List<Entry> {
+        val blockCache = HashMap<String, String>()
+        val scriptCache = HashMap<String, String>()
+        return GZIPInputStream(input).bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.mapNotNull(::parseLine).map { entry ->
+                entry.copy(
+                    block = blockCache.getOrPut(entry.block) { entry.block },
+                    script = scriptCache.getOrPut(entry.script) { entry.script }
+                )
+            }.toList()
         }
+    }
 
     fun parseLine(line: String): Entry? {
         if (line.isBlank() || line.startsWith("#")) return null
