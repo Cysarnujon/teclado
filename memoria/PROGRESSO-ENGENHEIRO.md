@@ -384,11 +384,11 @@ Diagnóstico: altura de fileira = `keyHeight` (pref, padrão 46dp) **exceto cama
 - Sem validação em dispositivo (ícones ◼/🖍 legíveis sem tofu; glifos combinantes/obscuros renderizam nas fontes do aparelho; mapa 8/8 sem repetição visível ao segurar várias teclas; roda abrindo por padrão em instalação nova e Barra restabelecível em Gestos — checklist do dono).
 
 ### Roda dupla de 2 camadas (24 atalhos) — branch feature/roda-dupla-camadas
-- **Externa (Faixa):** 12 comandos preferidos resolvidos em runtime do catálogo atribuível (`wheelOuterCommandIds`, sem repetir): Copiar, Colar, Recortar, Desfazer, Refazer, Selecionar Tudo, Localizar, Voz, Traduzir, IA, Limpar, Negrito — ícone do `shortGlyphFor` na fatia, valor sentinela executado pelo runner existente.
+- **Externa (Faixa):** 12 comandos por tecla em **grupos disjuntos**: ordem estável das teclas (fileiras reais da camada 0 via `KeyboardLayoutRowsCatalog` → dígitos 1-0 → símbolos/pontuação com mapa, na ordem do mapa do engine) e blocos de 12 na ordem agrupada do catálogo atribuível — a tecla na posição i recebe os comandos [i*12, i*12+12), então nenhum comando repete entre teclas; lista esgotada = fatias vazias/desabilitadas. Ícone do `shortGlyphFor` na fatia, valor sentinela executado pelo runner existente. `wheelKeyOrder`/`wheelCommandBlock` puros.
 - **Interna (teclado):** as 8 direções efetivas (custom > especial Esc/Tab > default do mapa) nas fatias fixas do mapeamento 8→12: cardinais 0/3/6/9 (cima/dir/baixo/esq), diagonais 2/5/8/11 (↗↘↙↖); fatias 1/4/7/10 vazias/desabilitadas. `wheelDirectionSlice` puro.
 - **Seleção:** `wheelSelection` puro — miolo (<0,26R) = **Editar** (escolha documentada: cancela soltando fora da roda ou sobre fatia vazia); anel interno (0,26–0,60R) = fatias 0-11; anel externo (0,60–1,0R) = fatias 12-23, alinhadas angularmente. Soltar executa exatamente como antes (texto/comando/Esc-Tab/Editar).
 - **Clamp:** `wheelPlacement` inalterado; diâmetro desejado 300dp, mínimo 168dp (2 anéis legíveis) com fallback p/ barra; tecla sem mapa (Ctrl/Fn) também cai p/ a barra. Barra horizontal intocada.
-- **Testes puros:** mapeamento 8→12, seleção por camada/setor/centro/fora, externos preferidos sem repetição (3 casos novos).
+- **Testes puros:** mapeamento 8→12, seleção por camada/setor/centro/fora, externos preferidos sem repetição, ordem das teclas e distribuição por blocos (tecla 1 = 0-11, tecla 2 = 12-23, sem interseção, esgotado = null) em `tests/WorkshopGesturePolicyTest.kt`.
 - Sem validação em dispositivo (24 fatias na tela em Q/P/A/M e fileira de baixo com clamp; ícones externos legíveis no anel maior; externa executa comando da Faixa e interna executa atalho da tecla; miolo abre o editor; fora/vazia cancela — checklist do dono).
 
 

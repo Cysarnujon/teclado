@@ -199,4 +199,49 @@ class WorkshopGesturePolicyTest {
         assertEquals(1, second.rightSteps)
         assertEquals(4f, second.remainderX)
     }
+
+    @Test
+    fun wheelKeyOrderFollowsVisualRowsThenDigitsThenMappedSymbols() {
+        val rows = listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"),
+            listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"),
+            listOf("CTRL", "FN", ",", "ESPAÇO", ".", "↵")
+        )
+        // Mapa do engine em runtime contém as duas caixas da mesma tecla;
+        // a ordem não pode duplicar nem depender da caixa.
+        val mapped = listOf("A", "q", "1", "0", ".", "#", ",", "z", "Q")
+        assertEquals(
+            listOf("q", "a", "z", "1", "0", ".", "#", ","),
+            WorkshopGesturePolicy.wheelKeyOrder(rows, mapped)
+        )
+        // Tecla fora do mapa não entra na ordem.
+        assertEquals(
+            listOf("q", "z"),
+            WorkshopGesturePolicy.wheelKeyOrder(rows, listOf("q", "z"))
+        )
+    }
+
+    @Test
+    fun wheelCommandBlockGivesEachKeyItsOwnTwelveAndEmptiesWhenExhausted() {
+        val keyOrder = listOf("q", "w", "e")
+        val commands = (0..30).map { "cmd-$it" }
+        val q = WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "Q")
+        val w = WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "w")
+        val e = WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "e")
+        // Tecla 1 = comandos 0-11; tecla 2 = 12-23; blocos disjuntos.
+        assertEquals(commands.subList(0, 12), q.filterNotNull())
+        assertEquals(commands.subList(12, 24), w.filterNotNull())
+        assertEquals(emptySet<String>(), q.filterNotNull().toSet() intersect w.filterNotNull().toSet())
+        // 31 comandos: a 3ª tecla recebe só os 7 restantes; o resto vem null.
+        assertEquals(commands.subList(24, 31), e.filterNotNull())
+        assertEquals(7, e.count { it != null })
+        assertEquals(List<String?>(5) { null }, e.drop(7))
+        // Tecla fora do mapa: roda toda vazia (desabilitada).
+        assertEquals(List<String?>(12) { null }, WorkshopGesturePolicy.wheelCommandBlock(commands, keyOrder, "#"))
+        // Catálogo menor que 12: só as primeiras fatias preenchem.
+        val short = WorkshopGesturePolicy.wheelCommandBlock(listOf("só"), keyOrder, "q")
+        assertEquals("só", short[0])
+        assertEquals(List<String?>(11) { null }, short.drop(1))
+    }
 }

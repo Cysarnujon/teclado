@@ -11340,10 +11340,20 @@ class SuperKeyboardService : InputMethodService() {
             showAlternativeStrip(anchor, alternatives)
             return
         }
-        // Camada externa: os 12 comandos preferidos da Faixa (sentinela de comando).
+        // Camada externa: 12 comandos da Faixa por tecla, em grupos disjuntos:
+        // a tecla ocupa um bloco de 12 na ordem estável das teclas (sem repetir
+        // comando entre teclas; lista esgotada = fatia vazia/desabilitada).
         val commands = currentAssignableCommands()
         val glyphsById = commands.associate { it.id to it.glyph }
-        val outerIds = WorkshopGesturePolicy.wheelOuterCommandIds(commands.map { it.id to it.label })
+        val keyOrder = WorkshopGesturePolicy.wheelKeyOrder(
+            defaultKeyRowsForLayer(0),
+            UnexpectedGestureEngine.mappedKeys
+        )
+        val outerIds = WorkshopGesturePolicy.wheelCommandBlock(
+            commands.map { it.id },
+            keyOrder,
+            anchorKey
+        )
         val outerValues = outerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
         val outerDisplays = outerIds.map { id -> id?.let { glyphsById[it] } }
         // Camada interna: as 8 direções efetivas da tecla nas fatias fixas do

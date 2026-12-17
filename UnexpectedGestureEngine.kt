@@ -146,6 +146,9 @@ internal object UnexpectedGestureEngine {
     /** Alternativas da tecla (mesma fonte do gesto direcional), para o long-press e a ajuda. */
     fun alternativesFor(key: String): List<String> = alternatives[key] ?: emptyList()
 
+    /** Identidade das teclas com mapa (ordem de declaração estável), p/ ordenar a roda. */
+    val mappedKeys: Collection<String> get() = alternatives.keys
+
     /** Último item da faixa de long-press: ação de editar (nunca vira texto digitado). */
     const val EDIT_POPUP_LABEL = "✎ Editar"
 

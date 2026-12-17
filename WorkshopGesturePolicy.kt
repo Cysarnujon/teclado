@@ -147,6 +147,51 @@ internal object WorkshopGesturePolicy {
         }
     }
 
+    /**
+     * Ordem estável das teclas que abrem a roda (define o bloco de comandos de
+     * cada tecla): letras na ordem visual real das fileiras da camada 0
+     * ([rows], caixa indiferente), depois dígitos 1-0, depois os demais
+     * símbolos/pontuação com mapa na ordem de declaração de [mappedKeys]
+     * (mesma ordem do mapa do engine em runtime). Tecla sem mapa fica de fora.
+     */
+    fun wheelKeyOrder(rows: List<List<String>>, mappedKeys: Collection<String>): List<String> {
+        val mapped = mappedKeys.map { it.lowercase() }.toSet()
+        val order = linkedSetOf<String>()
+        for (row in rows) {
+            for (key in row) {
+                val lower = key.lowercase()
+                if (lower.length == 1 && lower[0].isLetter() && lower in mapped) order += lower
+            }
+        }
+        for (digit in "1234567890") {
+            val key = digit.toString()
+            if (key in mapped) order += key
+        }
+        for (key in mappedKeys) {
+            val lower = key.lowercase()
+            if (lower.length == 1 && lower in mapped) order += lower
+        }
+        return order.toList()
+    }
+
+    /**
+     * Comandos da camada externa da roda para a tecla [key]: blocos disjuntos
+     * de 12 na ordem do catálogo [commandIds] (já agrupado por categoria/grupo),
+     * na ordem estável das teclas [keyOrder] — a tecla na posição i recebe
+     * commandIds[i*12 until i*12+12], então nenhum comando repete entre teclas.
+     * Lista esgotada ou tecla fora do mapa = fatia vazia (null/desabilitada).
+     */
+    fun wheelCommandBlock(
+        commandIds: List<String>,
+        keyOrder: List<String>,
+        key: String
+    ): List<String?> {
+        val index = keyOrder.indexOfFirst { it.equals(key, ignoreCase = true) }
+        if (index < 0) return List(12) { null }
+        val start = index * 12
+        return List(12) { offset -> commandIds.getOrNull(start + offset) }
+    }
+
     /** Resultado de um segmento de arraste no Espaço: passos com sinal por eixo + restos. */
     data class CursorStepResult(
         val rightSteps: Int,
