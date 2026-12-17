@@ -258,6 +258,8 @@ class SuperKeyboardService : InputMethodService() {
     private val favoriteCharacters = mutableListOf<String>()
     /** Textos customizados das 8 direções por tecla (slots = direções 0-7), editáveis na Oficina. */
     private val gestureShortcutOverrides = mutableMapOf<String, MutableList<String>>()
+    /** Roda circular por tecla: 24 slots (0-11 externos, 12-23 internos), editáveis na Oficina. */
+    private val wheelShortcutOverrides = mutableMapOf<String, MutableList<String>>()
     /** Lista customizada do long-press (Tipo 1) por tecla; ausente = padrão do mapa. */
     private val longPressShortcutOverrides = mutableMapOf<String, MutableList<String>>()
     private var ctrlArmed = false
@@ -435,6 +437,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        loadWheelShortcutOverrides(prefs)
         gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
         loadLearnedForLanguage(prefs)
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
@@ -1022,6 +1025,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         loadGestureShortcutOverrides(prefs)
         loadLongPressShortcutOverrides(prefs)
+        loadWheelShortcutOverrides(prefs)
         gesturePopupStyle = prefs.getString("workshop_gesture_popup_style_v1", WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE) ?: WorkshopGesturePolicy.DEFAULT_GESTURE_POPUP_STYLE
         loadLearnedForLanguage(prefs)
         loadCustomKeySizesFromPrefs()
@@ -2084,6 +2088,15 @@ class SuperKeyboardService : InputMethodService() {
         longPressShortcutOverrides.putAll(
             UnexpectedGestureEngine.decodeLongPressOverrides(
                 prefs.getStringSet("workshop_longpress_alternatives_v1", emptySet())
+            ).mapValues { it.value.toMutableList() }
+        )
+    }
+
+    private fun loadWheelShortcutOverrides(prefs: android.content.SharedPreferences) {
+        wheelShortcutOverrides.clear()
+        wheelShortcutOverrides.putAll(
+            UnexpectedGestureEngine.decodeWheelOverrides(
+                prefs.getStringSet("workshop_wheel_overrides_v1", emptySet())
             ).mapValues { it.value.toMutableList() }
         )
     }
@@ -11507,29 +11520,41 @@ class SuperKeyboardService : InputMethodService() {
         // comando entre teclas; lista esgotada = fatia vazia/desabilitada).
         val commands = currentAssignableCommands()
         val glyphsById = commands.associate { it.id to it.glyph }
-        val keyOrder = WorkshopGesturePolicy.wheelKeyOrder(
-            defaultKeyRowsForLayer(0),
-            UnexpectedGestureEngine.mappedKeys
-        )
-        val outerIds = WorkshopGesturePolicy.wheelCommandBlock(
-            commands.map { it.id },
-            keyOrder,
-            anchorKey
-        )
-        val outerValues = outerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
-        val outerDisplays = outerIds.map { id -> id?.let { glyphsById[it] } }
-        // Camada interna: as 8 direções efetivas da tecla nas fatias fixas do
-        // mapeamento 8→12 (cardinais 0/3/6/9, diagonais 2/5/8/11; resto vazio).
-        val innerValues = MutableList<String?>(12) { null }
-        for (direction in 0..7) {
-            val value = UnexpectedGestureEngine.customGlyphFor(anchorKey, direction, gestureShortcutOverrides)
-                ?: UnexpectedGestureEngine.specialDirectionKeyCode(anchorKey, direction)
-                    ?.let { RibbonCommandCatalog.encodeKeyValue(it) }
-                ?: UnexpectedGestureEngine.alternativesFor(anchorKey).getOrNull(direction)
-                    ?.takeIf { it.isNotBlank() }
-            if (value != null) {
-                innerValues[WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value
+        // Override da roda (24 slots: 0-11 externos, 12-23 internos) vence os
+        // defaults calculados; sem override, o comportamento atual permanece.
+        val wheelOverride = wheelShortcutOverrides[anchorKey.lowercase()]
+        val outerValues: List<String?>
+        val innerValues: MutableList<String?>
+        if (wheelOverride != null) {
+            outerValues = List(12) { wheelOverride.getOrNull(it)?.takeIf { value -> value.isNotBlank() } }
+            innerValues = MutableList(12) { wheelOverride.getOrNull(12 + it)?.takeIf { value -> value.isNotBlank() } }
+        } else {
+            val keyOrder = WorkshopGesturePolicy.wheelKeyOrder(
+                defaultKeyRowsForLayer(0),
+                UnexpectedGestureEngine.mappedKeys
+            )
+            val outerIds = WorkshopGesturePolicy.wheelCommandBlock(
+                commands.map { it.id },
+                keyOrder,
+                anchorKey
+            )
+            outerValues = outerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
+            // Camada interna: as 8 direções efetivas da tecla nas fatias fixas do
+            // mapeamento 8→12 (cardinais 0/3/6/9, diagonais 2/5/8/11; resto vazio).
+            innerValues = MutableList(12) { null }
+            for (direction in 0..7) {
+                val value = UnexpectedGestureEngine.customGlyphFor(anchorKey, direction, gestureShortcutOverrides)
+                    ?: UnexpectedGestureEngine.specialDirectionKeyCode(anchorKey, direction)
+                        ?.let { RibbonCommandCatalog.encodeKeyValue(it) }
+                    ?: UnexpectedGestureEngine.alternativesFor(anchorKey).getOrNull(direction)
+                        ?.takeIf { it.isNotBlank() }
+                if (value != null) {
+                    innerValues[WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value
+                }
             }
+        }
+        val outerDisplays = outerValues.map { value ->
+            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
         }
         val innerDisplays = innerValues.map { value ->
             value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
