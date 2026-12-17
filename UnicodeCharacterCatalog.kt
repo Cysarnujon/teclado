@@ -10,7 +10,7 @@ import java.util.zip.GZIPInputStream
  */
 internal object UnicodeCharacterCatalog {
     const val VERSION = "18.0.0"
-    const val PAGE_SIZE = 80
+    const val PAGE_SIZE = 100
 
     data class Entry(
         val codePoint: Int,
