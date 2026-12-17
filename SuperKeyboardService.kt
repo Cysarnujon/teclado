@@ -63,6 +63,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.text.SimpleDateFormat
 import java.text.Normalizer
 import java.util.*
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.pow
 
@@ -296,6 +297,8 @@ class SuperKeyboardService : InputMethodService() {
         const val MAX_LEARNED_WORDS = 2000
         /** Teto de palavras-fonte de bigramas por idioma (até 6 próximas cada). */
         const val MAX_LEARNED_BIGRAM_KEYS = 800
+        /** Teto de candidatos de prefixo coletados antes do ranking (evita varrer 50k). */
+        const val PREFIX_SCAN_CAP = 200
     }
     private val spellListener = object : SpellCheckerSession.SpellCheckerSessionListener {
         override fun onGetSuggestions(results: Array<SuggestionsInfo>?) {
@@ -2751,46 +2754,48 @@ class SuperKeyboardService : InputMethodService() {
     private val correctionCache = LinkedHashMap<String, String?>()
     private val personalWords = linkedSetOf<String>()
     // Dicionário PT-BR grande embutido nos assets (FrequencyWords/CC-BY-SA):
-    // carregado 1× de forma preguiçosa; vazio se o asset faltar (nunca derruba).
+    // lido e indexado em SEGUNDO PLANO, 1×; enquanto não carrega, o dicionário
+    // pequeno continua valendo (nada de I/O/fold massivo na thread principal).
     private var bundledPortugueseWords: Map<String, Int>? = null
-    // Cache do dicionário e das formas normalizadas: não reconstruir e normalizar
-    // centenas de palavras a cada toque no teclado.
-    private var dictionaryCache: List<String>? = null
-    private var foldedDictionaryCache: List<Pair<String, String>>? = null
+    private var bundledPortugueseByFold: Map<String, List<String>>? = null
+    private var bundledLoadStarted = false
     private var foldedCoreDictionaryCache: List<Pair<String, String>>? = null
 
     private fun invalidateDictionaryCache() {
-        dictionaryCache = null
-        foldedDictionaryCache = null
         foldedCoreDictionaryCache = null
         correctionCache.clear()
     }
 
+    /** Dispara 1× a leitura/indexação do dicionário grande em segundo plano. */
+    private fun requestBundledPortugueseDictionary() {
+        if (bundledLoadStarted) return
+        bundledLoadStarted = true
+        thread(name = "teclado-dicionario", isDaemon = true) {
+            val words = runCatching {
+                assets.open("dictionaries/pt_br_50k.txt").bufferedReader().useLines { lines ->
+                    TypingLanguageCatalog.parseFrequencyWords(lines).toMap()
+                }
+            }.getOrDefault(emptyMap())
+            val byFold = runCatching { TypingLanguageCatalog.foldedIndex(words.keys) }
+                .getOrDefault(emptyMap())
+            Handler(Looper.getMainLooper()).post {
+                bundledPortugueseWords = words
+                bundledPortugueseByFold = byFold
+                // Resultados calculados sem o dicionário grande deixam de valer.
+                invalidateDictionaryCache()
+                if (::candidateRow.isInitialized) updateSuggestions()
+            }
+        }
+    }
+
+    /** Índice dobrado do dicionário grande: vazio até carregar; nunca bloqueia. */
+    private fun bundledByFoldIndex(): Map<String, List<String>> {
+        if (keyboardLanguage == "Português") requestBundledPortugueseDictionary()
+        return bundledPortugueseByFold ?: emptyMap()
+    }
+
     private fun frequencyOf(word: String): Int =
         bundledPortugueseWords?.get(word.lowercase(Locale.ROOT)) ?: 0
-
-    private fun bundledPortugueseDictionary(): Map<String, Int> {
-        bundledPortugueseWords?.let { return it }
-        val loaded = runCatching {
-            assets.open("dictionaries/pt_br_50k.txt").bufferedReader().useLines { lines ->
-                TypingLanguageCatalog.parseFrequencyWords(lines).toMap()
-            }
-        }.getOrDefault(emptyMap())
-        bundledPortugueseWords = loaded
-        return loaded
-    }
-
-    private fun dictionaryWords(): List<String> {
-        dictionaryCache?.let { return it }
-        val bundled = if (keyboardLanguage == "Português") bundledPortugueseDictionary().keys else emptySet<String>()
-        return (
-            TypingLanguageCatalog.commonWordsFor(keyboardLanguage) +
-                TypingLanguageCatalog.extendedWordsFor(keyboardLanguage) +
-                personalWords +
-                learnedWords.keys +
-                bundled
-            ).toList().also { dictionaryCache = it }
-    }
 
     // Núcleo curado + pessoal/aprendido: a correção por distância usa só ele
     // (rápida e sem ruído); o dicionário grande alimenta validade, acentos e
@@ -2803,12 +2808,6 @@ class SuperKeyboardService : InputMethodService() {
                 personalWords +
                 learnedWords.keys
             ).map { it to foldWord(it) }.also { foldedCoreDictionaryCache = it }
-    }
-
-    private fun foldedDictionaryWords(): List<Pair<String, String>> {
-        foldedDictionaryCache?.let { return it }
-        return dictionaryWords().map { it to foldWord(it) }
-            .also { foldedDictionaryCache = it }
     }
 
     private fun previousWord(): String {
@@ -2828,21 +2827,34 @@ class SuperKeyboardService : InputMethodService() {
         // Ordem de qualidade: mapa explícito → match dobrado exato (acento
         // faltando) → corretor do sistema → prefixo → distância de edição.
         TypingLanguageCatalog.correctionsFor(keyboardLanguage)[low]?.let { result.add(matchWordCase(word, it)) }
-        val dictionary = foldedDictionaryWords()
-        dictionary.asSequence().filter { it.second == folded }
+        val core = foldedCoreDictionaryWords()
+        val byFold = bundledByFoldIndex()
+        core.asSequence().filter { it.second == folded }
             .forEach { result.add(matchWordCase(word, it.first)) }
+        // Índice O(1) do dicionário grande: nada de varrer 50k por tecla.
+        byFold[folded]?.forEach { result.add(matchWordCase(word, it)) }
         if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
-        dictionary.asSequence()
+        // Prefixo com teto de coleta: não materializa o dicionário inteiro antes
+        // do ranking (o índice guarda as formas mais frequentes primeiro).
+        val prefixMatches = linkedSetOf<String>()
+        core.asSequence()
             .filter { it.second.startsWith(folded) && it.second != folded }
-            .map { it.first }
-            .let { words ->
-                TypingTextAlgorithms.rankSuggestions(
-                    words.toList(),
-                    { learnedWords[it.lowercase(Locale.ROOT)] ?: 0 },
-                    { frequencyOf(it) }
-                )
+            .forEach { prefixMatches.add(it.first) }
+        if (prefixMatches.size < PREFIX_SCAN_CAP) {
+            for ((foldedKey, originals) in byFold) {
+                if (foldedKey == folded || !foldedKey.startsWith(folded)) continue
+                for (original in originals) {
+                    prefixMatches.add(original)
+                    if (prefixMatches.size >= PREFIX_SCAN_CAP) break
+                }
+                if (prefixMatches.size >= PREFIX_SCAN_CAP) break
             }
-            .take(8).forEach { result.add(matchWordCase(word, it)) }
+        }
+        TypingTextAlgorithms.rankSuggestions(
+            prefixMatches.toList(),
+            { learnedWords[it.lowercase(Locale.ROOT)] ?: 0 },
+            { frequencyOf(it) }
+        ).take(8).forEach { result.add(matchWordCase(word, it)) }
         if (result.size < 5 && folded.length >= 3) {
             val maxDistance = if (folded.length >= 6) 2 else 1
             foldedCoreDictionaryWords().asSequence()
@@ -2857,15 +2869,21 @@ class SuperKeyboardService : InputMethodService() {
         return result.filter { !it.equals(word, ignoreCase = true) }.take(12)
     }
 
-    private fun confidentCorrection(typed: String, candidate: String): Boolean {
+    private fun confidentCorrection(
+        typed: String,
+        candidate: String,
+        knownCandidate: Boolean = false
+    ): Boolean {
         val low = typed.lowercase(TypingLanguageCatalog.localeFor(keyboardLanguage))
         if (TypingLanguageCatalog.correctionsFor(keyboardLanguage).containsKey(low)) return true
         val folded = foldWord(low)
-        if (foldedDictionaryWords().any { it.second == folded }) return false
+        // Palavra válida (núcleo ou índice O(1) do dicionário grande): não corrige.
+        if (foldedCoreDictionaryWords().any { it.second == folded }) return false
+        if (bundledByFoldIndex().containsKey(folded)) return false
         val target = foldWord(candidate)
         val distance = editDistance(folded, target)
         return folded.length >= 3 && distance == 1 &&
-            (systemSpellWord == low || candidate in candidatesFor(typed))
+            (systemSpellWord == low || knownCandidate || candidate in candidatesFor(typed))
     }
 
     private fun bestCorrection(word: String): String? {
@@ -2880,12 +2898,13 @@ class SuperKeyboardService : InputMethodService() {
         val fromMap = TypingLanguageCatalog.correctionsFor(keyboardLanguage)[w]
         // Sugestão do corretor do sistema só entra se também for confiável:
         // evita trocar palavra por palpite de dicionário de outro idioma.
+        // knownCandidate: o corretor já entra em candidatesFor (sem reentrar).
         val fromSpell = if (systemSpellWord == w) {
-            systemSpellSuggestions.firstOrNull()?.takeIf { confidentCorrection(word, it) }
+            systemSpellSuggestions.firstOrNull()?.takeIf { confidentCorrection(word, it, knownCandidate = true) }
         } else null
         val fromDistance = if (fromMap == null && fromSpell == null) {
             TypingTextAlgorithms.uniqueCloseCandidate(w, candidatesFor(word))
-                ?.takeIf { confidentCorrection(word, it) }
+                ?.takeIf { confidentCorrection(word, it, knownCandidate = true) }
         } else null
         val result = fromMap ?: fromSpell ?: fromDistance
         if (correctionCache.size > 500) correctionCache.clear()
@@ -3103,13 +3122,16 @@ class SuperKeyboardService : InputMethodService() {
         val langPredictions = TypingLanguageCatalog.nextWordPredictionsFor(keyboardLanguage)
         val langFallback = TypingLanguageCatalog.nextWordFallbackFor(keyboardLanguage)
         val choices = linkedSetOf<String>()
+        var candidatePool: List<String> = emptyList()
         if (word.isBlank()) {
             learnedNextWords[foldWord(previous)]?.forEach { choices.add(it) }
             langPredictions[foldWord(previous)]?.forEach { choices.add(it) }
             if (choices.isEmpty()) langPredictions[previous.lowercase(locale)]?.forEach { choices.add(it) }
             langFallback.take(8).forEach { choices.add(it) }
         } else {
-            candidatesFor(rawWord).forEach { if (!it.equals(rawWord, true)) choices.add(it) }
+            // Pool calculado 1× e reaproveitado na ênfase de cada sugestão.
+            candidatePool = candidatesFor(rawWord)
+            candidatePool.forEach { if (!it.equals(rawWord, true)) choices.add(it) }
             if (choices.size < 8) langFallback.filter { foldWord(it).startsWith(foldWord(word)) }.forEach { choices.add(it) }
         }
 
@@ -3144,7 +3166,8 @@ class SuperKeyboardService : InputMethodService() {
         // A faixa permanece visível mesmo sem palavras sugeridas.
         candidateScroll.visibility = View.VISIBLE
         choices.take(6).forEach { candidate ->
-            val isCorrection = word.isNotBlank() && confidentCorrection(rawWord, candidate)
+            val isCorrection = word.isNotBlank() &&
+                confidentCorrection(rawWord, candidate, knownCandidate = candidate in candidatePool)
             val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && (keyboardTheme == "Claro" || keyboardTheme == "CinzaEscuro")) Color.WHITE else suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
                 val previousWord = previous

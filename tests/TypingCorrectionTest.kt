@@ -70,6 +70,14 @@ class TypingCorrectionTest {
     }
 
     @Test
+    fun foldedIndexGroupsWordsPreservingOrder() {
+        assertEquals(
+            mapOf("nao" to listOf("não", "nao"), "casa" to listOf("casa")),
+            TypingLanguageCatalog.foldedIndex(listOf("não", "nao", "casa"))
+        )
+    }
+
+    @Test
     fun ranksSuggestionsByLengthThenLearnedThenFrequency() {
         val words = listOf("casamento", "casa", "casinha", "caso")
         val learned = mapOf("casinha" to 3)

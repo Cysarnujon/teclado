@@ -186,6 +186,18 @@ internal object TypingLanguageCatalog {
         return seen.toList()
     }
 
+    /**
+     * Índice forma dobrada → palavras originais (na ordem de entrada), p/ busca
+     * O(1) de acento/validade sem varrer o dicionário inteiro a cada tecla.
+     */
+    fun foldedIndex(words: Collection<String>): Map<String, List<String>> {
+        val index = linkedMapOf<String, MutableList<String>>()
+        words.forEach { word ->
+            index.getOrPut(TypingTextAlgorithms.foldWord(word)) { mutableListOf() }.add(word)
+        }
+        return index.mapValues { it.value.toList() }
+    }
+
     fun commonWordsFor(language: String): Set<String> = when (language) {
         "Inglês" -> englishCommonWords
         "Espanhol" -> spanishCommonWords
