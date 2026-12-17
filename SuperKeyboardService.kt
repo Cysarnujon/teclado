@@ -2078,17 +2078,23 @@ class SuperKeyboardService : InputMethodService() {
                     unicodeCatalogEntries.addAll(entries)
                     unicodeBlockGroups = blocks
                     unicodeScriptGroups = scripts
-                    if (selectedCharacterCategory == "Carregando…") {
-                        selectedCharacterCategory =
-                            if (!unicodeGroupByScript && unicodeBlockGroups.contains("Basic Latin")) "Basic Latin"
-                            else "Todos"
+                    // Abre a coleção Símbolos já em uma categoria Unicode real,
+                    // sem esconder as categorias antigas (que continuam logo depois).
+                    if (characterCollection == "Símbolos" &&
+                        (selectedCharacterCategory !in unicodeBlockGroups.map { "Unicode • $it" } &&
+                         selectedCharacterCategory !in unicodeScriptGroups.map { "Escrita • $it" })) {
+                        selectedCharacterCategory = when {
+                            unicodeBlockGroups.contains("Basic Latin") -> "Unicode • Basic Latin"
+                            unicodeBlockGroups.isNotEmpty() -> "Unicode • ${unicodeBlockGroups.first()}"
+                            else -> selectedCharacterCategory
+                        }
                     }
                     unicodeCatalogLoading = false
                     if (emojiPanelActive && characterCollection in setOf("Unicode", "Símbolos")) renderKeyboardKeys()
                 }.onFailure { error ->
                     unicodeCatalogLoading = false
                     unicodeCatalogError = error.message ?: error.javaClass.simpleName
-                    if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+                    if (emojiPanelActive && characterCollection in setOf("Unicode", "Símbolos")) renderKeyboardKeys()
                 }
             }
         }
@@ -2268,9 +2274,13 @@ class SuperKeyboardService : InputMethodService() {
                         "Direitos e marcas" to "© ® ™ ℠ ℗ § ¶ † ‡ № ℃ ℉ ° ‰ ‱ ℅ ℆ ℮",
                         "Letras circuladas e quadradas" to "Ⓐ Ⓑ Ⓒ Ⓓ Ⓔ Ⓕ Ⓖ Ⓗ Ⓘ Ⓙ Ⓚ Ⓛ Ⓜ Ⓝ Ⓞ Ⓟ Ⓠ Ⓡ Ⓢ Ⓣ Ⓤ Ⓥ Ⓦ Ⓧ Ⓨ Ⓩ ⓐ ⓑ ⓒ ⓓ ⓔ ⓕ ⓖ ⓗ ⓘ ⓙ ⓚ ⓛ ⓜ ⓝ ⓞ ⓟ ⓠ ⓡ ⓢ ⓣ ⓤ ⓥ ⓦ ⓧ ⓨ ⓩ",
         )
-        // Categorias do catálogo Unicode integradas diretamente à coleção Símbolos.
+        // As categorias Unicode aparecem primeiro na faixa horizontal de Símbolos.
+        // As categorias que já existiam são recolocadas depois, sem perder conteúdo.
+        val previousSymbolCategories = symbolCategories.toMap()
+        symbolCategories.clear()
         unicodeBlockGroups.forEach { group -> symbolCategories["Unicode • $group"] = "" }
         unicodeScriptGroups.forEach { group -> symbolCategories["Escrita • $group"] = "" }
+        symbolCategories.putAll(previousSymbolCategories)
 
         val elementCategories = linkedMapOf(
             "Formas" to "○ ● ◯ ◉ ◎ ◌ ◍ ◐ ◑ ◒ ◓ ◔ ◕ □ ■ ▢ ▣ ▤ ▥ ▦ ▧ ▨ ▩ ▪ ▫ ▬ ▲ △ ▴ ▵ ▼ ▽ ▾ ▿ ▶ ▷ ▸ ▹ ◀ ◁ ◂ ◃ ◆ ◇ ◈ ◊ ⬟ ⬠ ⬡ ⬢ ⬣",
