@@ -2148,14 +2148,30 @@ class SuperKeyboardService : InputMethodService() {
             "Japoneses e chineses" to "々 〆 〒 〄 〇 卍 中 文 龙 福 々 〻 〼 ヶ ヵ 〽 〓",
             "Geométricos" to "◈ ◉ ◎ ◌ ◍ ◐ ◑ ◒ ◓ ○ ● ◯ □ ■ ▢ ▣ △ ▲ ▽ ▼ ◆ ◇ ◊ ⬟ ⬠ ⬡ ⬢ ⬣",
             "Setas avançadas" to "← → ↑ ↓ ↔ ↕ ↖ ↗ ↘ ↙ ⇐ ⇒ ⇑ ⇓ ⇔ ⇕ ↩ ↪ ↻ ↺ ⤴ ⤵ ⟵ ⟶ ⟷ ⟸ ⟹ ⟺",
-            "Decorativos" to "❖ ❂ ❈ ❉ ❊ ❋ ✦ ✧ ✩ ✪ ✫ ✬ ✭ ✮ ✯ ✰ ༺ ༻ ༼ ༽ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫"
+            "Decorativos" to "❖ ❂ ❈ ❉ ❊ ❋ ✦ ✧ ✩ ✪ ✫ ✬ ✭ ✮ ✯ ✰ ༺ ༻ ༼ ༽ ❮ ❯ ❰ ❱ ❲ ❳ ❴ ❵ ⟦ ⟧ ⟨ ⟩ ⟪ ⟫",
             "Matemática" to "± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ∏ π ∆ ∇ ∫ ∮ ∂ ∴ ∵ ∝ ∠ ⊥ ∥ ∧ ∨ ∩ ∪ ⊂ ⊃ ⊆ ⊇ ∈ ∉ ∅ ℕ ℤ ℚ ℝ ℂ ℵ ℏ ℓ",
             "Moedas" to "R$ $ € £ ¥ ₿ ¢ ₣ ₩ ₪ ₹ ₽ ₺ ₴ ₦ ₱ ₲ ₡ ₫ ₭ ₮ ₸ ₼ ₾",
             "Pontuação" to "¡ ¿ ‽ ؟ ؟ ؛ ، ۔ 。 、 〃 ″ ′ ‴ ⁇ ⁈ ⁉ ※ ‼ ⁂ ⁎ ⁕ ⁖ ⁘ ⁙ ⁚ ⁛ ⁜ ⁝ ⁞",
             "Direitos e marcas" to "© ® ™ ℠ ℗ § ¶ † ‡ № ℃ ℉ ° ‰ ‱ ℅ ℆ ℮",
             "Frações e ordinais" to "¼ ½ ¾ ⅓ ⅔ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞ ¹ ² ³ ⁴ ⁵ ⁶ ⁷ ⁸ ⁹ ⁰ ₀ ₁ ₂ ₃ ₄ ₅ ₆ ₇ ₈ ₉",
             "Gregos e lógica" to "α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ τ υ φ χ ψ ω Γ Δ Θ Λ Ξ Π Σ Φ Ψ Ω ∀ ∃ ∄ ∴ ∵ ∧ ∨ ⇒ ⇔",
-            "Operadores avançados" to "∓ ∔ ∸ ∹ ∺ ∻ ∼ ∽ ≁ ≂ ≃ ≄ ≅ ≆ ≇ ≈ ≉ ≊ ≋ ≌ ≍ ≎ ≏ ≐ ≑ ≒ ≓ ≔ ≕ ≖ ≗ ≘ ≙ ≚ ≛"
+            "Operadores avançados" to "∓ ∔ ∸ ∹ ∺ ∻ ∼ ∽ ≁ ≂ ≃ ≄ ≅ ≆ ≇ ≈ ≉ ≊ ≋ ≌ ≍ ≎ ≏ ≐ ≑ ≒ ≓ ≔ ≕ ≖ ≗ ≘ ≙ ≚ ≛",
+            "Hebraicos" to "א ב ג ד ה ו ז ח ט י כ ל מ נ ס ע פ צ ק ר ש ת ך ם ן ף ץ א׳ ב׳ ג׳ ד׳ ה׳ ו׳ ז׳ ח׳ ט׳ י׳ כ׳ ל׳ מ׳ נ׳ ס׳ ע׳ פ׳ צ׳ ק׳ ר׳ ש׳ ת׳",
+            "Árabes" to "ء آ أ ؤ إ ئ ا ب ة ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ى ي لا",
+            "Cirílicos" to "А Б В Г Д Е Ё Ж З И Й К Л М Н О П Р С Т У Ф Х Ц Ч Ш Щ Ъ Ы Ь Э Ю Я а б в г д е ё ж з и й к л м н о п р с т у ф х ц ч ш щ ъ ы ь э ю я",
+            "Ciências e química" to "∆ ∇ ∂ ∫ ∮ ∑ ∏ √ ∛ ∜ ℏ ℓ ℮ µ Ω ω ° ℃ ℉ Å mol pH H₂O CO₂ O₂ N₂ Na⁺ Cl⁻ →",
+            "Informática e programação" to "⌘ ⌥ ⌃ ⇧ ⎋ ⏎ ⌫ ⌦ ⇥ ⇤ ⌧ ⏏ ⌨ ⎗ ⎘ ⎙ ⎚ ⌖ ⌗ ⌑ ⌬ ⌭ ⌮ ⌯ ⌰ ⌱ ⌲ ⌳ ⌴ ⌵",
+            "Braille" to "⠀ ⠁ ⠂ ⠃ ⠄ ⠅ ⠆ ⠇ ⠈ ⠉ ⠊ ⠋ ⠌ ⠍ ⠎ ⠏ ⠐ ⠑ ⠒ ⠓ ⠔ ⠕ ⠖ ⠗ ⠘ ⠙ ⠚ ⠛ ⠜ ⠝ ⠞ ⠟ ⠠ ⠡ ⠢ ⠣ ⠤ ⠥ ⠦ ⠧ ⠨ ⠩ ⠪ ⠫ ⠬ ⠭ ⠮ ⠯ ⠰ ⠱ ⠲ ⠳ ⠴ ⠵ ⠶ ⠷ ⠸ ⠹ ⠺ ⠻ ⠼ ⠽ ⠾ ⠿",
+            "Meteorologia" to "☀ ☼ ☁ ☂ ☔ ☃ ❄ ❅ ❆ 🌙 ☾ ☽ 🌈 ⚡ 🌩 🌧 🌨 🌪 🌫",
+            "Cartografia e navegação" to "⌖ ⊕ ⊗ ⊙ ⊚ ⊛ ⊜ ⊝ ↑ ↗ → ↘ ↓ ↙ ← ↖ ⤒ ⤓ ⤴ ⤵ ⛯ ⚑ ⚐",
+            "Xadrez e jogos" to "♔ ♕ ♖ ♗ ♘ ♙ ♚ ♛ ♜ ♝ ♞ ♟ ⚀ ⚁ ⚂ ⚃ ⚄ ⚅ ♠ ♣ ♥ ♦",
+            "Unidades e medidas" to "° ′ ″ ‴ ℃ ℉ Å Å µ Ω Ω № % ‰ ‱ m² m³ km² ha L ml kg mg g t s ms Hz kHz MHz GHz W kW V A Pa bar",
+            "Letras especiais" to "Æ æ Œ œ Ð ð Þ þ Ł ł Đ đ Ħ ħ Ŋ ŋ Ŧ ŧ Ə ə Ɛ ɛ Ɔ ɔ Ʒ ʒ Ɵ ɵ Ƣ ƣ ƿ Ƿ",
+            "Números especiais" to "⓪ ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⑪ ⑫ ⑬ ⑭ ⑮ ⑯ ⑰ ⑱ ⑲ ⑳ ㉑ ㉒ ㉓ ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ⓵ ⓶ ⓷ ⓸ ⓹ ⓺ ⓻ ⓼ ⓽ ⓾",
+            "Letras circuladas e quadradas" to "Ⓐ Ⓑ Ⓒ Ⓓ Ⓔ Ⓕ Ⓖ Ⓗ Ⓘ Ⓙ Ⓚ Ⓛ Ⓜ Ⓝ Ⓞ Ⓟ Ⓠ Ⓡ Ⓢ Ⓣ Ⓤ Ⓥ Ⓦ Ⓧ Ⓨ Ⓩ ⓐ ⓑ ⓒ ⓓ ⓔ ⓕ ⓖ ⓗ ⓘ ⓙ ⓚ ⓛ ⓜ ⓝ ⓞ ⓟ ⓠ ⓡ ⓢ ⓣ ⓤ ⓥ ⓦ ⓧ ⓨ ⓩ",
+            "Setas e direção extra" to "⇖ ⇗ ⇘ ⇙ ⇚ ⇛ ⇜ ⇝ ⇞ ⇟ ⇠ ⇡ ⇢ ⇣ ⇤ ⇥ ⇦ ⇧ ⇨ ⇩ ⇪ ⬅ ⬆ ⬇ ⬈ ⬉ ⬊ ⬋ ⬌ ⬍ ⬎ ⬏ ⬐ ⬑",
+            "Símbolos de aviso" to "⚠ ⛔ 🚫 ⛐ ☢ ☣ ⚕ ⚖ ⚒ ⚙ ⚓ ⛭ ⛨ ⛑ ⛏ ⛓ ⛒",
+            "Frações adicionais" to "⅐ ⅑ ⅒ ⅟ ↉ ⅕ ⅖ ⅗ ⅘ ⅙ ⅚ ⅛ ⅜ ⅝ ⅞"
         )
         val elementCategories = linkedMapOf(
             "Formas" to "○ ● ◯ ◉ ◎ ◌ ◍ ◐ ◑ ◒ ◓ ◔ ◕ □ ■ ▢ ▣ ▤ ▥ ▦ ▧ ▨ ▩ ▪ ▫ ▬ ▲ △ ▴ ▵ ▼ ▽ ▾ ▿ ▶ ▷ ▸ ▹ ◀ ◁ ◂ ◃ ◆ ◇ ◈ ◊ ⬟ ⬠ ⬡ ⬢ ⬣",
