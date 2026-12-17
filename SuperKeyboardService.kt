@@ -11442,18 +11442,24 @@ class SuperKeyboardService : InputMethodService() {
                 setStroke(dp(1), if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.parseColor("#DADCE0") else Color.parseColor("#52525B"))
             }
         }
-        val assignableGlyphs = currentAssignableCommands().associate { it.id to it.glyph }
+        val assignableCommands = currentAssignableCommands()
+        val assignableGlyphs = assignableCommands.associate { it.id to it.glyph }
+        val assignableLabels = assignableCommands.associate { it.id to it.label }
         activeAlternativeViews = displayAlternatives.mapIndexed { index, value ->
             val isEditItem = UnexpectedGestureEngine.isEditPopupIndex(index, displayAlternatives.size)
+            val resolvedItem = RibbonCommandCatalog.resolveShortcutValue(value)
             TextView(this).apply {
-                text = if (isEditItem) {
-                    value
-                } else if (RibbonCommandCatalog.resolveShortcutValue(value) ==
-                    RibbonCommandCatalog.ShortcutValue.Key(android.view.KeyEvent.KEYCODE_TAB)
-                ) {
-                    "→| Tab"
-                } else {
-                    RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
+                text = when {
+                    isEditItem -> value
+                    resolvedItem is RibbonCommandCatalog.ShortcutValue.Key &&
+                        resolvedItem.keyCode == android.view.KeyEvent.KEYCODE_TAB -> "→| Tab"
+                    resolvedItem is RibbonCommandCatalog.ShortcutValue.Comando -> {
+                        val commandLabel = assignableLabels[resolvedItem.id]
+                            ?.dropWhile { !it.isLetterOrDigit() }?.trim().orEmpty()
+                        val commandGlyph = assignableGlyphs[resolvedItem.id] ?: "•"
+                        if (commandLabel.isBlank()) commandGlyph else "$commandGlyph $commandLabel"
+                    }
+                    else -> RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
                 }
                 gravity = Gravity.CENTER
                 textSize = 20f

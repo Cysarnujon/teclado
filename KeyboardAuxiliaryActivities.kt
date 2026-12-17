@@ -368,7 +368,14 @@ class ShortcutEditorActivity : Activity() {
                 lateinit var commandButton: Button
                 fun updateCommandButton() {
                     val commandId = selectedCommands[direction]
-                    commandButton.text = if (commandId != null) commandLabelFor(commandId) else "Comando…"
+                    commandButton.text = if (commandId != null) {
+                        val label = commandLabelFor(commandId)
+                        val icon = RibbonCommandCatalog.shortGlyphFor(label)
+                        val cleanLabel = label.dropWhile { !it.isLetterOrDigit() }.trim()
+                        if (cleanLabel.isBlank()) icon else "$icon $cleanLabel"
+                    } else {
+                        "Comando…"
+                    }
                     val commandDesc = if (commandId != null) {
                         "Direção ${directionLabels[direction]} de ${key.uppercase()}: comando ${commandLabelFor(commandId)}"
                     } else {
