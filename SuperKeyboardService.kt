@@ -2084,7 +2084,7 @@ class SuperKeyboardService : InputMethodService() {
                             else "Todos"
                     }
                     unicodeCatalogLoading = false
-                    if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+                    if (emojiPanelActive && characterCollection in setOf("Unicode", "Símbolos")) renderKeyboardKeys()
                 }.onFailure { error ->
                     unicodeCatalogLoading = false
                     unicodeCatalogError = error.message ?: error.javaClass.simpleName
@@ -2268,6 +2268,10 @@ class SuperKeyboardService : InputMethodService() {
                         "Direitos e marcas" to "© ® ™ ℠ ℗ § ¶ † ‡ № ℃ ℉ ° ‰ ‱ ℅ ℆ ℮",
                         "Letras circuladas e quadradas" to "Ⓐ Ⓑ Ⓒ Ⓓ Ⓔ Ⓕ Ⓖ Ⓗ Ⓘ Ⓙ Ⓚ Ⓛ Ⓜ Ⓝ Ⓞ Ⓟ Ⓠ Ⓡ Ⓢ Ⓣ Ⓤ Ⓥ Ⓦ Ⓧ Ⓨ Ⓩ ⓐ ⓑ ⓒ ⓓ ⓔ ⓕ ⓖ ⓗ ⓘ ⓙ ⓚ ⓛ ⓜ ⓝ ⓞ ⓟ ⓠ ⓡ ⓢ ⓣ ⓤ ⓥ ⓦ ⓧ ⓨ ⓩ",
         )
+        // Categorias do catálogo Unicode integradas diretamente à coleção Símbolos.
+        unicodeBlockGroups.forEach { group -> symbolCategories["Unicode • $group"] = "" }
+        unicodeScriptGroups.forEach { group -> symbolCategories["Escrita • $group"] = "" }
+
         val elementCategories = linkedMapOf(
             "Formas" to "○ ● ◯ ◉ ◎ ◌ ◍ ◐ ◑ ◒ ◓ ◔ ◕ □ ■ ▢ ▣ ▤ ▥ ▦ ▧ ▨ ▩ ▪ ▫ ▬ ▲ △ ▴ ▵ ▼ ▽ ▾ ▿ ▶ ▷ ▸ ▹ ◀ ◁ ◂ ◃ ◆ ◇ ◈ ◊ ⬟ ⬠ ⬡ ⬢ ⬣",
             "Estrelas e marcas" to "★ ☆ ✦ ✧ ✩ ✪ ✫ ✬ ✭ ✮ ✯ ✰ ❂ ❉ ❊ ❋ ✱ ✲ ✳ ✴ ✵ ✶ ✷ ✸ ✹ ✺ ✻ ✼ ✽ ✾ ✿ ❀ ❁ ❃ ❇ ❈ ✓ ✔ ✕ ✖ ✗ ✘ ☑ ☒ ☐",
@@ -2301,10 +2305,21 @@ class SuperKeyboardService : InputMethodService() {
         val collectionNames = KeyboardCharacterCatalog.collections
         val activeMap = collections[characterCollection]
         val activeCategory = activeMap?.get(selectedCharacterCategory).orEmpty()
+        val unicodeBlock = selectedCharacterCategory.removePrefix("Unicode • ").takeIf { selectedCharacterCategory.startsWith("Unicode • ") }
+        val unicodeScript = selectedCharacterCategory.removePrefix("Escrita • ").takeIf { selectedCharacterCategory.startsWith("Escrita • ") }
+        val isUnicodeCategory = characterCollection == "Símbolos" && (unicodeBlock != null || unicodeScript != null)
+        val unicodeTotalForCategory = if (isUnicodeCategory) unicodeCatalogEntries.count {
+            if (unicodeScript != null) it.script == unicodeScript else it.block == unicodeBlock
+        } else 0
+        val unicodeMatches = if (isUnicodeCategory) unicodeCatalogEntries.asSequence().filter {
+            if (unicodeScript != null) it.script == unicodeScript else it.block == unicodeBlock
+        }.drop(unicodePageIndex * UnicodeCharacterCatalog.PAGE_SIZE)
+            .take(UnicodeCharacterCatalog.PAGE_SIZE).map { it.value }.toList() else emptyList()
         val chars = when (characterCollection) {
             "★ Mais usados" -> characterUsage.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
             "★ Favoritos" -> favoriteCharacters.toList()
             "Unicode" -> emptyList()
+            "Símbolos" -> if (isUnicodeCategory) unicodeMatches else activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
             else -> activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
         }
 
@@ -2367,6 +2382,7 @@ class SuperKeyboardService : InputMethodService() {
             collectionRow.addView(compactLibraryTab(tabLabel, name == characterCollection) {
                 characterCollection = name
                 unicodePageIndex = 0
+                if (name == "Símbolos") ensureUnicodeCatalogLoaded()
                 if (collections.containsKey(name)) {
                     selectedCharacterCategory = collections[name]!!.keys.first()
                 }
@@ -2531,6 +2547,12 @@ class SuperKeyboardService : InputMethodService() {
             }
             repeat(8 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
             grid.addView(line)
+        }
+        if (isUnicodeCategory && (unicodePageIndex + 1) * UnicodeCharacterCatalog.PAGE_SIZE < unicodeTotalForCategory) {
+            grid.addView(makeBarBtn("Carregar mais 100 caracteres", panelPalette.third, panelTextColor) {
+                unicodePageIndex++
+                renderKeyboardKeys()
+            })
         }
         scroll.addView(grid)
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
