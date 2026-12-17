@@ -2757,12 +2757,17 @@ class SuperKeyboardService : InputMethodService() {
     // centenas de palavras a cada toque no teclado.
     private var dictionaryCache: List<String>? = null
     private var foldedDictionaryCache: List<Pair<String, String>>? = null
+    private var foldedCoreDictionaryCache: List<Pair<String, String>>? = null
 
     private fun invalidateDictionaryCache() {
         dictionaryCache = null
         foldedDictionaryCache = null
+        foldedCoreDictionaryCache = null
         correctionCache.clear()
     }
+
+    private fun frequencyOf(word: String): Int =
+        bundledPortugueseWords?.get(word.lowercase(Locale.ROOT)) ?: 0
 
     private fun bundledPortugueseDictionary(): Map<String, Int> {
         bundledPortugueseWords?.let { return it }
@@ -2785,6 +2790,19 @@ class SuperKeyboardService : InputMethodService() {
                 learnedWords.keys +
                 bundled
             ).toList().also { dictionaryCache = it }
+    }
+
+    // Núcleo curado + pessoal/aprendido: a correção por distância usa só ele
+    // (rápida e sem ruído); o dicionário grande alimenta validade, acentos e
+    // sugestões de prefixo.
+    private fun foldedCoreDictionaryWords(): List<Pair<String, String>> {
+        foldedCoreDictionaryCache?.let { return it }
+        return (
+            TypingLanguageCatalog.commonWordsFor(keyboardLanguage) +
+                TypingLanguageCatalog.extendedWordsFor(keyboardLanguage) +
+                personalWords +
+                learnedWords.keys
+            ).map { it to foldWord(it) }.also { foldedCoreDictionaryCache = it }
     }
 
     private fun foldedDictionaryWords(): List<Pair<String, String>> {
@@ -2816,12 +2834,18 @@ class SuperKeyboardService : InputMethodService() {
         if (systemSpellWord == low) systemSpellSuggestions.forEach { result.add(matchWordCase(word, it)) }
         dictionary.asSequence()
             .filter { it.second.startsWith(folded) && it.second != folded }
-            .sortedWith(compareBy<Pair<String, String>> { it.first.length }
-                .thenByDescending { learnedWords[it.first.lowercase(Locale.ROOT)] ?: 0 })
-            .take(8).forEach { result.add(matchWordCase(word, it.first)) }
+            .map { it.first }
+            .let { words ->
+                TypingTextAlgorithms.rankSuggestions(
+                    words.toList(),
+                    { learnedWords[it.lowercase(Locale.ROOT)] ?: 0 },
+                    { frequencyOf(it) }
+                )
+            }
+            .take(8).forEach { result.add(matchWordCase(word, it)) }
         if (result.size < 5 && folded.length >= 3) {
             val maxDistance = if (folded.length >= 6) 2 else 1
-            dictionary.asSequence()
+            foldedCoreDictionaryWords().asSequence()
                 .filter { kotlin.math.abs(it.second.length - folded.length) <= maxDistance && it.second != folded }
                 .map { it.first to editDistance(folded, it.second) }
                 .filter { it.second in 1..maxDistance }

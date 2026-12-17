@@ -44,6 +44,21 @@ internal object TypingTextAlgorithms {
         if (folded.length < 3) return null
         return candidates.filter { editDistance(folded, foldWord(it)) == 1 }.singleOrNull()
     }
+
+    /**
+     * Ranking de sugestões: mais curtas primeiro, depois as mais aprendidas,
+     * depois as de maior frequência no idioma; empate mantém a ordem de
+     * entrada (sort estável).
+     */
+    fun rankSuggestions(
+        words: List<String>,
+        learnedCount: (String) -> Int,
+        frequency: (String) -> Int
+    ): List<String> = words.sortedWith(
+        compareBy<String> { it.length }
+            .thenByDescending { learnedCount(it) }
+            .thenByDescending { frequency(it) }
+    )
 }
 
 /** Avaliador seguro de expressões matemáticas digitadas no final do texto. */

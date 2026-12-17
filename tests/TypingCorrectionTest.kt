@@ -68,4 +68,24 @@ class TypingCorrectionTest {
         // Sem candidato próximo: null.
         assertNull(TypingTextAlgorithms.uniqueCloseCandidate("trabalho", listOf("vender")))
     }
+
+    @Test
+    fun ranksSuggestionsByLengthThenLearnedThenFrequency() {
+        val words = listOf("casamento", "casa", "casinha", "caso")
+        val learned = mapOf("casinha" to 3)
+        val frequency = mapOf("caso" to 900, "casa" to 500, "casamento" to 10000, "casinha" to 1)
+        assertEquals(
+            listOf("caso", "casa", "casinha", "casamento"),
+            TypingTextAlgorithms.rankSuggestions(
+                words,
+                { learned[it] ?: 0 },
+                { frequency[it] ?: 0 }
+            )
+        )
+        // Empate total mantém a ordem de entrada (sort estável).
+        assertEquals(
+            listOf("b", "a"),
+            TypingTextAlgorithms.rankSuggestions(listOf("b", "a"), { 0 }, { 0 })
+        )
+    }
 }
