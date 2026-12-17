@@ -65,8 +65,11 @@ def main():
     os.makedirs(os.path.dirname(args.output),exist_ok=True)
     count=0
     pending=None
-    with open(args.unicode_data,encoding="utf-8") as source, gzip.open(args.output,"wt",encoding="utf-8",newline="\n",compresslevel=9,mtime=0) as out:
-        out.write("# Unicode 18.0.0; codepoint<TAB>name<TAB>general_category<TAB>block<TAB>script\n")
+    with open(args.unicode_data,encoding="utf-8") as source, open(args.output,"wb") as compressed:
+      with gzip.GzipFile(fileobj=compressed,mode="wb",compresslevel=9,mtime=0) as gz:
+       import io
+       out=io.TextIOWrapper(gz,encoding="utf-8",newline="\n")
+       out.write("# Unicode 18.0.0; codepoint<TAB>name<TAB>general_category<TAB>block<TAB>script\n")
         def emit(cp,name,category):
             nonlocal count
             if category=="Cn" or category=="Cs":
