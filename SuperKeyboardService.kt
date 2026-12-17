@@ -2613,9 +2613,10 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
 
-            unicodeScroll.setOnScrollChangeListener { view: ScrollView, _, scrollY, _, _ ->
-                val content = view.getChildAt(0) ?: return@setOnScrollChangeListener
-                val nearBottom = scrollY + view.height >= content.height - dp(120)
+            unicodeScroll.setOnScrollChangeListener { view: View, _, scrollY, _, _ ->
+                val scrollContainer = view as? ScrollView ?: return@setOnScrollChangeListener
+                val content = scrollContainer.getChildAt(0) ?: return@setOnScrollChangeListener
+                val nearBottom = scrollY + scrollContainer.height >= content.height - dp(120)
                 if (nearBottom && !unicodeScrollLoading && unicodeCatalogEntries.isNotEmpty()) {
                     val loadedCount = unicodeGrid.childCount * 8
                     val nextPage = unicodeVisiblePageCount
