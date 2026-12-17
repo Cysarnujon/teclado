@@ -3149,8 +3149,6 @@ class SuperKeyboardService : InputMethodService() {
         val rawWord = Regex("[\\p{L}]+$").find(trimmed)?.value.orEmpty()
         val word = rawWord.lowercase(locale)
         requestSystemSpellCheck(word)
-        val completedWord = if (word.isBlank() && trimmed.length < before.length)
-            Regex("[\\p{L}]+$").find(trimmed)?.value?.lowercase(locale).orEmpty() else ""
         val previous = run {
             val withoutCurrent = if (rawWord.isNotEmpty() && trimmed.endsWith(rawWord))
                 trimmed.dropLast(rawWord.length).trimEnd() else trimmed
@@ -3173,9 +3171,9 @@ class SuperKeyboardService : InputMethodService() {
             if (choices.size < 8) langFallback.filter { foldWord(it).startsWith(foldWord(word)) }.forEach { choices.add(it) }
         }
 
+        // Só sinaliza correção com o cursor NA palavra (depois do espaço, não).
         val flaggedWord = when {
             word.isNotBlank() && (langCorrections.containsKey(word) || bestCorrection(word) != null || (systemSpellWord == word && systemSpellSuggestions.isNotEmpty())) -> word
-            completedWord.isNotBlank() && (langCorrections.containsKey(completedWord) || bestCorrection(completedWord) != null) -> completedWord
             else -> ""
         }
         if (flaggedWord.isNotBlank()) {
@@ -3201,25 +3199,13 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         if (word.isBlank() && choices.isEmpty()) langFallback.take(6).forEach { choices.add(it) }
-        // Palavra já completada com espaço: se o chip é correção dela, o toque
-        // substitui palavra+espaço antes do cursor em vez de anexar (bug "vvocê").
-        val completedPool = if (word.isBlank() && completedWord.isNotBlank()) candidatesFor(completedWord) else emptyList()
         // A faixa permanece visível mesmo sem palavras sugeridas.
         candidateScroll.visibility = View.VISIBLE
         choices.take(6).forEach { candidate ->
             val isCorrection = word.isNotBlank() &&
                 confidentCorrection(rawWord, candidate, knownCandidate = candidate in candidatePool)
-            val completedCorrection = word.isBlank() && completedPool.any { it.equals(candidate, true) }
             val button = makeBarBtn(candidate, if (isCorrection) suggestionAccent else suggestionButton, if (isCorrection && (keyboardTheme == "Claro" || keyboardTheme == "CinzaEscuro")) Color.WHITE else suggestionText) {
                 val connection = currentInputConnection ?: return@makeBarBtn
-                if (completedCorrection) {
-                    if (replaceWordBeforeCursor(completedWord, candidate)) {
-                        learnWord(candidate)
-                        correctionCache.remove(completedWord.lowercase(locale))
-                    }
-                    updateSuggestions()
-                    return@makeBarBtn
-                }
                 val previousWord = previous
                 connection.beginBatchEdit()
                 try {
@@ -3242,22 +3228,19 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     /**
-     * Troca a palavra (mais o espaço, se já digitado) antes do cursor por
-     * [chosen], atomicamente e pelo tamanho REAL do texto — sem depender do
-     * estado do render, que pode estar desatualizado (bug "vvocê").
-     * Retorna false (sem alterar nada) se o texto antes do cursor não for [word].
+     * Troca a palavra SOB o cursor por [chosen], atomicamente e pelo tamanho
+     * real do texto antes do cursor. Se o cursor já estiver depois de um
+     * espaço/pontuação (palavra completada), não mexe em nada: correção só
+     * com o cursor na palavra. Retorna false quando nada foi alterado.
      */
     private fun replaceWordBeforeCursor(word: String, chosen: String): Boolean {
         val ic = currentInputConnection ?: return false
-        val before = ic.getTextBeforeCursor(word.length + 1, 0)?.toString().orEmpty()
-        val hasSpace = before.endsWith(" ")
-        val typed = if (hasSpace) before.dropLast(1) else before
-        if (typed.isEmpty() || !typed.equals(word, ignoreCase = true)) return false
+        val before = ic.getTextBeforeCursor(word.length, 0)?.toString().orEmpty()
+        if (before.isEmpty() || !before.equals(word, ignoreCase = true)) return false
         ic.beginBatchEdit()
         try {
-            ic.deleteSurroundingText(typed.length + if (hasSpace) 1 else 0, 0)
+            ic.deleteSurroundingText(before.length, 0)
             ic.commitText(chosen, 1)
-            if (hasSpace) ic.commitText(" ", 1)
         } finally {
             ic.endBatchEdit()
         }
