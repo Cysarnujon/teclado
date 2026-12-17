@@ -2063,6 +2063,7 @@ class SuperKeyboardService : InputMethodService() {
                     UnicodeCharacterCatalog.loadBatches(input, 2048) { batch, finished ->
                         if (batch.isNotEmpty()) {
                             batchNumber++
+                            val publishedBatchNumber = batchNumber
                             Handler(Looper.getMainLooper()).post {
                                 // Troca a referência de forma atômica; a UI nunca lê a lista
                                 // enquanto o worker está modificando a mesma instância.
@@ -2077,7 +2078,7 @@ class SuperKeyboardService : InputMethodService() {
                                         else "Todos"
                                 }
                                 // Atualiza a tela em intervalos para não reconstruir a grade a cada lote.
-                                if (batchNumber == 1 || batchNumber % 4 == 0) {
+                                if (publishedBatchNumber == 1 || publishedBatchNumber % 4 == 0) {
                                     if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
                                 }
                             }
