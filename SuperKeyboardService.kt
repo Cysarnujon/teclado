@@ -266,6 +266,13 @@ class SuperKeyboardService : InputMethodService() {
     private var fnArmed = false
     private val recentCharacters = mutableListOf<String>()
     private val characterUsage = mutableMapOf<String, Int>()
+    // Catálogo Unicode completo, carregado sob demanda e fora da thread da interface.
+    private var unicodeCatalogEntries: List<UnicodeCharacterCatalog.Entry> = emptyList()
+    private var unicodeCatalogLoading = false
+    private var unicodeCatalogError: String? = null
+    private var unicodeSearchQuery = ""
+    private var unicodePageIndex = 0
+    private var unicodeGroupByScript = false
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var activeAlternativePopup: PopupWindow? = null
@@ -2033,6 +2040,34 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
+    /** Carrega uma única vez o catálogo oficial Unicode 18.0, sem bloquear o teclado. */
+    private fun ensureUnicodeCatalogLoaded() {
+        if (unicodeCatalogEntries.isNotEmpty() || unicodeCatalogLoading) return
+        unicodeCatalogLoading = true
+        unicodeCatalogError = null
+        thread(name = "teclado-unicode-catalogo", isDaemon = true) {
+            val loaded = runCatching {
+                assets.open("unicode/unicode-18.0.tsv.gz").use { UnicodeCharacterCatalog.load(it) }
+            }
+            Handler(Looper.getMainLooper()).post {
+                unicodeCatalogLoading = false
+                loaded.onSuccess { entries ->
+                    unicodeCatalogEntries = entries
+                    if (selectedCharacterCategory == "Carregando…") {
+                        val groups = UnicodeCharacterCatalog.groupNames(entries, unicodeGroupByScript)
+                        selectedCharacterCategory = when {
+                            groups.contains("Basic Latin") && !unicodeGroupByScript -> "Basic Latin"
+                            else -> "Todos"
+                        }
+                    }
+                }.onFailure { error ->
+                    unicodeCatalogError = error.message ?: "Falha ao carregar o catálogo Unicode."
+                }
+                if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+            }
+        }
+    }
+
     /** Grava os favoritos de caracteres; retorna true somente se a escrita foi confirmada. */
     private fun persistFavoriteCharacters(): Boolean =
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
@@ -2237,12 +2272,21 @@ class SuperKeyboardService : InputMethodService() {
             "Figurinhas" to linkedMapOf("Pesquisar figurinhas" to ""),
             "Copiados" to linkedMapOf("Histórico" to "")
         )
+        val unicodeGroups = if (unicodeCatalogEntries.isEmpty()) {
+            listOf("Carregando…")
+        } else {
+            listOf("Todos") + UnicodeCharacterCatalog.groupNames(unicodeCatalogEntries, unicodeGroupByScript)
+        }
+        collections["Unicode"] = linkedMapOf<String, String>().apply {
+            unicodeGroups.forEach { put(it, "") }
+        }
         val collectionNames = KeyboardCharacterCatalog.collections
         val activeMap = collections[characterCollection]
         val activeCategory = activeMap?.get(selectedCharacterCategory).orEmpty()
         val chars = when (characterCollection) {
             "★ Mais usados" -> characterUsage.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
             "★ Favoritos" -> favoriteCharacters.toList()
+            "Unicode" -> emptyList()
             else -> activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
         }
 
@@ -2304,12 +2348,44 @@ class SuperKeyboardService : InputMethodService() {
             }
             collectionRow.addView(compactLibraryTab(tabLabel, name == characterCollection) {
                 characterCollection = name
-                if (collections.containsKey(name)) selectedCharacterCategory = collections[name]!!.keys.first()
+                unicodePageIndex = 0
+                if (name == "Unicode") {
+                    ensureUnicodeCatalogLoaded()
+                    selectedCharacterCategory = if (unicodeCatalogEntries.isEmpty()) {
+                        "Carregando…"
+                    } else if (!unicodeGroupByScript && UnicodeCharacterCatalog.groupNames(unicodeCatalogEntries, false).contains("Basic Latin")) {
+                        "Basic Latin"
+                    } else {
+                        "Todos"
+                    }
+                } else if (collections.containsKey(name)) {
+                    selectedCharacterCategory = collections[name]!!.keys.first()
+                }
                 renderKeyboardKeys()
             })
         }
         collectionScroll.addView(collectionRow)
         keysContainer.addView(collectionScroll)
+
+        if (characterCollection == "Unicode") {
+            val groupingRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(3), dp(2), dp(3), dp(1))
+            }
+            groupingRow.addView(compactLibraryTab("Por blocos", !unicodeGroupByScript) {
+                unicodeGroupByScript = false
+                unicodePageIndex = 0
+                selectedCharacterCategory = if (UnicodeCharacterCatalog.groupNames(unicodeCatalogEntries, false).contains("Basic Latin")) "Basic Latin" else "Todos"
+                renderKeyboardKeys()
+            })
+            groupingRow.addView(compactLibraryTab("Por escrita", unicodeGroupByScript) {
+                unicodeGroupByScript = true
+                unicodePageIndex = 0
+                selectedCharacterCategory = "Todos"
+                renderKeyboardKeys()
+            })
+            keysContainer.addView(groupingRow)
+        }
 
         if (activeMap != null) {
             val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -2320,11 +2396,200 @@ class SuperKeyboardService : InputMethodService() {
             activeMap.keys.forEach { category ->
                 categoryRow.addView(makeBarBtn(category, if (category == selectedCharacterCategory) panelPalette.third else panelPalette.second, panelTextColor) {
                     selectedCharacterCategory = category
+                    unicodePageIndex = 0
                     renderKeyboardKeys()
                 })
             }
             categoryScroll.addView(categoryRow)
             keysContainer.addView(categoryScroll)
+        }
+
+        if (characterCollection == "Unicode") {
+            ensureUnicodeCatalogLoaded()
+            val searchField = EditText(this).apply {
+                hint = "Buscar nome, letra ou código (ex.: U+0041)"
+                isSingleLine = true
+                textSize = 14f
+                setPadding(dp(12), dp(5), dp(12), dp(5))
+                setTextColor(panelTextColor)
+                setHintTextColor(panelMutedTextColor)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(panelPalette.second))
+                    cornerRadius = dp(8).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                    setMargins(dp(4), dp(3), dp(4), dp(3))
+                }
+                contentDescription = "Pesquisar caracteres Unicode por nome ou código"
+            }
+            searchField.setText(unicodeSearchQuery)
+            keysContainer.addView(searchField)
+
+            val resultInfo = TextView(this).apply {
+                textSize = 10f
+                setTextColor(panelMutedTextColor)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+            }
+            keysContainer.addView(resultInfo)
+
+            val unicodeScroll = ScrollView(this).apply {
+                isFillViewport = true
+                isVerticalScrollBarEnabled = true
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            }
+            val unicodeGrid = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(2), dp(3), dp(2), dp(3))
+            }
+            unicodeScroll.addView(unicodeGrid)
+            keysContainer.addView(unicodeScroll)
+
+            val pagerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(2), dp(4), dp(2))
+            }
+            keysContainer.addView(pagerRow)
+
+            fun rebuildUnicodePage() {
+                unicodeGrid.removeAllViews()
+                pagerRow.removeAllViews()
+                when {
+                    unicodeCatalogLoading -> {
+                        resultInfo.text = "Carregando o catálogo Unicode 18.0…"
+                        unicodeGrid.addView(TextView(this).apply {
+                            text = "Preparando todos os alfabetos e símbolos para uso offline."
+                            textSize = 13f
+                            gravity = Gravity.CENTER
+                            setTextColor(panelMutedTextColor)
+                            setPadding(dp(12), dp(24), dp(12), dp(24))
+                        })
+                        return
+                    }
+                    unicodeCatalogError != null -> {
+                        resultInfo.text = "Não foi possível abrir o catálogo."
+                        unicodeGrid.addView(TextView(this).apply {
+                            text = unicodeCatalogError ?: "Erro desconhecido"
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            setTextColor(panelMutedTextColor)
+                            setPadding(dp(12), dp(16), dp(12), dp(16))
+                        })
+                        pagerRow.addView(compactLibraryTab("Tentar novamente", false) {
+                            unicodeCatalogError = null
+                            ensureUnicodeCatalogLoaded()
+                            renderKeyboardKeys()
+                        })
+                        return
+                    }
+                    unicodeCatalogEntries.isEmpty() -> {
+                        resultInfo.text = "Catálogo Unicode indisponível."
+                        return
+                    }
+                }
+
+                val page = UnicodeCharacterCatalog.page(
+                    unicodeCatalogEntries,
+                    selectedCharacterCategory,
+                    unicodeGroupByScript,
+                    unicodeSearchQuery,
+                    unicodePageIndex
+                )
+                resultInfo.text = "%,d caracteres · página %,d de %,d".format(
+                    Locale.ROOT, page.total, page.pageIndex + 1, page.pageCount
+                )
+                if (page.entries.isEmpty()) {
+                    unicodeGrid.addView(TextView(this).apply {
+                        text = "Nenhum caractere encontrado. Tente outro nome ou código Unicode."
+                        textSize = 12f
+                        gravity = Gravity.CENTER
+                        setTextColor(panelMutedTextColor)
+                        setPadding(dp(12), dp(20), dp(12), dp(20))
+                    })
+                }
+                page.entries.chunked(8).forEach { group ->
+                    val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    group.forEach { entry ->
+                        val button = Button(this).apply {
+                            text = entry.displayGlyph
+                            textSize = if (entry.displayGlyph.startsWith("⟨")) 10f else if (entry.generalCategory.startsWith("M")) 17f else 23f
+                            isAllCaps = false
+                            minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
+                            setPadding(dp(1), 0, dp(1), 0)
+                            setTextColor(panelTextColor)
+                            contentDescription = "${entry.name}, U+${entry.hex}, ${entry.block}, ${entry.script}"
+                            background = GradientDrawable().apply {
+                                setColor(Color.parseColor(panelPalette.second))
+                                cornerRadius = dp(6).toFloat()
+                            }
+                            layoutParams = LinearLayout.LayoutParams(0, dp(43), 1f).apply {
+                                setMargins(dp(2), dp(2), dp(2), dp(2))
+                            }
+                            setOnClickListener {
+                                commitText(entry.value)
+                                recentCharacters.remove(entry.value)
+                                recentCharacters.add(0, entry.value)
+                                while (recentCharacters.size > 80) recentCharacters.removeAt(recentCharacters.lastIndex)
+                                characterUsage[entry.value] = (characterUsage[entry.value] ?: 0) + 1
+                                getSharedPreferences("teclado_uso", Context.MODE_PRIVATE).edit()
+                                    .putStringSet("contagem", characterUsage.map { (char, count) -> "$char|$count" }.toSet()).apply()
+                            }
+                            setOnLongClickListener {
+                                val favoriteIndex = favoriteCharacters.indexOf(entry.value)
+                                val wasFavorite = favoriteIndex >= 0
+                                if (wasFavorite) favoriteCharacters.removeAt(favoriteIndex) else favoriteCharacters.add(entry.value)
+                                if (persistFavoriteCharacters()) {
+                                    Toast.makeText(
+                                        this@SuperKeyboardService,
+                                        if (wasFavorite) "Removido dos favoritos" else "Adicionado aos favoritos",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    if (wasFavorite) favoriteCharacters.add(favoriteIndex.coerceAtMost(favoriteCharacters.size), entry.value)
+                                    else favoriteCharacters.remove(entry.value)
+                                    Toast.makeText(this@SuperKeyboardService, "Não foi possível salvar os favoritos", Toast.LENGTH_SHORT).show()
+                                }
+                                true
+                            }
+                        }
+                        line.addView(button)
+                    }
+                    repeat(8 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
+                    unicodeGrid.addView(line)
+                }
+
+                pagerRow.addView(compactLibraryTab("◀ Anterior", page.pageIndex > 0) {
+                    if (unicodePageIndex > 0) {
+                        unicodePageIndex--
+                        rebuildUnicodePage()
+                    }
+                })
+                pagerRow.addView(TextView(this).apply {
+                    text = "${page.pageIndex + 1}/${page.pageCount}"
+                    textSize = 11f
+                    gravity = Gravity.CENTER
+                    setTextColor(panelTextColor)
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                })
+                pagerRow.addView(compactLibraryTab("Próxima ▶", page.pageIndex + 1 < page.pageCount) {
+                    if (unicodePageIndex + 1 < page.pageCount) {
+                        unicodePageIndex++
+                        rebuildUnicodePage()
+                    }
+                })
+            }
+
+            searchField.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    unicodeSearchQuery = s?.toString().orEmpty()
+                    unicodePageIndex = 0
+                    rebuildUnicodePage()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            rebuildUnicodePage()
+            return
         }
 
         if (characterCollection == "GIFs" || characterCollection == "Figurinhas") {
