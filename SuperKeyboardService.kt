@@ -2052,14 +2052,19 @@ class SuperKeyboardService : InputMethodService() {
         unicodeCatalogError = null
         thread(name = "teclado-unicode-catalogo", isDaemon = true) {
             val loaded = runCatching {
-                assets.open("unicode/unicode-18.0.tsv.gz").use { UnicodeCharacterCatalog.load(it) }
+                val entries = assets.open("unicode/unicode-18.0.tsv.gz").use { UnicodeCharacterCatalog.load(it) }
+                Triple(
+                    entries,
+                    UnicodeCharacterCatalog.groupNames(entries, false),
+                    UnicodeCharacterCatalog.groupNames(entries, true)
+                )
             }
             Handler(Looper.getMainLooper()).post {
                 unicodeCatalogLoading = false
-                loaded.onSuccess { entries ->
-                    unicodeCatalogEntries = entries
-                    unicodeBlockGroups = UnicodeCharacterCatalog.groupNames(entries, false)
-                    unicodeScriptGroups = UnicodeCharacterCatalog.groupNames(entries, true)
+                loaded.onSuccess { catalog ->
+                    unicodeCatalogEntries = catalog.first
+                    unicodeBlockGroups = catalog.second
+                    unicodeScriptGroups = catalog.third
                     if (selectedCharacterCategory == "Carregando…") {
                         val groups = currentUnicodeGroups()
                         selectedCharacterCategory = when {
