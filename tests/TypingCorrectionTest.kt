@@ -1,7 +1,9 @@
 package com.meueditor.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TypingCorrectionTest {
@@ -37,11 +39,35 @@ class TypingCorrectionTest {
     }
 
     @Test
+    fun autoCorrectionsExcludeAbbreviations() {
+        val auto = TypingLanguageCatalog.autoCorrectionsFor("Português")
+        assertEquals("não", auto["nao"])
+        assertEquals("você", auto["voce"])
+        // Abreviações continuam como sugestão, mas não auto-corrigem no espaço.
+        listOf("vc", "pq", "tb", "obg", "naum", "q").forEach {
+            assertNull("abreviação $it não deve auto-corrigir", auto[it])
+            assertTrue("sugestão de $it deve existir", portuguese.containsKey(it))
+        }
+    }
+
+    @Test
+    fun plausiblePortugueseFilterRejectsCorruptedAndEnglishForms() {
+        listOf("não", "você", "casa", "freqüência", "ok", "show", "me", "no").forEach {
+            assertTrue("deve aceitar $it", TypingLanguageCatalog.isPlausiblePortugueseWord(it))
+        }
+        listOf("năo", "vocę", "señor", "the", "you", "and", "fräulein", "µé").forEach {
+            assertFalse("deve rejeitar $it", TypingLanguageCatalog.isPlausiblePortugueseWord(it))
+        }
+    }
+
+    @Test
     fun parsesFrequencyWordLinesIgnoringNoiseAndDuplicates() {
         val parsed = TypingLanguageCatalog.parseFrequencyWords(
             sequenceOf(
                 "que 15044152",
                 "não 12169729",
+                "năo 12000000",
+                "the 89783",
                 "",
                 "so-frequencia-sem-palavra",
                 "casa abc",

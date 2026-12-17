@@ -17,19 +17,29 @@ internal object TypingLanguageCatalog {
         "ideia","ferramenta","palavra","palavras","correção","automática","sugestão","digitação"
     )
 
-    val commonCorrections = mapOf(
+    /** Expansões de abreviação: aparecem como sugestão, mas não trocam sozinhas. */
+    private val commonAbbreviations = mapOf(
         "vc" to "você", "vcs" to "vocês", "tb" to "também", "tbm" to "também", "pq" to "porque",
         "q" to "que", "naum" to "não", "obg" to "obrigado", "brigado" to "obrigado", "obgd" to "obrigado",
         "blz" to "beleza", "msg" to "mensagem", "hj" to "hoje", "qtd" to "quantidade", "n" to "não",
         "td" to "tudo", "cmg" to "comigo", "ctg" to "contigo", "mds" to "meu Deus", "pfv" to "por favor",
         "pf" to "por favor", "msm" to "mesmo", "dps" to "depois", "agr" to "agora", "aq" to "aqui",
-        "att" to "atenciosamente", "abs" to "abraços", "vdd" to "verdade", "nd" to "nada", "p" to "para",
-        // Acento faltando: só formas SEM homógrafo válido sem acento. Ambíguas
-        // ("sera"/"para"/"esta"/"so"/"sao"/"e") ficam de fora de propósito.
+        "att" to "atenciosamente", "abs" to "abraços", "vdd" to "verdade", "nd" to "nada", "p" to "para"
+    )
+
+    /**
+     * Auto-correção no espaço: só acento faltando (mesma forma dobrada) ou typo
+     * inequívoco. Abreviações ficam de fora de propósito (o dono não quer "vc"
+     * virando "você" sozinho).
+     */
+    private val commonAutoCorrections = mapOf(
         "nao" to "não", "voce" to "você", "voces" to "vocês", "tambem" to "também",
         "ja" to "já", "ate" to "até", "cafe" to "café", "porem" to "porém", "entao" to "então",
         "alguem" to "alguém", "ninguem" to "ninguém", "coracao" to "coração"
     )
+
+    /** Todas as correções (auto + abreviações) p/ sugestão; auto usa [autoCorrectionsFor]. */
+    val commonCorrections = commonAbbreviations + commonAutoCorrections
 
     val extendedWords = (
         "agora ainda alguém alguma algumas alguns antes depois acima abaixo abrir abraço aceitar achar " +
@@ -168,9 +178,9 @@ internal object TypingLanguageCatalog {
 
     /**
      * Palavras + frequência de linhas no formato "palavra frequência"
-     * (FrequencyWords/OpenSubtitles). Só letras (com acento), 2-40 chars,
-     * caixa baixa, sem duplicar (mantém a maior frequência) e na ordem do
-     * arquivo (já ordenado por frequência decrescente).
+     * (FrequencyWords/OpenSubtitles). Só palavras plausíveis de PT-BR (ver
+     * [isPlausiblePortugueseWord]), caixa baixa, sem duplicar (mantém a maior
+     * frequência) e na ordem do arquivo (já ordenado por frequência).
      */
     fun parseFrequencyWords(lines: Sequence<String>): List<Pair<String, Int>> {
         val seen = linkedMapOf<String, Int>()
@@ -178,12 +188,39 @@ internal object TypingLanguageCatalog {
             val parts = line.trim().split(' ', '\t').filter { it.isNotEmpty() }
             if (parts.size < 2) return@forEach
             val word = parts[0].lowercase(Locale.ROOT)
-            if (word.length < 2 || word.length > 40 || !word.all { it.isLetter() }) return@forEach
+            if (!isPlausiblePortugueseWord(word)) return@forEach
             val frequency = parts[1].toIntOrNull() ?: return@forEach
             val current = seen[word]
             if (current == null || frequency > current) seen[word] = frequency
         }
         return seen.toList()
+    }
+
+    /** Letras aceitas em palavra PT-BR (minúsculas): ASCII + acentos usuais + ç. */
+    private const val PORTUGUESE_EXTRA_LETTERS = "áàâãéêíóôõúüç"
+
+    /** Palavras funcionais inglesas que vazam das legendas (nunca PT). */
+    private val englishSubtitleNoise: Set<String> = (
+        "the be to of and in that have it for not on with he you at this but his by from " +
+            "they we say her she or an will my one all would there their what so up out if about " +
+            "who get which go when make can like time just him know take people into year your " +
+            "good some could them see other than then now look only come its over think also back " +
+            "after use two how our work first well way even new want because any these give day " +
+            "most us hello thanks please sorry today tomorrow morning night message keyboard phone " +
+            "project update help great"
+        ).split(Regex("\\s+")).toSet()
+
+    /**
+     * Filtro conservador do dicionário embutido: só letras do inventário PT-BR
+     * (rejeita formas corrompidas "năo"/"vocę" e estrangeiras "señor"/"fräulein")
+     * e sem as palavras funcionais inglesas das legendas ("ok"/"show" seguem
+     * aceitos). Núcleo curado e palavras pessoais não passam por aqui.
+     */
+    fun isPlausiblePortugueseWord(word: String): Boolean {
+        val lower = word.lowercase(Locale.ROOT)
+        if (lower.length !in 2..40) return false
+        if (!lower.all { it in 'a'..'z' || it in PORTUGUESE_EXTRA_LETTERS }) return false
+        return lower !in englishSubtitleNoise
     }
 
     /**
@@ -213,6 +250,15 @@ internal object TypingLanguageCatalog {
         "Inglês" -> englishCorrections
         "Espanhol" -> spanishCorrections
         else -> commonCorrections
+    }
+
+    /**
+     * Subconjunto que pode trocar sozinho no espaço: acento/typo seguro.
+     * EN/ES mantêm o mapa atual; PT exclui as abreviações.
+     */
+    fun autoCorrectionsFor(language: String): Map<String, String> = when (language) {
+        "Inglês", "Espanhol" -> correctionsFor(language)
+        else -> commonAutoCorrections
     }
 
     fun nextWordPredictionsFor(language: String): Map<String, List<String>> = when (language) {

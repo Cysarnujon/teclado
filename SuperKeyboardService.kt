@@ -2895,7 +2895,13 @@ class SuperKeyboardService : InputMethodService() {
         // A busca aproximada só troca sozinha quando há UM candidato a uma edição
         // de distância, fora do dicionário e confirmado: nunca troca uma palavra
         // válida do dicionário nem escolhe entre alternativas igualmente plausíveis.
-        val fromMap = TypingLanguageCatalog.correctionsFor(keyboardLanguage)[w]
+        val fromMap = TypingLanguageCatalog.autoCorrectionsFor(keyboardLanguage)[w]
+        if (fromMap == null && TypingLanguageCatalog.correctionsFor(keyboardLanguage).containsKey(w)) {
+            // Abreviação conhecida (vc, pq, tb...): vira sugestão, mas nunca
+            // troca sozinha ao apertar espaço.
+            correctionCache[w] = null
+            return null
+        }
         // Sugestão do corretor do sistema só entra se também for confiável:
         // evita trocar palavra por palpite de dicionário de outro idioma.
         // knownCandidate: o corretor já entra em candidatesFor (sem reentrar).
@@ -3239,21 +3245,29 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         // Corrige somente a palavra atual; não reescreve frases automaticamente.
-        if (autoCorrectEnabled && !isSensitiveInputField() && word.isNotBlank()) {
-            val corrected = bestCorrection(word)
-            if (corrected != null && !corrected.equals(word, true)) {
-                ic?.deleteSurroundingText(word.length, 0)
-                commitTypedText(corrected)
-                lastCorrection = word to (corrected + " ")
-                learnWord(corrected)
-            } else {
-                learnWord(word)
+        val corrected = if (autoCorrectEnabled && !isSensitiveInputField() && word.isNotBlank()) {
+            bestCorrection(word)?.takeIf { !it.equals(word, true) }
+        } else null
+        if (corrected != null && ic != null) {
+            // Substituição + espaço numa única edição atômica: sem estado
+            // intermediário (nem região de composição do app) entre o delete e
+            // o commit, que duplicava letra ("vvocê").
+            ic.beginBatchEdit()
+            try {
+                ic.deleteSurroundingText(word.length, 0)
+                ic.commitText(corrected, 1)
+                ic.commitText(" ", 1)
+            } finally {
+                ic.endBatchEdit()
             }
-        } else if (word.isNotBlank()) {
-            learnWord(word)
+            lastCorrection = word to (corrected + " ")
+            learnWord(corrected)
+        } else {
+            if (word.isNotBlank()) learnWord(word)
+            lastCorrection = null
+            commitText(" ")
         }
 
-        commitText(" ")
         lastSpaceTapTime = now
         val completed = lastCorrection?.second?.removeSuffix(" ") ?: word
         if (completed.isNotBlank()) learnBigram(previous, completed)
