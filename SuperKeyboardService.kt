@@ -273,6 +273,11 @@ class SuperKeyboardService : InputMethodService() {
     private var unicodeSearchQuery = ""
     private var unicodePageIndex = 0
     private var unicodeGroupByScript = false
+    private var unicodeBlockGroups: List<String> = emptyList()
+    private var unicodeScriptGroups: List<String> = emptyList()
+
+    private fun currentUnicodeGroups(): List<String> =
+        if (unicodeGroupByScript) unicodeScriptGroups else unicodeBlockGroups
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var activeAlternativePopup: PopupWindow? = null
@@ -2053,8 +2058,10 @@ class SuperKeyboardService : InputMethodService() {
                 unicodeCatalogLoading = false
                 loaded.onSuccess { entries ->
                     unicodeCatalogEntries = entries
+                    unicodeBlockGroups = UnicodeCharacterCatalog.groupNames(entries, false)
+                    unicodeScriptGroups = UnicodeCharacterCatalog.groupNames(entries, true)
                     if (selectedCharacterCategory == "Carregando…") {
-                        val groups = UnicodeCharacterCatalog.groupNames(entries, unicodeGroupByScript)
+                        val groups = currentUnicodeGroups()
                         selectedCharacterCategory = when {
                             groups.contains("Basic Latin") && !unicodeGroupByScript -> "Basic Latin"
                             else -> "Todos"
@@ -2275,7 +2282,7 @@ class SuperKeyboardService : InputMethodService() {
         val unicodeGroups = if (unicodeCatalogEntries.isEmpty()) {
             listOf("Carregando…")
         } else {
-            listOf("Todos") + UnicodeCharacterCatalog.groupNames(unicodeCatalogEntries, unicodeGroupByScript)
+            listOf("Todos") + currentUnicodeGroups()
         }
         collections["Unicode"] = linkedMapOf<String, String>().apply {
             unicodeGroups.forEach { put(it, "") }
@@ -2353,7 +2360,7 @@ class SuperKeyboardService : InputMethodService() {
                     ensureUnicodeCatalogLoaded()
                     selectedCharacterCategory = if (unicodeCatalogEntries.isEmpty()) {
                         "Carregando…"
-                    } else if (!unicodeGroupByScript && UnicodeCharacterCatalog.groupNames(unicodeCatalogEntries, false).contains("Basic Latin")) {
+                    } else if (!unicodeGroupByScript && unicodeBlockGroups.contains("Basic Latin")) {
                         "Basic Latin"
                     } else {
                         "Todos"
@@ -2375,7 +2382,7 @@ class SuperKeyboardService : InputMethodService() {
             groupingRow.addView(compactLibraryTab("Por blocos", !unicodeGroupByScript) {
                 unicodeGroupByScript = false
                 unicodePageIndex = 0
-                selectedCharacterCategory = if (UnicodeCharacterCatalog.groupNames(unicodeCatalogEntries, false).contains("Basic Latin")) "Basic Latin" else "Todos"
+                selectedCharacterCategory = if (unicodeBlockGroups.contains("Basic Latin")) "Basic Latin" else "Todos"
                 renderKeyboardKeys()
             })
             groupingRow.addView(compactLibraryTab("Por escrita", unicodeGroupByScript) {
