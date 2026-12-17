@@ -267,7 +267,7 @@ class SuperKeyboardService : InputMethodService() {
     private val recentCharacters = mutableListOf<String>()
     private val characterUsage = mutableMapOf<String, Int>()
     // Catálogo Unicode completo, carregado sob demanda e fora da thread da interface.
-    private var unicodeCatalogEntries: List<UnicodeCharacterCatalog.Entry> = emptyList()
+    private val unicodeCatalogEntries = mutableListOf<UnicodeCharacterCatalog.Entry>()
     private var unicodeCatalogLoading = false
     private var unicodeCatalogError: String? = null
     private var unicodeSearchQuery = ""
@@ -2053,7 +2053,7 @@ class SuperKeyboardService : InputMethodService() {
         if (unicodeCatalogEntries.isNotEmpty() || unicodeCatalogLoading) return
         unicodeCatalogLoading = true
         unicodeCatalogError = null
-        unicodeCatalogEntries = emptyList()
+        unicodeCatalogEntries.clear()
         unicodeBlockGroups = emptyList()
         unicodeScriptGroups = emptyList()
         thread(name = "teclado-unicode-catalogo", isDaemon = true) {
@@ -2067,7 +2067,7 @@ class SuperKeyboardService : InputMethodService() {
                             Handler(Looper.getMainLooper()).post {
                                 // Troca a referência de forma atômica; a UI nunca lê a lista
                                 // enquanto o worker está modificando a mesma instância.
-                                unicodeCatalogEntries = unicodeCatalogEntries + batch
+                                unicodeCatalogEntries.addAll(batch)
                                 unicodeBlockGroups = (unicodeBlockGroups + batch.map { it.block })
                                     .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
                                 unicodeScriptGroups = (unicodeScriptGroups + batch.map { it.script })
