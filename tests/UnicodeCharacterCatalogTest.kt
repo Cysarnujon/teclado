@@ -2,6 +2,7 @@ package com.meueditor.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,5 +41,32 @@ class UnicodeCharacterCatalogTest {
         assertEquals(1, UnicodeCharacterCatalog.page(entries,"Basic Latin",false,"OMEGA",0).total)
         assertEquals(1, UnicodeCharacterCatalog.page(entries,"Todos",false,"U+03A9",0).total)
         assertTrue(UnicodeCharacterCatalog.groupNames(entries,false).contains("Greek and Coptic"))
+    }
+
+    @Test fun buildsCategoryNavigationWithCountsInitialsAndNeighbours() {
+        val entries = listOf(
+            UnicodeCharacterCatalog.parseLine("0041\tLATIN CAPITAL LETTER A\tLu\tBasic Latin\tLatin")!!,
+            UnicodeCharacterCatalog.parseLine("0042\tLATIN CAPITAL LETTER B\tLu\tBasic Latin\tLatin")!!,
+            UnicodeCharacterCatalog.parseLine("03A9\tGREEK CAPITAL LETTER OMEGA\tLu\tGreek and Coptic\tGreek")!!,
+            UnicodeCharacterCatalog.parseLine("2190\tLEFTWARDS ARROW\tSm\tArrows\tCommon")!!
+        )
+        val blocks = UnicodeCharacterCatalog.groupCounts(entries, byScript = false)
+        assertEquals(listOf("Arrows", "Basic Latin", "Greek and Coptic"), blocks.map { it.name })
+        assertEquals(2, blocks.first { it.name == "Basic Latin" }.count)
+        assertEquals(listOf("A", "B", "G"), UnicodeCharacterCatalog.categoryInitials(blocks))
+        assertEquals(
+            listOf("Basic Latin"),
+            UnicodeCharacterCatalog.filterByInitial(blocks, "B").map { it.name }
+        )
+        assertEquals(blocks, UnicodeCharacterCatalog.filterByInitial(blocks, ""))
+        assertEquals(
+            "Greek and Coptic",
+            UnicodeCharacterCatalog.adjacentCategory(blocks, "Basic Latin", 1)?.name
+        )
+        assertNull(UnicodeCharacterCatalog.adjacentCategory(blocks, "Arrows", -1))
+        assertNull(UnicodeCharacterCatalog.adjacentCategory(blocks, "Inexistente", 1))
+        // Iniciais acentuadas das categorias antigas caem na letra sem acento.
+        assertEquals("A", UnicodeCharacterCatalog.categoryInitial("Árabes"))
+        assertEquals("#", UnicodeCharacterCatalog.categoryInitial("★ Favoritos"))
     }
 }

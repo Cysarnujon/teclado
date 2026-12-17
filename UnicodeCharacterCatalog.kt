@@ -1,6 +1,7 @@
 package com.meueditor.app
 
 import java.io.InputStream
+import java.text.Normalizer
 import java.util.Locale
 import java.util.zip.GZIPInputStream
 
@@ -31,6 +32,12 @@ internal object UnicodeCharacterCatalog {
                 else -> value
             }
     }
+
+    /** Categoria navegável (bloco Unicode ou escrita) com sua contagem de caracteres. */
+    data class Category(
+        val name: String,
+        val count: Int
+    )
 
     data class Page(
         val entries: List<Entry>,
@@ -82,6 +89,41 @@ internal object UnicodeCharacterCatalog {
             .distinct()
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
             .toList()
+
+    /** Agrupa por bloco ou escrita já com contagens, em ordem alfabética estável. */
+    fun groupCounts(entries: List<Entry>, byScript: Boolean): List<Category> =
+        entries.asSequence()
+            .groupingBy { if (byScript) it.script else it.block }
+            .eachCount()
+            .entries
+            .map { Category(it.key, it.value) }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+
+    /** Inicial normalizada para o índice A–Z: sem acento, maiúscula; "#" para o restante. */
+    fun categoryInitial(name: String): String {
+        val first = name.trim().firstOrNull() ?: return "#"
+        val normalized = Normalizer.normalize(first.toString(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .uppercase(Locale.ROOT)
+        return normalized.firstOrNull()?.takeIf { it in 'A'..'Z' }?.toString() ?: "#"
+    }
+
+    /** Iniciais presentes nas categorias, na ordem em que aparecem na lista ordenada. */
+    fun categoryInitials(categories: List<Category>): List<String> =
+        categories.map { categoryInitial(it.name) }.distinct()
+
+    /** Filtra pelo índice A–Z; inicial vazia mantém todas as categorias. */
+    fun filterByInitial(categories: List<Category>, initial: String): List<Category> =
+        if (initial.isBlank()) categories
+        else categories.filter { categoryInitial(it.name) == initial }
+
+    /** Categoria vizinha na mesma lista (anterior/próxima), sem dar a volta nas pontas. */
+    fun adjacentCategory(categories: List<Category>, currentName: String, delta: Int): Category? {
+        if (categories.isEmpty() || delta == 0) return null
+        val index = categories.indexOfFirst { it.name == currentName }
+        if (index < 0) return null
+        return categories.getOrNull(index + delta)
+    }
 
     fun page(
         entries: List<Entry>,

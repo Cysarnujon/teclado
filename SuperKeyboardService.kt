@@ -275,6 +275,13 @@ class SuperKeyboardService : InputMethodService() {
     private var unicodeGroupByScript = false
     private var unicodeBlockGroups: List<String> = emptyList()
     private var unicodeScriptGroups: List<String> = emptyList()
+    private var unicodeBlockCategories: List<UnicodeCharacterCatalog.Category> = emptyList()
+    private var unicodeScriptCategories: List<UnicodeCharacterCatalog.Category> = emptyList()
+    // Navegação da aba Símbolos: grupo aberto no seletor, índice A–Z e última categoria usada.
+    private var symbolCategoryGroup = "Blocos"
+    private var symbolCategoryBrowserOpen = false
+    private var symbolCategoryInitial = ""
+    private var lastSymbolCategory = "Unicode • Basic Latin"
 
     private fun currentUnicodeGroups(): List<String> =
         if (unicodeGroupByScript) unicodeScriptGroups else unicodeBlockGroups
@@ -1063,6 +1070,8 @@ class SuperKeyboardService : InputMethodService() {
         ribbonExpanded = false
         ribbonCategoriesExpanded = false
         emojiPanelActive = false
+        symbolCategoryBrowserOpen = false
+        symbolCategoryInitial = ""
         latestCursorAnchor = null
         lastSpaceTapTime = 0L
         hideFloatingSelectionToolbar()
@@ -2056,6 +2065,8 @@ class SuperKeyboardService : InputMethodService() {
         unicodeCatalogEntries.clear()
         unicodeBlockGroups = emptyList()
         unicodeScriptGroups = emptyList()
+        unicodeBlockCategories = emptyList()
+        unicodeScriptCategories = emptyList()
 
         // Todo o trabalho pesado (descompactação, parsing e agrupamentos) ocorre
         // no worker. Publicar cada lote no Main thread fazia a UI ficar ocupada
@@ -2068,19 +2079,21 @@ class SuperKeyboardService : InputMethodService() {
                         if (batch.isNotEmpty()) entries.addAll(batch)
                     }
                 }
-                val blocks = UnicodeCharacterCatalog.groupNames(entries, byScript = false)
-                val scripts = UnicodeCharacterCatalog.groupNames(entries, byScript = true)
+                val blocks = UnicodeCharacterCatalog.groupCounts(entries, byScript = false)
+                val scripts = UnicodeCharacterCatalog.groupCounts(entries, byScript = true)
                 Triple(entries, blocks, scripts)
             }
 
             Handler(Looper.getMainLooper()).post {
                 result.onSuccess { (entries, blocks, scripts) ->
                     unicodeCatalogEntries.addAll(entries)
-                    unicodeBlockGroups = blocks
-                    unicodeScriptGroups = scripts
-                    // Abre a coleção Símbolos já em uma categoria Unicode real,
-                    // sem esconder as categorias antigas (que continuam logo depois).
-                    if (characterCollection == "Símbolos" &&
+                    unicodeBlockCategories = blocks
+                    unicodeScriptCategories = scripts
+                    unicodeBlockGroups = blocks.map { it.name }
+                    unicodeScriptGroups = scripts.map { it.name }
+                    // Abre Símbolos em uma categoria Unicode real, sem atropelar uma
+                    // categoria antiga que a pessoa já tenha escolhido antes do fim da carga.
+                    if (characterCollection == "Símbolos" && symbolCategoryGroup != "Antigas" &&
                         (selectedCharacterCategory !in unicodeBlockGroups.map { "Unicode • $it" } &&
                          selectedCharacterCategory !in unicodeScriptGroups.map { "Escrita • $it" })) {
                         selectedCharacterCategory = when {
@@ -2088,6 +2101,8 @@ class SuperKeyboardService : InputMethodService() {
                             unicodeBlockGroups.isNotEmpty() -> "Unicode • ${unicodeBlockGroups.first()}"
                             else -> selectedCharacterCategory
                         }
+                        lastSymbolCategory = selectedCharacterCategory
+                        symbolCategoryGroup = "Blocos"
                     }
                     unicodeCatalogLoading = false
                     if (emojiPanelActive && characterCollection in setOf("Unicode", "Símbolos")) renderKeyboardKeys()
@@ -2324,12 +2339,12 @@ class SuperKeyboardService : InputMethodService() {
         val unicodeMatches = if (isUnicodeCategory) unicodeCatalogEntries.asSequence().filter {
             if (unicodeScript != null) it.script == unicodeScript else it.block == unicodeBlock
         }.drop(unicodePageIndex * UnicodeCharacterCatalog.PAGE_SIZE)
-            .take(UnicodeCharacterCatalog.PAGE_SIZE).map { it.value }.toList() else emptyList()
+            .take(UnicodeCharacterCatalog.PAGE_SIZE).toList() else emptyList()
         val chars = when (characterCollection) {
             "★ Mais usados" -> characterUsage.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
             "★ Favoritos" -> favoriteCharacters.toList()
             "Unicode" -> emptyList()
-            "Símbolos" -> if (isUnicodeCategory) unicodeMatches else activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
+            "Símbolos" -> if (isUnicodeCategory) unicodeMatches.map { it.value } else activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
             else -> activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
         }
 
@@ -2362,6 +2377,8 @@ class SuperKeyboardService : InputMethodService() {
         }
         collectionRow.addView(compactLibraryTab("ABC", false) {
             emojiPanelActive = false
+            symbolCategoryBrowserOpen = false
+            symbolCategoryInitial = ""
             tabsScroll.visibility = View.VISIBLE
             toolsScroll.visibility = View.VISIBLE
             keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
@@ -2392,8 +2409,24 @@ class SuperKeyboardService : InputMethodService() {
             collectionRow.addView(compactLibraryTab(tabLabel, name == characterCollection) {
                 characterCollection = name
                 unicodePageIndex = 0
-                if (name == "Símbolos") ensureUnicodeCatalogLoaded()
-                if (collections.containsKey(name)) {
+                symbolCategoryBrowserOpen = false
+                symbolCategoryInitial = ""
+                if (name == "Símbolos") {
+                    ensureUnicodeCatalogLoaded()
+                    // Volta para a última categoria de Símbolos em vez de recomeçar sempre.
+                    selectedCharacterCategory = when {
+                        collections[name]!!.containsKey(lastSymbolCategory) -> lastSymbolCategory
+                        lastSymbolCategory.startsWith("Unicode • ") ||
+                            lastSymbolCategory.startsWith("Escrita • ") -> lastSymbolCategory
+                        collections[name]!!.containsKey("Unicode • Basic Latin") -> "Unicode • Basic Latin"
+                        else -> collections[name]!!.keys.first()
+                    }
+                    symbolCategoryGroup = when {
+                        selectedCharacterCategory.startsWith("Escrita • ") -> "Escritas"
+                        selectedCharacterCategory.startsWith("Unicode • ") -> "Blocos"
+                        else -> "Antigas"
+                    }
+                } else if (collections.containsKey(name)) {
                     selectedCharacterCategory = collections[name]!!.keys.first()
                 }
                 renderKeyboardKeys()
@@ -2402,7 +2435,319 @@ class SuperKeyboardService : InputMethodService() {
         collectionScroll.addView(collectionRow)
         keysContainer.addView(collectionScroll)
 
-        if (activeMap != null) {
+        if (characterCollection == "Símbolos") {
+            // Símbolos tem centenas de categorias: em vez de uma faixa horizontal única,
+            // a navegação separa Blocos/Escritas/Antigas e abre um seletor com índice A–Z.
+            if (unicodeCatalogEntries.isEmpty() && !unicodeCatalogLoading && unicodeCatalogError == null) {
+                ensureUnicodeCatalogLoaded()
+            }
+            fun symbolPrefix(group: String): String = when (group) {
+                "Blocos" -> "Unicode • "
+                "Escritas" -> "Escrita • "
+                else -> ""
+            }
+            fun formatCount(count: Int): String = String.format(Locale("pt", "BR"), "%,d", count)
+            fun selectSymbolCategory(group: String, plainName: String) {
+                selectedCharacterCategory = symbolPrefix(group) + plainName
+                lastSymbolCategory = selectedCharacterCategory
+                symbolCategoryGroup = group
+                symbolCategoryBrowserOpen = false
+                symbolCategoryInitial = ""
+                unicodePageIndex = 0
+                renderKeyboardKeys()
+            }
+            val oldSymbolCategories = previousSymbolCategories.map { (name, value) ->
+                UnicodeCharacterCatalog.Category(
+                    name,
+                    value.split(Regex("\\s+")).count { it.isNotBlank() }
+                )
+            }
+            val symbolGroups = linkedMapOf(
+                "Blocos" to unicodeBlockCategories,
+                "Escritas" to unicodeScriptCategories,
+                "Antigas" to oldSymbolCategories
+            )
+            val selectedSymbolGroup = when {
+                selectedCharacterCategory.startsWith("Escrita • ") -> "Escritas"
+                selectedCharacterCategory.startsWith("Unicode • ") -> "Blocos"
+                else -> "Antigas"
+            }
+            val selectedPlainName = selectedCharacterCategory
+                .removePrefix("Unicode • ")
+                .removePrefix("Escrita • ")
+            val selectedGroupCategories = symbolGroups[selectedSymbolGroup].orEmpty()
+            val selectedCategoryCount = selectedGroupCategories
+                .firstOrNull { it.name == selectedPlainName }?.count ?: unicodeTotalForCategory
+
+            val groupRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(3), dp(3), dp(3), 0)
+            }
+            symbolGroups.forEach { (group, categories) ->
+                val highlighted = group == if (symbolCategoryBrowserOpen) symbolCategoryGroup else selectedSymbolGroup
+                val label = if (categories.isEmpty() && group != "Antigas") group
+                    else "$group · ${formatCount(categories.size)}"
+                groupRow.addView(compactLibraryTab(label, highlighted) {
+                    symbolCategoryGroup = group
+                    symbolCategoryBrowserOpen = true
+                    symbolCategoryInitial = ""
+                    if (group != "Antigas" && unicodeCatalogEntries.isEmpty() && !unicodeCatalogLoading) {
+                        ensureUnicodeCatalogLoaded()
+                    }
+                    renderKeyboardKeys()
+                }.apply {
+                    textSize = 11f
+                    contentDescription = "Categorias de $group"
+                    layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                        setMargins(dp(1), 0, dp(1), 0)
+                    }
+                })
+            }
+            keysContainer.addView(groupRow)
+
+            if (symbolCategoryBrowserOpen) {
+                val browserHeader = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(3), dp(3), dp(3), dp(3))
+                }
+                browserHeader.addView(makeBarBtn("← Caracteres", panelPalette.second, panelTextColor) {
+                    symbolCategoryBrowserOpen = false
+                    symbolCategoryInitial = ""
+                    renderKeyboardKeys()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+                        setMargins(dp(1), 0, dp(4), 0)
+                    }
+                })
+                val browserCategories = symbolGroups[symbolCategoryGroup].orEmpty()
+                browserHeader.addView(TextView(this).apply {
+                    text = when {
+                        symbolCategoryGroup != "Antigas" && unicodeCatalogLoading -> "Carregando catálogo Unicode…"
+                        symbolCategoryGroup != "Antigas" && unicodeCatalogError != null -> "Catálogo Unicode indisponível"
+                        else -> "$symbolCategoryGroup · ${formatCount(browserCategories.size)} categorias"
+                    }
+                    textSize = 12f
+                    setTextColor(panelMutedTextColor)
+                    gravity = Gravity.CENTER_VERTICAL
+                }, LinearLayout.LayoutParams(0, dp(38), 1f))
+                keysContainer.addView(browserHeader)
+
+                val initials = UnicodeCharacterCatalog.categoryInitials(browserCategories)
+                if (initials.size > 1) {
+                    val initialScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+                    val initialRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        setPadding(dp(3), 0, dp(3), dp(3))
+                    }
+                    initialRow.addView(compactLibraryTab("Todas", symbolCategoryInitial.isBlank()) {
+                        symbolCategoryInitial = ""
+                        renderKeyboardKeys()
+                    })
+                    initials.forEach { initial ->
+                        initialRow.addView(compactLibraryTab(initial, initial == symbolCategoryInitial) {
+                            symbolCategoryInitial = initial
+                            renderKeyboardKeys()
+                        }.apply { contentDescription = "Categorias começando com $initial" })
+                    }
+                    initialScroll.addView(initialRow)
+                    keysContainer.addView(initialScroll)
+                }
+
+                val categoryScroll = ScrollView(this).apply {
+                    isFillViewport = true
+                    isVerticalScrollBarEnabled = true
+                }
+                val categoryList = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(4), dp(2), dp(4), dp(6))
+                }
+                val visibleCategories = UnicodeCharacterCatalog.filterByInitial(
+                    browserCategories, symbolCategoryInitial
+                )
+                when {
+                    symbolCategoryGroup != "Antigas" && unicodeCatalogLoading -> {
+                        categoryList.addView(TextView(this).apply {
+                            text = "Carregando blocos e escritas do Unicode ${UnicodeCharacterCatalog.VERSION}…"
+                            textSize = 12f
+                            setTextColor(panelMutedTextColor)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(24), dp(12), dp(24))
+                        })
+                    }
+                    symbolCategoryGroup != "Antigas" && unicodeCatalogError != null -> {
+                        categoryList.addView(TextView(this).apply {
+                            text = "Não foi possível carregar o catálogo Unicode."
+                            textSize = 12f
+                            setTextColor(panelMutedTextColor)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(20), dp(12), dp(8))
+                        })
+                        categoryList.addView(makeBarBtn("Tentar novamente", panelPalette.third, panelTextColor) {
+                            ensureUnicodeCatalogLoaded()
+                            renderKeyboardKeys()
+                        }.apply {
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
+                            ).apply { setMargins(dp(8), dp(4), dp(8), dp(8)) }
+                        })
+                    }
+                    visibleCategories.isEmpty() -> {
+                        categoryList.addView(TextView(this).apply {
+                            text = "Nenhuma categoria neste filtro."
+                            textSize = 12f
+                            setTextColor(panelMutedTextColor)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(24), dp(12), dp(24))
+                        })
+                    }
+                    else -> visibleCategories.forEach { category ->
+                        val isSelected = symbolCategoryGroup == selectedSymbolGroup &&
+                            category.name == selectedPlainName
+                        categoryList.addView(Button(this).apply {
+                            text = "${category.name}   ·   ${formatCount(category.count)}"
+                            isAllCaps = false
+                            textSize = 12f
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
+                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                            setTextColor(panelTextColor)
+                            contentDescription = "${category.name}, ${formatCount(category.count)} caracteres"
+                            background = GradientDrawable().apply {
+                                setColor(Color.parseColor(if (isSelected) panelPalette.third else panelPalette.second))
+                                cornerRadius = dp(8).toFloat()
+                            }
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                            ).apply { setMargins(0, dp(2), 0, dp(2)) }
+                            setOnClickListener { selectSymbolCategory(symbolCategoryGroup, category.name) }
+                        })
+                    }
+                }
+                categoryScroll.addView(categoryList)
+                keysContainer.addView(
+                    categoryScroll,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                )
+                return
+            }
+
+            val currentRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+            }
+            val previousCategory = UnicodeCharacterCatalog.adjacentCategory(
+                selectedGroupCategories, selectedPlainName, -1
+            )
+            val nextCategory = UnicodeCharacterCatalog.adjacentCategory(
+                selectedGroupCategories, selectedPlainName, 1
+            )
+            currentRow.addView(makeBarBtn(
+                "‹",
+                if (previousCategory == null) panelPalette.second else panelPalette.third,
+                panelTextColor
+            ) {
+                previousCategory?.let { selectSymbolCategory(selectedSymbolGroup, it.name) }
+            }.apply {
+                textSize = 18f
+                alpha = if (previousCategory == null) 0.45f else 1f
+                contentDescription = previousCategory?.let { "Categoria anterior: ${it.name}" }
+                    ?: "Sem categoria anterior"
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
+                    setMargins(dp(1), 0, dp(2), 0)
+                }
+            })
+            val currentLabel = when {
+                isUnicodeCategory && unicodeCatalogLoading -> "Carregando catálogo Unicode…"
+                isUnicodeCategory && unicodeCatalogError != null -> "Catálogo indisponível · tentar novamente"
+                selectedCategoryCount > 0 ->
+                    "▦ $selectedPlainName · ${formatCount(selectedCategoryCount)} caracteres ▾"
+                else -> "▦ $selectedPlainName ▾"
+            }
+            currentRow.addView(makeBarBtn(currentLabel, panelPalette.second, panelTextColor) {
+                if (isUnicodeCategory && unicodeCatalogError != null) {
+                    ensureUnicodeCatalogLoaded()
+                } else {
+                    symbolCategoryGroup = selectedSymbolGroup
+                    symbolCategoryBrowserOpen = true
+                    symbolCategoryInitial = UnicodeCharacterCatalog.categoryInitial(selectedPlainName)
+                }
+                renderKeyboardKeys()
+            }.apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                contentDescription = "Escolher categoria de símbolos. Atual: $selectedPlainName"
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    setMargins(dp(1), 0, dp(1), 0)
+                }
+            })
+            currentRow.addView(makeBarBtn(
+                "›",
+                if (nextCategory == null) panelPalette.second else panelPalette.third,
+                panelTextColor
+            ) {
+                nextCategory?.let { selectSymbolCategory(selectedSymbolGroup, it.name) }
+            }.apply {
+                textSize = 18f
+                alpha = if (nextCategory == null) 0.45f else 1f
+                contentDescription = nextCategory?.let { "Próxima categoria: ${it.name}" }
+                    ?: "Sem próxima categoria"
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
+                    setMargins(dp(2), 0, dp(1), 0)
+                }
+            })
+            keysContainer.addView(currentRow)
+
+            if (isUnicodeCategory && unicodeTotalForCategory > UnicodeCharacterCatalog.PAGE_SIZE) {
+                val pageCount = (unicodeTotalForCategory + UnicodeCharacterCatalog.PAGE_SIZE - 1) /
+                    UnicodeCharacterCatalog.PAGE_SIZE
+                val safePage = unicodePageIndex.coerceIn(0, pageCount - 1)
+                val firstShown = safePage * UnicodeCharacterCatalog.PAGE_SIZE + 1
+                val lastShown = minOf(
+                    unicodeTotalForCategory,
+                    (safePage + 1) * UnicodeCharacterCatalog.PAGE_SIZE
+                )
+                val pageRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(3), 0, dp(3), dp(3))
+                }
+                pageRow.addView(compactLibraryTab("‹ Anterior", false) {
+                    if (unicodePageIndex > 0) {
+                        unicodePageIndex--
+                        renderKeyboardKeys()
+                    }
+                }.apply {
+                    alpha = if (safePage == 0) 0.45f else 1f
+                    layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                        setMargins(dp(1), 0, dp(1), 0)
+                    }
+                })
+                pageRow.addView(TextView(this).apply {
+                    text = "Página ${safePage + 1}/$pageCount · ${formatCount(firstShown)}–${formatCount(lastShown)} de ${formatCount(unicodeTotalForCategory)}"
+                    textSize = 10.5f
+                    setTextColor(panelMutedTextColor)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, dp(32), 2f))
+                pageRow.addView(compactLibraryTab("Próxima ›", false) {
+                    if ((unicodePageIndex + 1) * UnicodeCharacterCatalog.PAGE_SIZE < unicodeTotalForCategory) {
+                        unicodePageIndex++
+                        renderKeyboardKeys()
+                    }
+                }.apply {
+                    alpha = if (safePage >= pageCount - 1) 0.45f else 1f
+                    layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                        setMargins(dp(1), 0, dp(1), 0)
+                    }
+                })
+                keysContainer.addView(pageRow)
+            }
+        } else if (activeMap != null) {
             val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
             val categoryRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2506,15 +2851,34 @@ class SuperKeyboardService : InputMethodService() {
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(5), dp(2), dp(5)) }
         if (chars.isEmpty()) {
             grid.addView(TextView(this).apply {
-                text = if (characterCollection == "★ Favoritos") "Toque e segure um caractere para adicioná-lo aos favoritos." else "Os caracteres mais usados aparecerão aqui conforme você digitar."
+                text = when {
+                    isUnicodeCategory && unicodeCatalogLoading -> "Carregando catálogo Unicode…"
+                    isUnicodeCategory && unicodeCatalogError != null ->
+                        "Não foi possível carregar o catálogo Unicode. Toque na categoria acima para tentar novamente."
+                    isUnicodeCategory -> "Nenhum caractere nesta categoria."
+                    characterCollection == "★ Favoritos" ->
+                        "Toque e segure um caractere para adicioná-lo aos favoritos."
+                    else -> "Os caracteres mais usados aparecerão aqui conforme você digitar."
+                }
                 setTextColor(panelMutedTextColor); textSize = 13f; gravity = Gravity.CENTER; setPadding(dp(12), dp(20), dp(12), dp(20))
             })
         }
-        chars.chunked(8).forEach { group ->
+        // No Unicode, o botão mostra um glifo legível (controle/combinante/uso privado),
+        // mas o toque continua inserindo o caractere real.
+        val displayItems: List<Triple<String, String, String>> = if (isUnicodeCategory) {
+            unicodeMatches.map { entry ->
+                Triple(entry.displayGlyph, entry.value, "${entry.name}, U+${entry.hex}")
+            }
+        } else {
+            chars.map { Triple(it, it, it) }
+        }
+        displayItems.chunked(8).forEach { group ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            group.forEach { symbol ->
+            group.forEach { (display, symbol, description) ->
                 val button = Button(this).apply {
-                    text = symbol; textSize = 24f; isAllCaps = false
+                    text = display; textSize = if (display.length > 2) 13f else 24f; isAllCaps = false
+                    maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                    contentDescription = description
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0); setTextColor(panelTextColor)
                     background = GradientDrawable().apply { setColor(Color.parseColor(panelPalette.second)); cornerRadius = dp(6).toFloat() }
@@ -2557,12 +2921,6 @@ class SuperKeyboardService : InputMethodService() {
             }
             repeat(8 - group.size) { line.addView(View(this), LinearLayout.LayoutParams(0, dp(43), 1f)) }
             grid.addView(line)
-        }
-        if (isUnicodeCategory && (unicodePageIndex + 1) * UnicodeCharacterCatalog.PAGE_SIZE < unicodeTotalForCategory) {
-            grid.addView(makeBarBtn("Carregar mais 100 caracteres", panelPalette.third, panelTextColor) {
-                unicodePageIndex++
-                renderKeyboardKeys()
-            })
         }
         scroll.addView(grid)
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
