@@ -78,7 +78,8 @@ internal object UnicodeCharacterCatalog {
     ): Page {
         val normalized = query.trim().uppercase(Locale.ROOT)
         val codeQuery = normalized.removePrefix("U+").removePrefix("0X")
-        val useGroup = group.isNotBlank() && group != "Todos"
+        // Uma busca por nome/código é global; o filtro de bloco/escrita só limita a navegação sem consulta.
+        val useGroup = normalized.isEmpty() && group.isNotBlank() && group != "Todos"
         val matching = entries.asSequence().filter { entry ->
             (!useGroup || (if (byScript) entry.script else entry.block) == group) &&
                 (normalized.isEmpty() ||

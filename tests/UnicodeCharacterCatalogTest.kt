@@ -28,6 +28,7 @@ class UnicodeCharacterCatalogTest {
         )
         assertEquals(1, UnicodeCharacterCatalog.page(entries,"Basic Latin",false,"",0).total)
         assertEquals(1, UnicodeCharacterCatalog.page(entries,"Todos",false,"OMEGA",0).total)
+        assertEquals(1, UnicodeCharacterCatalog.page(entries,"Basic Latin",false,"OMEGA",0).total)
         assertEquals(1, UnicodeCharacterCatalog.page(entries,"Todos",false,"U+03A9",0).total)
         assertTrue(UnicodeCharacterCatalog.groupNames(entries,false).contains("Greek and Coptic"))
     }
