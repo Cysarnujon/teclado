@@ -182,6 +182,7 @@ class ShortcutEditorActivity : Activity() {
         val wheelOverrides = UnexpectedGestureEngine.decodeWheelOverrides(
             prefs.getStringSet("workshop_wheel_overrides_v1", emptySet())
         ).mapValues { it.value.toMutableList() }.toMutableMap()
+        val hasWheelOverride = wheelOverrides.containsKey(normalizedKey)
         val workingWheel: MutableList<String> = wheelOverrides[normalizedKey]?.toMutableList()
             ?: MutableList(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { "" }
 
@@ -545,8 +546,9 @@ class ShortcutEditorActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = "Os 24 setores da roda desta tecla, no sentido horário a partir do topo " +
-                "(0 = topo, 3 = direita, 6 = baixo, 9 = esquerda). Vazio = padrão calculado. " +
-                "◀ ▶ movem o conteúdo para o setor anterior/seguinte."
+                "(0 = topo, 3 = direita, 6 = baixo, 9 = esquerda). Sem roda salva, os setores " +
+                "já vêm preenchidos com os atalhos atuais da tecla. Toque em Mover num setor " +
+                "para trocá-lo com qualquer outra posição (anel interno ou externo)."
             textSize = 12f
             setTextColor(muted)
             setPadding(0, 0, 0, dp(8))
@@ -568,6 +570,38 @@ class ShortcutEditorActivity : Activity() {
             }
         )
         root.addView(wheelPreview)
+        // Sem override salvo, o editor já abre com os 24 atalhos atuais da tecla
+        // (mesma conta do serviço em SuperKeyboardService: externos por bloco de
+        // comandos + internos das 8 direções efetivas).
+        if (!hasWheelOverride) {
+            val outerIds = WorkshopGesturePolicy.wheelCommandBlock(
+                pickerEntries.map { it[0] },
+                WorkshopGesturePolicy.wheelKeyOrder(
+                    KeyboardLayoutRowsCatalog.defaults(
+                        0,
+                        prefs.getString("layout", "QWERTY") ?: "QWERTY",
+                        prefs.getString("language", "Português") ?: "Português",
+                        prefs.getBoolean("show_accent_key", false),
+                        prefs.getBoolean("show_language_key", false),
+                        prefs.getBoolean("number_row_enabled", true),
+                        0
+                    ),
+                    UnexpectedGestureEngine.mappedKeys
+                ),
+                normalizedKey
+            )
+            outerIds.forEachIndexed { slot, id ->
+                workingWheel[slot] = id?.let { RibbonCommandCatalog.encodeCommandValue(it) } ?: ""
+            }
+            for (direction in 0..7) {
+                val value = UnexpectedGestureEngine.customGlyphFor(normalizedKey, direction, directionOverrides)
+                    ?: UnexpectedGestureEngine.specialDirectionKeyCode(normalizedKey, direction)
+                        ?.let { RibbonCommandCatalog.encodeKeyValue(it) }
+                    ?: UnexpectedGestureEngine.alternativesFor(normalizedKey).getOrNull(direction)
+                        ?.takeIf { it.isNotBlank() }
+                workingWheel[12 + WorkshopGesturePolicy.wheelDirectionSlice(direction)] = value ?: ""
+            }
+        }
         val wheelFields = MutableList<EditText?>(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { null }
         val wheelCommandButtons = MutableList<Button?>(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { null }
         val wheelCommandIds = MutableList<String?>(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { slot ->
@@ -578,6 +612,13 @@ class ShortcutEditorActivity : Activity() {
         val wheelArrows = listOf("↑", "·", "↗", "→", "·", "↘", "↓", "·", "↙", "←", "·", "↖")
         fun wheelSlotLabel(slot: Int): String =
             (if (slot < 12) "Ext " else "Int ") + (slot % 12) + " " + wheelArrows[slot % 12]
+        val wheelDirectionNames = listOf(
+            "↑ topo", "↗ topo-direita", "→ direita-cima", "→ direita",
+            "↘ direita-baixo", "↘ baixo-direita", "↓ baixo", "↙ baixo-esquerda",
+            "← esquerda-baixo", "← esquerda", "↖ esquerda-cima", "↖ cima-esquerda"
+        )
+        fun wheelSlotName(slot: Int): String =
+            (if (slot < 12) "Externo " else "Interno ") + wheelDirectionNames[slot % 12]
         lateinit var refreshWheelPreview: () -> Unit
         lateinit var refreshWheelRow: (Int) -> Unit
         refreshWheelPreview = {
@@ -717,46 +758,40 @@ class ShortcutEditorActivity : Activity() {
                         refreshWheelPreview()
                     }
                 })
-                fun move(offset: Int) {
-                    val destination = (slot + offset + UnexpectedGestureEngine.WHEEL_SLOT_COUNT) %
-                        UnexpectedGestureEngine.WHEEL_SLOT_COUNT
-                    val moved = UnexpectedGestureEngine.moveWheelSlot(workingWheel, slot, destination)
-                    workingWheel.clear()
-                    workingWheel.addAll(moved)
-                    val command = wheelCommandIds[slot]
-                    wheelCommandIds[slot] = wheelCommandIds[destination]
-                    wheelCommandIds[destination] = command
-                    refreshWheelRow(slot)
-                    refreshWheelRow(destination)
-                    refreshWheelPreview()
-                }
                 row.addView(Button(this).apply {
-                    text = "◀"
+                    text = "Mover"
                     textSize = 13f
                     minHeight = dp(38)
-                    minWidth = dp(34)
+                    minWidth = dp(58)
                     setPadding(dp(2), 0, dp(2), 0)
                     background = GradientDrawable().apply {
-                        setColor(Color.TRANSPARENT)
+                        setColor(cellColor)
                         cornerRadius = dp(10).toFloat()
                     }
-                    setTextColor(muted)
-                    contentDescription = "Mover setor ${wheelSlotLabel(slot)} para o anterior"
-                    setOnClickListener { move(-1) }
-                })
-                row.addView(Button(this).apply {
-                    text = "▶"
-                    textSize = 13f
-                    minHeight = dp(38)
-                    minWidth = dp(34)
-                    setPadding(dp(2), 0, dp(2), 0)
-                    background = GradientDrawable().apply {
-                        setColor(Color.TRANSPARENT)
-                        cornerRadius = dp(10).toFloat()
+                    setTextColor(ink)
+                    contentDescription = "Mover setor ${wheelSlotLabel(slot)} para outra posição da roda"
+                    setOnClickListener {
+                        val destinations = Array(UnexpectedGestureEngine.WHEEL_SLOT_COUNT) { destination ->
+                            wheelSlotName(destination) + if (destination == slot) " • atual" else ""
+                        }
+                        android.app.AlertDialog.Builder(this@ShortcutEditorActivity)
+                            .setTitle("Mover ${wheelSlotName(slot)} para…")
+                            .setItems(destinations) { _, destination ->
+                                if (destination != slot) {
+                                    val value = workingWheel[slot]
+                                    workingWheel[slot] = workingWheel[destination]
+                                    workingWheel[destination] = value
+                                    val command = wheelCommandIds[slot]
+                                    wheelCommandIds[slot] = wheelCommandIds[destination]
+                                    wheelCommandIds[destination] = command
+                                    refreshWheelRow(slot)
+                                    refreshWheelRow(destination)
+                                    refreshWheelPreview()
+                                }
+                            }
+                            .setNegativeButton("Cancelar", null)
+                            .show()
                     }
-                    setTextColor(muted)
-                    contentDescription = "Mover setor ${wheelSlotLabel(slot)} para o seguinte"
-                    setOnClickListener { move(1) }
                 })
                 root.addView(row)
                 refreshWheelRow(slot)
