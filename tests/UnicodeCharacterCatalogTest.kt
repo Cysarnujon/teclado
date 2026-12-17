@@ -21,6 +21,15 @@ class UnicodeCharacterCatalogTest {
         assertEquals("◌́", mark.displayGlyph)
     }
 
+    @Test fun keepsPrivateUseCharactersAvailable() {
+        val privateUse = UnicodeCharacterCatalog.parseLine(
+            "E000\tPRIVATE USE-E000\tCo\tPrivate Use Area\tUnknown"
+        )!!
+        assertEquals(0xE000, privateUse.codePoint)
+        assertEquals("⟨E000⟩", privateUse.displayGlyph)
+        assertEquals(1, UnicodeCharacterCatalog.page(listOf(privateUse), "Todos", false, "", 0).total)
+    }
+
     @Test fun filtersByBlockAndSearchesNamesAndCodePoints() {
         val entries = listOf(
             UnicodeCharacterCatalog.parseLine("0041\tLATIN CAPITAL LETTER A\tLu\tBasic Latin\tLatin")!!,
