@@ -278,7 +278,7 @@ class SuperKeyboardService : InputMethodService() {
     private var unicodeBlockCategories: List<UnicodeCharacterCatalog.Category> = emptyList()
     private var unicodeScriptCategories: List<UnicodeCharacterCatalog.Category> = emptyList()
     // Navegação da aba Símbolos: grupo aberto no seletor, índice A–Z e última categoria usada.
-    private var symbolCategoryGroup = "Blocos"
+    private var symbolCategoryGroup = "Unicode"
     private var symbolCategoryBrowserOpen = false
     private var symbolCategoryInitial = ""
     private var lastSymbolCategory = "Unicode • Basic Latin"
@@ -2074,9 +2074,17 @@ class SuperKeyboardService : InputMethodService() {
         thread(name = "teclado-unicode-catalogo", isDaemon = true) {
             val result = runCatching {
                 val entries = ArrayList<UnicodeCharacterCatalog.Entry>(320_000)
-                assets.open("unicode/unicode-18.0.tsv.gz").use { input ->
+                // O AAPT descompacta assets .gz ao montar o APK e tira o .gz do
+                // nome: dentro do APK o catálogo é unicode-18.0.tsv (TSV puro).
+                // O fallback .gz cobre ambientes sem AAPT (testes locais).
+                val catalogStream = try {
+                    assets.open("unicode/unicode-18.0.tsv")
+                } catch (notFound: java.io.FileNotFoundException) {
+                    assets.open("unicode/unicode-18.0.tsv.gz")
+                }
+                catalogStream.use { input ->
                     // Sem os nomes residentes: são 310 mil registros e o processo
-                    // do IME tem heap limitado (era a causa do "catálogo indisponível").
+                    // do IME tem heap limitado.
                     UnicodeCharacterCatalog.loadBatches(input, 8192, retainNames = false) { batch, _ ->
                         if (batch.isNotEmpty()) entries.addAll(batch)
                     }
@@ -2104,7 +2112,7 @@ class SuperKeyboardService : InputMethodService() {
                             else -> selectedCharacterCategory
                         }
                         lastSymbolCategory = selectedCharacterCategory
-                        symbolCategoryGroup = "Blocos"
+                        symbolCategoryGroup = "Unicode"
                     }
                     unicodeCatalogLoading = false
                     if (emojiPanelActive && characterCollection in setOf("Unicode", "Símbolos")) renderKeyboardKeys()
@@ -2420,16 +2428,13 @@ class SuperKeyboardService : InputMethodService() {
                     // Volta para a última categoria de Símbolos em vez de recomeçar sempre.
                     selectedCharacterCategory = when {
                         collections[name]!!.containsKey(lastSymbolCategory) -> lastSymbolCategory
-                        lastSymbolCategory.startsWith("Unicode • ") ||
-                            lastSymbolCategory.startsWith("Escrita • ") -> lastSymbolCategory
+                        lastSymbolCategory.startsWith("Unicode • ") -> lastSymbolCategory
                         collections[name]!!.containsKey("Unicode • Basic Latin") -> "Unicode • Basic Latin"
                         else -> collections[name]!!.keys.first()
                     }
-                    symbolCategoryGroup = when {
-                        selectedCharacterCategory.startsWith("Escrita • ") -> "Escritas"
-                        selectedCharacterCategory.startsWith("Unicode • ") -> "Blocos"
-                        else -> "Antigas"
-                    }
+                    symbolCategoryGroup =
+                        if (selectedCharacterCategory.startsWith("Unicode • ")) "Unicode"
+                        else "Antigas"
                 } else if (collections.containsKey(name)) {
                     selectedCharacterCategory = collections[name]!!.keys.first()
                 }
@@ -2440,19 +2445,16 @@ class SuperKeyboardService : InputMethodService() {
         keysContainer.addView(collectionScroll)
 
         if (characterCollection == "Símbolos") {
-            // Símbolos tem centenas de categorias: em vez de uma faixa horizontal única,
-            // a navegação separa Blocos/Escritas/Antigas e abre um seletor com índice A–Z.
+            // Símbolos segue a página oficial de code charts do Unicode: uma única
+            // lista de categorias, na ordem e agrupamento da página (sem abas
+            // Blocos/Escritas). As categorias antigas do teclado ficam no fim.
             if (unicodeCatalogEntries.isEmpty() && !unicodeCatalogLoading && unicodeCatalogError == null) {
                 ensureUnicodeCatalogLoaded()
             }
-            fun symbolPrefix(group: String): String = when (group) {
-                "Blocos" -> "Unicode • "
-                "Escritas" -> "Escrita • "
-                else -> ""
-            }
             fun formatCount(count: Int): String = String.format(Locale("pt", "BR"), "%,d", count)
             fun selectSymbolCategory(group: String, plainName: String) {
-                selectedCharacterCategory = symbolPrefix(group) + plainName
+                selectedCharacterCategory =
+                    if (group == "Unicode") "Unicode • $plainName" else plainName
                 lastSymbolCategory = selectedCharacterCategory
                 symbolCategoryGroup = group
                 symbolCategoryBrowserOpen = false
@@ -2466,48 +2468,26 @@ class SuperKeyboardService : InputMethodService() {
                     value.split(Regex("\\s+")).count { it.isNotBlank() }
                 )
             }
-            val symbolGroups = linkedMapOf(
-                "Blocos" to unicodeBlockCategories,
-                "Escritas" to unicodeScriptCategories,
-                "Antigas" to oldSymbolCategories
-            )
-            val selectedSymbolGroup = when {
-                selectedCharacterCategory.startsWith("Escrita • ") -> "Escritas"
-                selectedCharacterCategory.startsWith("Unicode • ") -> "Blocos"
-                else -> "Antigas"
+            // Categorias dos charts com contagem real; blocos sem caracteres
+            // inseríveis (surrogates) ficam de fora.
+            val blockCounts = unicodeBlockCategories.associate { it.name to it.count }
+            val chartCategories = UnicodeChartCatalog.categories.mapNotNull { chart ->
+                val count = blockCounts[chart.block] ?: 0
+                if (count > 0) chart to count else null
             }
-            val selectedPlainName = selectedCharacterCategory
-                .removePrefix("Unicode • ")
-                .removePrefix("Escrita • ")
-            val selectedGroupCategories = symbolGroups[selectedSymbolGroup].orEmpty()
+            val selectedSymbolGroup =
+                if (selectedCharacterCategory.startsWith("Unicode • ")) "Unicode" else "Antigas"
+            val selectedPlainName = selectedCharacterCategory.removePrefix("Unicode • ")
+            val selectedDisplayName = if (selectedSymbolGroup == "Unicode") {
+                UnicodeChartCatalog.chartNameForBlock(selectedPlainName)
+            } else selectedPlainName
+            val selectedGroupCategories = if (selectedSymbolGroup == "Unicode") {
+                chartCategories.map { (chart, count) ->
+                    UnicodeCharacterCatalog.Category(chart.block, count)
+                }
+            } else oldSymbolCategories
             val selectedCategoryCount = selectedGroupCategories
                 .firstOrNull { it.name == selectedPlainName }?.count ?: unicodeTotalForCategory
-
-            val groupRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(dp(3), dp(3), dp(3), 0)
-            }
-            symbolGroups.forEach { (group, categories) ->
-                val highlighted = group == if (symbolCategoryBrowserOpen) symbolCategoryGroup else selectedSymbolGroup
-                val label = if (categories.isEmpty() && group != "Antigas") group
-                    else "$group · ${formatCount(categories.size)}"
-                groupRow.addView(compactLibraryTab(label, highlighted) {
-                    symbolCategoryGroup = group
-                    symbolCategoryBrowserOpen = true
-                    symbolCategoryInitial = ""
-                    if (group != "Antigas" && unicodeCatalogEntries.isEmpty() && !unicodeCatalogLoading) {
-                        ensureUnicodeCatalogLoaded()
-                    }
-                    renderKeyboardKeys()
-                }.apply {
-                    textSize = 11f
-                    contentDescription = "Categorias de $group"
-                    layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
-                        setMargins(dp(1), 0, dp(1), 0)
-                    }
-                })
-            }
-            keysContainer.addView(groupRow)
 
             if (symbolCategoryBrowserOpen) {
                 val browserHeader = LinearLayout(this).apply {
@@ -2524,39 +2504,18 @@ class SuperKeyboardService : InputMethodService() {
                         setMargins(dp(1), 0, dp(4), 0)
                     }
                 })
-                val browserCategories = symbolGroups[symbolCategoryGroup].orEmpty()
                 browserHeader.addView(TextView(this).apply {
                     text = when {
-                        symbolCategoryGroup != "Antigas" && unicodeCatalogLoading -> "Carregando catálogo Unicode…"
-                        symbolCategoryGroup != "Antigas" && unicodeCatalogError != null -> "Catálogo Unicode indisponível"
-                        else -> "$symbolCategoryGroup · ${formatCount(browserCategories.size)} categorias"
+                        unicodeCatalogLoading -> "Carregando catálogo Unicode…"
+                        unicodeCatalogError != null -> "Catálogo Unicode indisponível"
+                        else -> "Unicode ${UnicodeCharacterCatalog.VERSION} · " +
+                            "${formatCount(chartCategories.size)} categorias"
                     }
                     textSize = 12f
                     setTextColor(panelMutedTextColor)
                     gravity = Gravity.CENTER_VERTICAL
                 }, LinearLayout.LayoutParams(0, dp(38), 1f))
                 keysContainer.addView(browserHeader)
-
-                val initials = UnicodeCharacterCatalog.categoryInitials(browserCategories)
-                if (initials.size > 1) {
-                    val initialScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-                    val initialRow = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        setPadding(dp(3), 0, dp(3), dp(3))
-                    }
-                    initialRow.addView(compactLibraryTab("Todas", symbolCategoryInitial.isBlank()) {
-                        symbolCategoryInitial = ""
-                        renderKeyboardKeys()
-                    })
-                    initials.forEach { initial ->
-                        initialRow.addView(compactLibraryTab(initial, initial == symbolCategoryInitial) {
-                            symbolCategoryInitial = initial
-                            renderKeyboardKeys()
-                        }.apply { contentDescription = "Categorias começando com $initial" })
-                    }
-                    initialScroll.addView(initialRow)
-                    keysContainer.addView(initialScroll)
-                }
 
                 val categoryScroll = ScrollView(this).apply {
                     isFillViewport = true
@@ -2566,20 +2525,51 @@ class SuperKeyboardService : InputMethodService() {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(4), dp(2), dp(4), dp(6))
                 }
-                val visibleCategories = UnicodeCharacterCatalog.filterByInitial(
-                    browserCategories, symbolCategoryInitial
-                )
+                fun addSectionHeader(title: String) {
+                    categoryList.addView(TextView(this).apply {
+                        text = title
+                        textSize = 12f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(panelTextColor)
+                        setPadding(dp(6), dp(12), dp(6), dp(4))
+                    })
+                }
+                fun addCategoryButton(
+                    group: String, plainName: String, displayName: String, count: Int
+                ) {
+                    val isSelected = group == selectedSymbolGroup && plainName == selectedPlainName
+                    categoryList.addView(Button(this).apply {
+                        text = "$displayName   ·   ${formatCount(count)}"
+                        isAllCaps = false
+                        textSize = 12f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                        minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
+                        setPadding(dp(12), dp(6), dp(12), dp(6))
+                        setTextColor(panelTextColor)
+                        contentDescription = "$displayName, ${formatCount(count)} caracteres"
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor(if (isSelected) panelPalette.third else panelPalette.second))
+                            cornerRadius = dp(8).toFloat()
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                        ).apply { setMargins(0, dp(2), 0, dp(2)) }
+                        setOnClickListener { selectSymbolCategory(group, plainName) }
+                    })
+                }
                 when {
-                    symbolCategoryGroup != "Antigas" && unicodeCatalogLoading -> {
+                    unicodeCatalogLoading -> {
                         categoryList.addView(TextView(this).apply {
-                            text = "Carregando blocos e escritas do Unicode ${UnicodeCharacterCatalog.VERSION}…"
+                            text = "Carregando categorias do Unicode ${UnicodeCharacterCatalog.VERSION}…"
                             textSize = 12f
                             setTextColor(panelMutedTextColor)
                             gravity = Gravity.CENTER
                             setPadding(dp(12), dp(24), dp(12), dp(24))
                         })
                     }
-                    symbolCategoryGroup != "Antigas" && unicodeCatalogError != null -> {
+                    unicodeCatalogError != null -> {
                         categoryList.addView(TextView(this).apply {
                             text = "Não foi possível carregar o catálogo Unicode.\n" +
                                 (unicodeCatalogError ?: "")
@@ -2597,38 +2587,21 @@ class SuperKeyboardService : InputMethodService() {
                             ).apply { setMargins(dp(8), dp(4), dp(8), dp(8)) }
                         })
                     }
-                    visibleCategories.isEmpty() -> {
-                        categoryList.addView(TextView(this).apply {
-                            text = "Nenhuma categoria neste filtro."
-                            textSize = 12f
-                            setTextColor(panelMutedTextColor)
-                            gravity = Gravity.CENTER
-                            setPadding(dp(12), dp(24), dp(12), dp(24))
-                        })
-                    }
-                    else -> visibleCategories.forEach { category ->
-                        val isSelected = symbolCategoryGroup == selectedSymbolGroup &&
-                            category.name == selectedPlainName
-                        categoryList.addView(Button(this).apply {
-                            text = "${category.name}   ·   ${formatCount(category.count)}"
-                            isAllCaps = false
-                            textSize = 12f
-                            maxLines = 1
-                            ellipsize = TextUtils.TruncateAt.END
-                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                            minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
-                            setPadding(dp(12), dp(6), dp(12), dp(6))
-                            setTextColor(panelTextColor)
-                            contentDescription = "${category.name}, ${formatCount(category.count)} caracteres"
-                            background = GradientDrawable().apply {
-                                setColor(Color.parseColor(if (isSelected) panelPalette.third else panelPalette.second))
-                                cornerRadius = dp(8).toFloat()
+                    else -> {
+                        var currentSection = ""
+                        chartCategories.forEach { (chart, count) ->
+                            if (chart.section != currentSection) {
+                                currentSection = chart.section
+                                addSectionHeader(currentSection)
                             }
-                            layoutParams = LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-                            ).apply { setMargins(0, dp(2), 0, dp(2)) }
-                            setOnClickListener { selectSymbolCategory(symbolCategoryGroup, category.name) }
-                        })
+                            addCategoryButton("Unicode", chart.block, chart.chartName, count)
+                        }
+                        if (oldSymbolCategories.isNotEmpty()) {
+                            addSectionHeader("Categorias do teclado")
+                            oldSymbolCategories.forEach { category ->
+                                addCategoryButton("Antigas", category.name, category.name, category.count)
+                            }
+                        }
                     }
                 }
                 categoryScroll.addView(categoryList)
@@ -2669,8 +2642,8 @@ class SuperKeyboardService : InputMethodService() {
                 isUnicodeCategory && unicodeCatalogLoading -> "Carregando catálogo Unicode…"
                 isUnicodeCategory && unicodeCatalogError != null -> "Catálogo indisponível · tentar novamente"
                 selectedCategoryCount > 0 ->
-                    "▦ $selectedPlainName · ${formatCount(selectedCategoryCount)} caracteres ▾"
-                else -> "▦ $selectedPlainName ▾"
+                    "▦ $selectedDisplayName · ${formatCount(selectedCategoryCount)} caracteres ▾"
+                else -> "▦ $selectedDisplayName ▾"
             }
             currentRow.addView(makeBarBtn(currentLabel, panelPalette.second, panelTextColor) {
                 if (isUnicodeCategory && unicodeCatalogError != null) {
@@ -2678,13 +2651,13 @@ class SuperKeyboardService : InputMethodService() {
                 } else {
                     symbolCategoryGroup = selectedSymbolGroup
                     symbolCategoryBrowserOpen = true
-                    symbolCategoryInitial = UnicodeCharacterCatalog.categoryInitial(selectedPlainName)
+                    symbolCategoryInitial = ""
                 }
                 renderKeyboardKeys()
             }.apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-                contentDescription = "Escolher categoria de símbolos. Atual: $selectedPlainName"
+                contentDescription = "Escolher categoria de símbolos. Atual: $selectedDisplayName"
                 layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
                     setMargins(dp(1), 0, dp(1), 0)
                 }

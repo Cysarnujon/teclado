@@ -92,4 +92,29 @@ class UnicodeCharacterCatalogTest {
         assertTrue(loaded[0].script === loaded[1].script)
         assertTrue(loaded[0].generalCategory === loaded[1].generalCategory)
     }
+
+    @Test fun loadsPlainTsvAsPackagedByAapt() {
+        // Dentro do APK o AAPT entrega o catálogo descompactado (.tsv puro).
+        val tsv = "2192\tRIGHTWARDS ARROW\tSm\tArrows\tCommon"
+        val loaded = mutableListOf<UnicodeCharacterCatalog.Entry>()
+        val total = UnicodeCharacterCatalog.loadBatches(
+            ByteArrayInputStream(tsv.toByteArray(Charsets.UTF_8)),
+            batchSize = 128, retainNames = false
+        ) { batch, _ -> loaded.addAll(batch) }
+        assertEquals(1, total)
+        assertEquals(0x2192, loaded.single().codePoint)
+        assertEquals("Arrows", loaded.single().block)
+    }
+
+    @Test fun chartCategoriesFollowUnicodeChartsPage() {
+        val categories = UnicodeChartCatalog.categories
+        assertTrue(categories.size > 300)
+        assertEquals("European Scripts", categories.first().section)
+        assertEquals("Armenian", categories.first().chartName)
+        // Nome do chart difere do nome do bloco em alguns casos.
+        assertEquals("Greek", UnicodeChartCatalog.chartNameForBlock("Greek and Coptic"))
+        assertEquals("Basic Latin (ASCII)", UnicodeChartCatalog.chartNameForBlock("Basic Latin"))
+        // Sem blocos duplicados.
+        assertEquals(categories.size, categories.map { it.block }.distinct().size)
+    }
 }
