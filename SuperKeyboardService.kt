@@ -3804,7 +3804,7 @@ class SuperKeyboardService : InputMethodService() {
                 "🔎 Revisar palavra atual" to {
                     val word = currentWord()
                     if (word.isBlank()) Toast.makeText(this, "Posicione o cursor em uma palavra", Toast.LENGTH_SHORT).show()
-                    else showWordCorrections(word, false)
+                    else showWordCorrections(word)
                 },
                 "💡 Atualizar sugestões" to { updateSuggestions() },
                 "✓ Adicionar ao dicionário" to {
