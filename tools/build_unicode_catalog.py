@@ -5,6 +5,7 @@ import bisect
 import gzip
 import io
 import os
+import unicodedata
 
 def parse_ranges(path):
     ranges=[]
@@ -29,6 +30,10 @@ def lookup(ranges, starts, cp, default):
     return default
 
 def generated_name(label, cp):
+    try:
+        return unicodedata.name(chr(cp))
+    except ValueError:
+        pass
     normalized=label.strip().upper()
     special={
         "CJK IDEOGRAPH":"CJK UNIFIED IDEOGRAPH",
