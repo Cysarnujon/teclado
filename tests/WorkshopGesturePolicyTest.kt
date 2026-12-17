@@ -130,6 +130,29 @@ class WorkshopGesturePolicyTest {
     }
 
     @Test
+    fun wheelTripleSelectionDistinguishesThreeRings() {
+        // dead=18, raios dos anéis 42/68/100 (interno 12, meio 24, externo 36).
+        fun sel(dx: Float, dy: Float) = WorkshopGesturePolicy.wheelTripleSelection(
+            dx, dy, 18f, listOf(42f, 68f, 100f)
+        )
+        assertEquals(listOf(12, 24, 36), WorkshopGesturePolicy.wheelTripleRingCounts)
+        assertEquals(WorkshopGesturePolicy.WHEEL_CENTER_EDIT, sel(0f, 0f))
+        assertEquals(WorkshopGesturePolicy.WHEEL_OUTSIDE, sel(0f, -120f))
+        // Topo nos três anéis.
+        assertEquals(0, sel(0f, -30f))
+        assertEquals(100, sel(0f, -55f))
+        assertEquals(200, sel(0f, -85f))
+        // Direita: interno fatia 3, meio fatia 6, externo fatia 9.
+        assertEquals(3, sel(30f, 0f))
+        assertEquals(106, sel(55f, 0f))
+        assertEquals(209, sel(85f, 0f))
+        // Baixo: interno 6, meio 12, externo 18.
+        assertEquals(6, sel(0f, 30f))
+        assertEquals(112, sel(0f, 55f))
+        assertEquals(218, sel(0f, 85f))
+    }
+
+    @Test
     fun wheelOuterCommandIdsPickPreferredWithoutRepeating() {
         val catalog = listOf(
             "id-negrito" to "Negrito",

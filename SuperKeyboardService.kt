@@ -294,7 +294,9 @@ class SuperKeyboardService : InputMethodService() {
     private var activeWheelPopup: PopupWindow? = null
     private var activeWheelView: ShortcutWheelView? = null
     private var activeWheelOuterValues: List<String?> = emptyList()
+    private var activeWheelMiddleValues: List<String?> = emptyList()
     private var activeWheelInnerValues: List<String?> = emptyList()
+    private var activeGridPopup: PopupWindow? = null
     private var activeWheelCenterX = 0
     private var activeWheelCenterY = 0
     private var activeWheelDeadZonePx = 0f
@@ -1819,10 +1821,10 @@ class SuperKeyboardService : InputMethodService() {
                         }
                         if (alternatives.isNotEmpty()) {
                             longPressTriggered = true
-                            if (gesturePopupStyle == "roda") {
-                                showAlternativeWheel(btn, alternatives)
-                            } else {
-                                showAlternativeStrip(btn, alternatives)
+                            when (gesturePopupStyle) {
+                                "roda" -> showAlternativeWheel(btn, alternatives)
+                                "grade" -> showAlternativeGrid(btn, alternatives)
+                                else -> showAlternativeStrip(btn, alternatives)
                             }
                         }
                     }
@@ -1859,7 +1861,9 @@ class SuperKeyboardService : InputMethodService() {
                             }
                             MotionEvent.ACTION_MOVE -> {
                                 if (longPressTriggered) {
-                                    if (activeWheelPopup != null) {
+                                    if (activeGridPopup != null) {
+                                        return@setOnTouchListener true
+                                    } else if (activeWheelPopup != null) {
                                         updateWheelSelection(event.rawX, event.rawY)
                                     } else {
                                         updateAlternativeSelection(event.rawX, event.rawY)
@@ -1908,9 +1912,17 @@ class SuperKeyboardService : InputMethodService() {
                             }
                             MotionEvent.ACTION_UP -> {
                                 repeatHandler.removeCallbacks(longPressAction)
+                                if (longPressTriggered && activeGridPopup != null) {
+                                    // Grade em tela inteira: soltar não escolhe;
+                                    // a escolha é tocando na casa.
+                                    v.isPressed = false
+                                    swipePath.clear()
+                                    return@setOnTouchListener true
+                                }
                                 if (longPressTriggered && activeWheelPopup != null) {
                                     val selectedWheel = activeWheelSelected
                                     val wheelOuterValues = activeWheelOuterValues
+                                    val wheelMiddleValues = activeWheelMiddleValues
                                     val wheelInnerValues = activeWheelInnerValues
                                     val wheelEditKey = activeAlternativeEditKey ?: key
                                     dismissAlternativeStrip()
@@ -1919,8 +1931,10 @@ class SuperKeyboardService : InputMethodService() {
                                             openShortcutEditorActivity(wheelEditKey)
                                         selectedWheel in 0..11 ->
                                             executeWheelValue(wheelInnerValues.getOrNull(selectedWheel), wheelEditKey)
-                                        selectedWheel in 12..23 ->
-                                            executeWheelValue(wheelOuterValues.getOrNull(selectedWheel - 12), wheelEditKey)
+                                        selectedWheel in 100..123 ->
+                                            executeWheelValue(wheelMiddleValues.getOrNull(selectedWheel - 100), wheelEditKey)
+                                        selectedWheel in 200..235 ->
+                                            executeWheelValue(wheelOuterValues.getOrNull(selectedWheel - 200), wheelEditKey)
                                         else -> Unit // fora da roda/fatia vazia: cancela sem digitar
                                     }
                                     v.isPressed = false
@@ -5659,7 +5673,7 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(8), 0, dp(8), dp(8))
         }
-        listOf("barra" to "Barra horizontal", "roda" to "Roda circular").forEach { (value, label) ->
+        listOf("barra" to "Barra", "roda" to "Roda 12/24/36", "grade" to "Grade tela inteira").forEach { (value, label) ->
             val selected = gesturePopupStyle == value
             popupStyleRow.addView(makeBarBtn(
                 (if (selected) "✓ " else "") + label,
@@ -5671,7 +5685,11 @@ class SuperKeyboardService : InputMethodService() {
                     prefs.edit().putString("workshop_gesture_popup_style_v1", value).apply()
                     Toast.makeText(
                         this@SuperKeyboardService,
-                        if (value == "roda") "Estilo: Roda circular" else "Estilo: Barra horizontal",
+                        when (value) {
+                            "roda" -> "Estilo: Roda circular 12/24/36"
+                            "grade" -> "Estilo: Grade em tela inteira"
+                            else -> "Estilo: Barra horizontal"
+                        },
                         Toast.LENGTH_SHORT
                     ).show()
                     openWorkshopGestures()
@@ -12036,15 +12054,16 @@ class SuperKeyboardService : InputMethodService() {
      * (slots/glifos pré-montados pelo serviço).
      */
     private inner class ShortcutWheelView(context: Context) : View(context) {
-        // Roda dupla: externa = comandos da Faixa (12 fatias);
-        // interna = atalhos da tecla (8 direções mapeadas em 12 fatias).
+        // Roda tripla: interno 12 (atalhos da tecla), meio 24 e externo 36
+        // (comandos da Faixa). Seleção: -2 centro, 0-11 interno,
+        // 100-123 meio, 200-235 externo.
         var outerValues: List<String?> = emptyList()
         var outerDisplays: List<String?> = emptyList()
+        var middleValues: List<String?> = emptyList()
+        var middleDisplays: List<String?> = emptyList()
         var innerValues: List<String?> = emptyList()
         var innerDisplays: List<String?> = emptyList()
-        /** Miolo é sempre o Editar na roda dupla (seleção -2). */
         var editAtCenter: Boolean = true
-        /** Seleção: -2 centro(Editar), -1 nenhuma, 0-11 interna, 12-23 externa. */
         var selectedIndex: Int = -1
             set(value) {
                 field = value
@@ -12069,84 +12088,94 @@ class SuperKeyboardService : InputMethodService() {
             val centerY = height / 2f
             val radius = minOf(width, height) / 2f
             if (radius <= 0f) return
-            val rect = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
-            val innerRect = RectF(
-                centerX - ringSplitPx, centerY - ringSplitPx,
-                centerX + ringSplitPx, centerY + ringSplitPx
+            // Raios externos de cada anel (interno, meio, externo).
+            val ringRadii = listOf(radius * 0.42f, radius * 0.68f, radius)
+            val rings = listOf(
+                Triple(innerValues, innerDisplays, 0),
+                Triple(middleValues, middleDisplays, 100),
+                Triple(outerValues, outerDisplays, 200)
             )
-            // Fundo do círculo (superfície elevada do tema).
             wheelPaint.style = Paint.Style.FILL
             wheelPaint.alpha = 255
             wheelPaint.color = surfaceColor
             canvas.drawCircle(centerX, centerY, radius, wheelPaint)
-            // Fatias externas (12): torta cheia; a interna é desenhada por cima.
-            for (slot in 0..11) {
-                val value = outerValues.getOrNull(slot)
-                val selected = selectedIndex == 12 + slot
-                wheelPaint.color = when {
-                    value == null -> separatorColor
-                    selected -> accentColor
-                    else -> Color.TRANSPARENT
+            // Fatias de fora para dentro (cada anel cobre o miolo do anterior).
+            for (ringIndex in rings.indices.reversed()) {
+                val (values, _, base) = rings[ringIndex]
+                val count = WorkshopGesturePolicy.wheelTripleRingCounts[ringIndex]
+                val ringRadius = ringRadii[ringIndex]
+                val rect = RectF(
+                    centerX - ringRadius, centerY - ringRadius,
+                    centerX + ringRadius, centerY + ringRadius
+                )
+                val sweep = 360f / count
+                for (slot in 0 until count) {
+                    val value = values.getOrNull(slot)
+                    val selected = selectedIndex == base + slot
+                    wheelPaint.color = when {
+                        value == null -> separatorColor
+                        selected -> accentColor
+                        else -> Color.TRANSPARENT
+                    }
+                    wheelPaint.alpha = if (value == null) 70 else 255
+                    canvas.drawArc(rect, -90f + slot * sweep + 0.4f, sweep - 0.8f, true, wheelPaint)
                 }
-                wheelPaint.alpha = if (value == null) 70 else 255
-                canvas.drawArc(rect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
-            }
-            // Fatias internas (12), alinhadas com as externas.
-            for (slot in 0..11) {
-                val value = innerValues.getOrNull(slot)
-                val selected = selectedIndex == slot
-                wheelPaint.color = when {
-                    value == null -> separatorColor
-                    selected -> accentColor
-                    else -> Color.TRANSPARENT
-                }
-                wheelPaint.alpha = if (value == null) 70 else 255
-                canvas.drawArc(innerRect, -90f + slot * 30f + 0.5f, 29f, true, wheelPaint)
             }
             wheelPaint.alpha = 255
-            // Separadores radiais (hairlines) do miolo até a borda + anel divisor.
+            // Separadores: círculos dos anéis + linhas radiais de cada anel.
             wheelPaint.style = Paint.Style.STROKE
             wheelPaint.strokeWidth = dp(1).toFloat()
             wheelPaint.color = separatorColor
-            for (slot in 0..11) {
-                val angle = Math.toRadians((-90 + slot * 30).toDouble())
-                val fromX = centerX + (deadRadiusPx * kotlin.math.cos(angle)).toFloat()
-                val fromY = centerY + (deadRadiusPx * kotlin.math.sin(angle)).toFloat()
-                val toX = centerX + (radius * kotlin.math.cos(angle)).toFloat()
-                val toY = centerY + (radius * kotlin.math.sin(angle)).toFloat()
-                canvas.drawLine(fromX, fromY, toX, toY, wheelPaint)
+            ringRadii.forEach { canvas.drawCircle(centerX, centerY, it, wheelPaint) }
+            var innerEdge = deadRadiusPx
+            rings.forEachIndexed { ringIndex, _ ->
+                val count = WorkshopGesturePolicy.wheelTripleRingCounts[ringIndex]
+                val sweep = 360.0 / count
+                for (slot in 0 until count) {
+                    val angle = Math.toRadians(-90.0 + slot * sweep)
+                    canvas.drawLine(
+                        centerX + (innerEdge * kotlin.math.cos(angle)).toFloat(),
+                        centerY + (innerEdge * kotlin.math.sin(angle)).toFloat(),
+                        centerX + (ringRadii[ringIndex] * kotlin.math.cos(angle)).toFloat(),
+                        centerY + (ringRadii[ringIndex] * kotlin.math.sin(angle)).toFloat(),
+                        wheelPaint
+                    )
+                }
+                innerEdge = ringRadii[ringIndex]
             }
-            canvas.drawCircle(centerX, centerY, ringSplitPx, wheelPaint)
-            // Miolo: Editar (seleção -2 destaca em accent).
+            // Miolo: Editar.
             wheelPaint.style = Paint.Style.FILL
             wheelPaint.color = if (selectedIndex == -2) accentColor else separatorColor
             wheelPaint.alpha = if (selectedIndex == -2) 255 else 60
             canvas.drawCircle(centerX, centerY, deadRadiusPx, wheelPaint)
             wheelPaint.alpha = 255
-            // Rótulos: externa no meio do anel externo; interna (ícone) no anel interno.
-            fun drawLabels(displays: List<String?>, middleRadius: Float, selectedBase: Int) {
-                for (slot in 0..11) {
+            // Rótulos no meio de cada anel.
+            var labelInner = deadRadiusPx
+            rings.forEachIndexed { ringIndex, (_, displays, base) ->
+                val count = WorkshopGesturePolicy.wheelTripleRingCounts[ringIndex]
+                val middleRadius = (labelInner + ringRadii[ringIndex]) / 2f
+                val sweep = 360.0 / count
+                for (slot in 0 until count) {
                     val display = displays.getOrNull(slot) ?: continue
-                    val selected = selectedIndex == selectedBase + slot
+                    val selected = selectedIndex == base + slot
                     wheelPaint.color = if (selected) accentTextColor else inkColor
                     wheelPaint.textSize = TypedValue.applyDimension(
                         TypedValue.COMPLEX_UNIT_SP,
                         when {
-                            display.length <= 2 -> 15f
-                            display.length <= 4 -> 13f
-                            else -> 11f
+                            display.length <= 2 -> 13f
+                            display.length <= 4 -> 11f
+                            else -> 9f
                         },
                         resources.displayMetrics
                     )
-                    val angle = Math.toRadians((-90 + slot * 30 + 15).toDouble())
+                    val angle = Math.toRadians(-90.0 + slot * sweep + sweep / 2)
                     val lx = centerX + (middleRadius * kotlin.math.cos(angle)).toFloat()
                     val ly = centerY + (middleRadius * kotlin.math.sin(angle)).toFloat()
                     val metrics = wheelPaint.fontMetrics
                     canvas.drawText(display, lx, ly - (metrics.ascent + metrics.descent) / 2f, wheelPaint)
                 }
+                labelInner = ringRadii[ringIndex]
             }
-            drawLabels(outerDisplays, (ringSplitPx + radius) / 2f, 12)
-            drawLabels(innerDisplays, (deadRadiusPx + ringSplitPx) / 2f, 0)
             if (editAtCenter) {
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
@@ -12154,7 +12183,7 @@ class SuperKeyboardService : InputMethodService() {
                 )
                 val metrics = wheelPaint.fontMetrics
                 canvas.drawText(
-                    "✎ Editar", centerX,
+                    "Editar", centerX,
                     centerY - (metrics.ascent + metrics.descent) / 2f,
                     wheelPaint
                 )
@@ -12199,21 +12228,31 @@ class SuperKeyboardService : InputMethodService() {
         // defaults calculados; sem override, o comportamento atual permanece.
         val wheelOverride = wheelShortcutOverrides[anchorKey.lowercase()]
         val outerValues: List<String?>
+        val middleValues: List<String?>
         val innerValues: MutableList<String?>
         if (wheelOverride != null) {
-            outerValues = List(12) { wheelOverride.getOrNull(it)?.takeIf { value -> value.isNotBlank() } }
+            // Override antigo (24 slots): externos viram o começo do anel do meio.
+            middleValues = List(24) { slot ->
+                if (slot < 12) wheelOverride.getOrNull(slot)?.takeIf { it.isNotBlank() } else null
+            }
+            outerValues = List(36) { null }
             innerValues = MutableList(12) { wheelOverride.getOrNull(12 + it)?.takeIf { value -> value.isNotBlank() } }
         } else {
             val keyOrder = WorkshopGesturePolicy.wheelKeyOrder(
                 defaultKeyRowsForLayer(0),
                 UnexpectedGestureEngine.mappedKeys
             )
-            val outerIds = WorkshopGesturePolicy.wheelCommandBlock(
-                commands.map { it.id },
-                keyOrder,
-                anchorKey
-            )
-            outerValues = outerIds.map { id -> id?.let { RibbonCommandCatalog.encodeCommandValue(it) } }
+            // Anéis do meio (24) e externo (36): comandos da Faixa em sequência,
+            // começando no bloco da tecla e continuando pela lista (com volta).
+            val keyIndex = keyOrder.indexOfFirst { it.equals(anchorKey, ignoreCase = true) }
+                .coerceAtLeast(0)
+            val commandValues = commands.map { RibbonCommandCatalog.encodeCommandValue(it.id) }
+            val rotated = if (commandValues.isEmpty()) emptyList() else {
+                val start = (keyIndex * 12) % commandValues.size
+                commandValues.drop(start) + commandValues.take(start)
+            }
+            middleValues = List(24) { rotated.getOrNull(it) }
+            outerValues = List(36) { rotated.getOrNull(24 + it) }
             // Camada interna: as 8 direções efetivas da tecla nas fatias fixas do
             // mapeamento 8→12 (cardinais 0/3/6/9, diagonais 2/5/8/11; resto vazio).
             innerValues = MutableList(12) { null }
@@ -12231,15 +12270,20 @@ class SuperKeyboardService : InputMethodService() {
         val outerDisplays = outerValues.map { value ->
             value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
         }
+        val middleDisplays = middleValues.map { value ->
+            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
+        }
         val innerDisplays = innerValues.map { value ->
             value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
         }
-        val deadRadius = placement.radius * 0.26f
+        val deadRadius = placement.radius * 0.18f
         val ringSplit = placement.radius * 0.60f
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val wheelView = ShortcutWheelView(this).apply {
             this.outerValues = outerValues
             this.outerDisplays = outerDisplays
+            this.middleValues = middleValues
+            this.middleDisplays = middleDisplays
             this.innerValues = innerValues
             this.innerDisplays = innerDisplays
             this.editAtCenter = true
@@ -12274,6 +12318,7 @@ class SuperKeyboardService : InputMethodService() {
         activeWheelPopup = popup
         activeWheelView = wheelView
         activeWheelOuterValues = outerValues
+        activeWheelMiddleValues = middleValues
         activeWheelInnerValues = innerValues
         activeWheelCenterX = placement.centerX
         activeWheelCenterY = placement.centerY
@@ -12302,6 +12347,7 @@ class SuperKeyboardService : InputMethodService() {
                 if (picked >= 0 || picked == WorkshopGesturePolicy.WHEEL_CENTER_EDIT) {
                     val pickedKey = activeAlternativeEditKey.orEmpty()
                     val pickedOuter = activeWheelOuterValues
+                    val pickedMiddle = activeWheelMiddleValues
                     val pickedInner = activeWheelInnerValues
                     dismissAlternativeStrip()
                     when {
@@ -12309,8 +12355,10 @@ class SuperKeyboardService : InputMethodService() {
                             openShortcutEditorActivity(pickedKey)
                         picked in 0..11 ->
                             executeWheelValue(pickedInner.getOrNull(picked), pickedKey)
+                        picked in 100..123 ->
+                            executeWheelValue(pickedMiddle.getOrNull(picked - 100), pickedKey)
                         else ->
-                            executeWheelValue(pickedOuter.getOrNull(picked - 12), pickedKey)
+                            executeWheelValue(pickedOuter.getOrNull(picked - 200), pickedKey)
                     }
                 }
             }
@@ -12321,8 +12369,13 @@ class SuperKeyboardService : InputMethodService() {
     private fun wheelSelectionAt(rawX: Float, rawY: Float): Int {
         val dx = rawX - activeWheelCenterX
         val dy = rawY - activeWheelCenterY
-        return WorkshopGesturePolicy.wheelSelection(
-            dx, dy, activeWheelDeadZonePx, activeWheelRingSplitPx, activeWheelOuterRadiusPx
+        return WorkshopGesturePolicy.wheelTripleSelection(
+            dx, dy, activeWheelDeadZonePx,
+            listOf(
+                activeWheelOuterRadiusPx * 0.42f,
+                activeWheelOuterRadiusPx * 0.68f,
+                activeWheelOuterRadiusPx
+            )
         )
     }
 
@@ -12350,6 +12403,155 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
+    }
+
+    /**
+     * Grade em tela inteira (10 × 16 = 160 casas), respeitando a barra de
+     * status e os botões de navegação do Android. Segurar abre; a escolha é
+     * tocando na casa. Conteúdo: atalhos da tecla, comandos da Faixa e
+     * caracteres favoritos/mais usados, nessa ordem.
+     */
+    private fun showAlternativeGrid(anchor: View, alternatives: List<String>) {
+        dismissAlternativeStrip()
+        val anchorKey = anchor.tag?.toString()
+        if (anchorKey == null || !UnexpectedGestureEngine.hasAlternatives(anchorKey)) {
+            // Tecla de acesso (Ctrl/Fn): volta para a barra.
+            showAlternativeStrip(anchor, alternatives)
+            return
+        }
+        val commands = currentAssignableCommands()
+        val glyphsById = commands.associate { it.id to it.glyph }
+        val labelsById = commands.associate { it.id to it.label }
+        val values = mutableListOf<String?>()
+        values += alternatives
+        values += commands.map { RibbonCommandCatalog.encodeCommandValue(it.id) }
+        values += favoriteCharacters
+        values += recentCharacters
+        val cells = List(160) { values.getOrNull(it) }
+
+        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val surface = when {
+            keyboardTheme == "CinzaEscuro" -> "#202226"
+            light -> "#E5E7EB"
+            else -> "#15161B"
+        }
+        val cellBg = when {
+            keyboardTheme == "CinzaEscuro" -> "#2E3238"
+            light -> "#FFFFFF"
+            else -> "#2C2C34"
+        }
+        val ink = when {
+            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+            light -> Color.parseColor("#202124")
+            else -> Color.WHITE
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(surface))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "Atalhos de '${anchorKey.uppercase()}'"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ink)
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        header.addView(makeBarBtn("✎ Editar", cellBg, ink) {
+            dismissAlternativeStrip()
+            openShortcutEditorActivity(anchorKey)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            }
+        })
+        header.addView(makeBarBtn("✕ Fechar", cellBg, ink) {
+            dismissAlternativeStrip()
+        }.apply {
+            contentDescription = "Fechar grade de atalhos"
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            }
+        })
+        root.addView(header)
+        for (rowIndex in 0 until 16) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (colIndex in 0 until 10) {
+                val value = cells[rowIndex * 10 + colIndex]
+                val display = value?.let { item ->
+                    val resolved = RibbonCommandCatalog.resolveShortcutValue(item)
+                    if (resolved is RibbonCommandCatalog.ShortcutValue.Comando) {
+                        val label = labelsById[resolved.id]
+                            ?.dropWhile { !it.isLetterOrDigit() }?.trim().orEmpty()
+                        val glyph = glyphsById[resolved.id] ?: "•"
+                        if (label.isBlank()) glyph else "$glyph\n$label"
+                    } else {
+                        RibbonCommandCatalog.displayGlyphForValue(item, glyphsById)
+                    }
+                }
+                row.addView(Button(this).apply {
+                    text = display.orEmpty()
+                    isAllCaps = false
+                    textSize = if ((display?.length ?: 0) > 4) 8f else 13f
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
+                    setPadding(dp(1), dp(1), dp(1), dp(1))
+                    setTextColor(ink)
+                    isEnabled = value != null
+                    alpha = if (value == null) 0.35f else 1f
+                    contentDescription = display
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor(cellBg))
+                        cornerRadius = dp(8).toFloat()
+                    }
+                    layoutParams = LinearLayout.LayoutParams(0, 0, 1f).apply {
+                        setMargins(dp(2), dp(2), dp(2), dp(2))
+                    }
+                    setOnClickListener {
+                        if (value != null) {
+                            dismissAlternativeStrip()
+                            executeWheelValue(value, anchorKey)
+                        }
+                    }
+                })
+            }
+            root.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        // Tela inteira útil: desconta barra de status e navegação do Android.
+        val metrics = resources.displayMetrics
+        fun systemBarHeight(name: String): Int {
+            val id = resources.getIdentifier(name, "dimen", "android")
+            return if (id > 0) resources.getDimensionPixelSize(id) else 0
+        }
+        val statusBar = systemBarHeight("status_bar_height")
+        val navBar = systemBarHeight("navigation_bar_height")
+        val popup = PopupWindow(
+            root,
+            metrics.widthPixels,
+            (metrics.heightPixels - statusBar - navBar).coerceAtLeast(dp(200)),
+            false
+        ).apply {
+            isClippingEnabled = false
+            isOutsideTouchable = false
+            isTouchable = true
+            elevation = dp(2).toFloat()
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.parseColor(surface)) })
+        }
+        activeGridPopup = popup
+        activeAlternativeEditKey = anchorKey
+        val anchorScreen = IntArray(2)
+        anchor.getLocationOnScreen(anchorScreen)
+        val windowLocation = IntArray(2)
+        anchor.getLocationInWindow(windowLocation)
+        val offsetX = anchorScreen[0] - windowLocation[0]
+        val offsetY = anchorScreen[1] - windowLocation[1]
+        popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, -offsetX, statusBar - offsetY)
     }
 
     private fun showAlternativeStrip(anchor: View, alternatives: List<String>) {
@@ -12500,7 +12702,10 @@ class SuperKeyboardService : InputMethodService() {
         activeWheelPopup = null
         activeWheelView = null
         activeWheelOuterValues = emptyList()
+        activeWheelMiddleValues = emptyList()
         activeWheelInnerValues = emptyList()
+        activeGridPopup?.dismiss()
+        activeGridPopup = null
         activeWheelRingSplitPx = 0f
         activeWheelOuterRadiusPx = 0f
         activeWheelSelected = -1

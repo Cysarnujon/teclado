@@ -117,6 +117,45 @@ internal object WorkshopGesturePolicy {
         return if (distance < ringSplitPx.toDouble()) sector else 12 + sector
     }
 
+    // ----- Roda tripla (12 + 24 + 36 fatias) -----
+
+    /** Fatias por anel da roda tripla, do interno para o externo. */
+    val wheelTripleRingCounts: List<Int> = listOf(12, 24, 36)
+
+    /** Setor horário genérico: 0 no topo, crescendo no sentido horário. */
+    fun wheelSectorIndex(dx: Float, dy: Float, sectorCount: Int): Int {
+        if (sectorCount <= 0) return -1
+        var degrees = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), -dy.toDouble()))
+        if (degrees < 0) degrees += 360.0
+        val sectorDegrees = 360.0 / sectorCount
+        return (((degrees + sectorDegrees / 2) / sectorDegrees).toInt()) % sectorCount
+    }
+
+    /**
+     * Seleção da roda tripla: miolo = [WHEEL_CENTER_EDIT]; fora = [WHEEL_OUTSIDE];
+     * anel interno 0-11, meio 100-123, externo 200-235.
+     * [ringRadiiPx] são os raios externos de cada anel (interno, meio, externo).
+     */
+    fun wheelTripleSelection(
+        dx: Float,
+        dy: Float,
+        deadZonePx: Float,
+        ringRadiiPx: List<Float>
+    ): Int {
+        val distance = kotlin.math.hypot(dx.toDouble(), dy.toDouble())
+        if (distance < deadZonePx.toDouble()) return WHEEL_CENTER_EDIT
+        val outerRadius = ringRadiiPx.lastOrNull() ?: return WHEEL_OUTSIDE
+        if (distance > outerRadius.toDouble()) return WHEEL_OUTSIDE
+        val ring = ringRadiiPx.indexOfFirst { distance <= it.toDouble() }
+            .takeIf { it >= 0 } ?: return WHEEL_OUTSIDE
+        val sector = wheelSectorIndex(dx, dy, wheelTripleRingCounts[ring])
+        return when (ring) {
+            0 -> sector
+            1 -> 100 + sector
+            else -> 200 + sector
+        }
+    }
+
     /** Rótulos preferidos dos comandos da Faixa na camada externa da roda dupla, em ordem. */
     val wheelOuterCommandLabels: List<String> = listOf(
         "Copiar", "Colar", "Recortar", "Desfazer", "Refazer", "Selecionar Tudo",
