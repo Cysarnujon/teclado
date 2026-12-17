@@ -1546,7 +1546,7 @@ class SuperKeyboardService : InputMethodService() {
                 val halfHeight = (metrics.descent - metrics.ascent) / 2f
                 cornerGlyphs.forEach { (direction, glyph) ->
                     // Tecla estreita: suprime ↑/↓ em vez de espremer sobre o rótulo.
-                    if (width < dp(90) && (direction == 0 || direction == 4)) return@forEach
+                    if (width < dp(90) && (glyph == "↑" || glyph == "↓")) return@forEach
                     // Fonte grande do app: glifos de centro mais discretos.
                     cornerPaint.alpha = if (keyFontScale >= 170 && (direction == 0 || direction == 4)) 110 else 165
                     val halfW = cornerPaint.measureText(glyph) / 2f
