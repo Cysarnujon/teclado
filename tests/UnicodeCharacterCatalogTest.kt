@@ -117,4 +117,9 @@ class UnicodeCharacterCatalogTest {
         // Sem blocos duplicados.
         assertEquals(categories.size, categories.map { it.block }.distinct().size)
     }
+
+    @Test fun normalizeForSearchIgnoresCaseAndAccents() {
+        assertEquals("egipcios", UnicodeCharacterCatalog.normalizeForSearch("Egípcios"))
+        assertEquals("arrows", UnicodeCharacterCatalog.normalizeForSearch("  Arrows "))
+    }
 }

@@ -132,6 +132,13 @@ internal object UnicodeCharacterCatalog {
         return normalized.firstOrNull()?.takeIf { it in 'A'..'Z' }?.toString() ?: "#"
     }
 
+    /** Normaliza texto para busca: minúsculas e sem acentos. */
+    fun normalizeForSearch(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .lowercase(Locale.ROOT)
+            .trim()
+
     /** Iniciais presentes nas categorias, na ordem em que aparecem na lista ordenada. */
     fun categoryInitials(categories: List<Category>): List<String> =
         categories.map { categoryInitial(it.name) }.distinct()

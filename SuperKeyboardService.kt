@@ -281,6 +281,9 @@ class SuperKeyboardService : InputMethodService() {
     private var symbolCategoryGroup = "Unicode"
     private var symbolCategoryBrowserOpen = false
     private var symbolCategoryInitial = ""
+    private var symbolCategorySearchQuery = ""
+    private var symbolCategorySearchOpen = false
+    private var symbolCategorySectionFilter = ""
     private var lastSymbolCategory = "Unicode • Basic Latin"
 
     private fun currentUnicodeGroups(): List<String> =
@@ -2229,11 +2232,55 @@ class SuperKeyboardService : InputMethodService() {
         // As barras funcionais externas são ocultadas enquanto o painel de caracteres está aberto.
         tabsScroll.visibility = View.GONE
         toolsScroll.visibility = View.GONE
+        if (::candidateScroll.isInitialized) candidateScroll.visibility = View.GONE
         keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
             height = dp(keyHeight * 5 + 64)
             weight = 0f
+        }
+        // Barra fixa do painel: ABC, espaço, apagar (segurar repete) e enter,
+        // visível em todas as coleções, inclusive na lista de categorias.
+        fun closeCharacterPanel() {
+            emojiPanelActive = false
+            symbolCategoryBrowserOpen = false
+            symbolCategoryInitial = ""
+            symbolCategorySearchOpen = false
+            tabsScroll.visibility = View.VISIBLE
+            toolsScroll.visibility = View.VISIBLE
+            keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
+                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                weight = 0f
+            }
+            keyLayer = 0
+            renderKeyboardKeys()
+            updateSuggestions()
+        }
+        fun addPanelBottomBar() {
+            val bottomRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(3), dp(3), dp(3), dp(4))
+                setBackgroundColor(Color.parseColor(panelPalette.first))
+            }
+            fun panelKey(label: String, weight: Float, description: String, action: () -> Unit): Button =
+                makeBarBtn(label, panelPalette.second, panelTextColor, action).apply {
+                    textSize = 13f
+                    contentDescription = description
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), weight).apply {
+                        setMargins(dp(1), 0, dp(1), 0)
+                    }
+                }
+            bottomRow.addView(panelKey("ABC", 1f, "Voltar ao teclado") { closeCharacterPanel() })
+            bottomRow.addView(panelKey("espaço", 2.2f, "Espaço") { commitText(" ") })
+            val backspace = panelKey("⌫", 1f, "Apagar") {}
+            setupBackspaceRepeat(backspace)
+            bottomRow.addView(backspace)
+            val (enterLabel, enterDescription) = enterActionDisplay()
+            bottomRow.addView(panelKey(enterLabel, 1f, enterDescription) { handleEnterKey() })
+            keysContainer.addView(bottomRow)
         }
         val emojiCategories = linkedMapOf(
             "Rostos e emoções" to """😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 🫠 🫫 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🫢 🫣 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 🫥 😶‍🌫️ 😏 😒 🙄 😬 😮‍💨 🤥 🫨 🙂‍↔️ 🙂‍↕️ 😌 😔 😪 🤤 😴 🫩 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 😵‍💫 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 🫤 😟 🙁 ☹️ 😮 😯 😲 😳 🫪 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 👾 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊 💌 💘 💝 💖 💗 💓 💞 💕 💟 ❣️ 💔 ❤️‍🔥 ❤️‍🩹 ❤️ 🩷 🧡 💛 💚 💙 🩵 💜 🤎 🖤 🩶 🤍 💋 💯 💢 🫯 💥 💫 💦 💨 🕳️ 💬 👁️‍🗨️ 🗨️ 🗯️ 💭 💤""",
@@ -2387,22 +2434,6 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(3), dp(4), dp(3), dp(4))
         }
-        collectionRow.addView(compactLibraryTab("ABC", false) {
-            emojiPanelActive = false
-            symbolCategoryBrowserOpen = false
-            symbolCategoryInitial = ""
-            tabsScroll.visibility = View.VISIBLE
-            toolsScroll.visibility = View.VISIBLE
-            keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
-                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
-                width = ViewGroup.LayoutParams.MATCH_PARENT
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-                weight = 0f
-            }
-            keyLayer = 0
-            renderKeyboardKeys()
-            updateSuggestions()
-        })
         collectionNames.forEach { name ->
             val tabLabel = when (name) {
                 "★ Mais usados" -> "★ Usados"
@@ -2459,7 +2490,15 @@ class SuperKeyboardService : InputMethodService() {
                 symbolCategoryGroup = group
                 symbolCategoryBrowserOpen = false
                 symbolCategoryInitial = ""
+                symbolCategorySearchOpen = false
                 unicodePageIndex = 0
+                // Recentes: últimas categorias usadas, para acesso rápido no topo da lista.
+                val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                val entry = "$group|$plainName"
+                val recents = (listOf(entry) + prefs.getString("recent_symbol_categories", "")
+                    .orEmpty().split("\n").filter { it.isNotBlank() && it != entry })
+                    .take(8)
+                prefs.edit().putString("recent_symbol_categories", recents.joinToString("\n")).apply()
                 renderKeyboardKeys()
             }
             val oldSymbolCategories = previousSymbolCategories.map { (name, value) ->
@@ -2516,6 +2555,100 @@ class SuperKeyboardService : InputMethodService() {
                     gravity = Gravity.CENTER_VERTICAL
                 }, LinearLayout.LayoutParams(0, dp(38), 1f))
                 keysContainer.addView(browserHeader)
+
+                // Busca + chips de seção: com centenas de categorias, rolar a
+                // lista inteira não é o caminho principal.
+                val searchRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(3), 0, dp(3), dp(2))
+                }
+                searchRow.addView(makeBarBtn(
+                    if (symbolCategorySearchQuery.isBlank()) "🔍 Buscar categoria"
+                    else "🔍 ${symbolCategorySearchQuery}",
+                    if (symbolCategorySearchOpen) panelPalette.third else panelPalette.second,
+                    panelTextColor
+                ) {
+                    symbolCategorySearchOpen = !symbolCategorySearchOpen
+                    renderKeyboardKeys()
+                }.apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    contentDescription = "Buscar categoria pelo nome"
+                    layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                        setMargins(dp(1), 0, dp(1), 0)
+                    }
+                })
+                if (symbolCategorySearchQuery.isNotBlank() || symbolCategorySectionFilter.isNotBlank()) {
+                    searchRow.addView(makeBarBtn("Limpar", panelPalette.second, panelTextColor) {
+                        symbolCategorySearchQuery = ""
+                        symbolCategorySectionFilter = ""
+                        renderKeyboardKeys()
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                            setMargins(dp(1), 0, dp(1), 0)
+                        }
+                    })
+                }
+                keysContainer.addView(searchRow)
+
+                if (symbolCategorySearchOpen) {
+                    // Mini teclado da busca (o painel não recebe digitação do IME).
+                    listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEach { letters ->
+                        val letterRow = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER
+                            setPadding(dp(3), 0, dp(3), dp(2))
+                        }
+                        letters.forEach { letter ->
+                            letterRow.addView(compactLibraryTab(letter.toString(), false) {
+                                symbolCategorySearchQuery += letter
+                                renderKeyboardKeys()
+                            }.apply {
+                                textSize = 12f
+                                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                                    setMargins(dp(1), 0, dp(1), 0)
+                                }
+                            })
+                        }
+                        if (letters == "zxcvbnm") {
+                            letterRow.addView(compactLibraryTab("⌫", false) {
+                                symbolCategorySearchQuery = symbolCategorySearchQuery.dropLast(1)
+                                renderKeyboardKeys()
+                            }.apply {
+                                textSize = 12f
+                                contentDescription = "Apagar letra da busca"
+                                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1.4f).apply {
+                                    setMargins(dp(1), 0, dp(1), 0)
+                                }
+                            })
+                        }
+                        keysContainer.addView(letterRow)
+                    }
+                }
+
+                val sectionScroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                }
+                val sectionRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(dp(3), 0, dp(3), dp(3))
+                }
+                sectionRow.addView(compactLibraryTab("Todas", symbolCategorySectionFilter.isBlank()) {
+                    symbolCategorySectionFilter = ""
+                    renderKeyboardKeys()
+                })
+                chartCategories.map { it.first.section }.distinct().forEach { section ->
+                    sectionRow.addView(compactLibraryTab(
+                        section, section == symbolCategorySectionFilter
+                    ) {
+                        symbolCategorySectionFilter =
+                            if (symbolCategorySectionFilter == section) "" else section
+                        renderKeyboardKeys()
+                    }.apply { contentDescription = "Seção $section" })
+                }
+                sectionScroll.addView(sectionRow)
+                keysContainer.addView(sectionScroll)
 
                 val categoryScroll = ScrollView(this).apply {
                     isFillViewport = true
@@ -2588,17 +2721,64 @@ class SuperKeyboardService : InputMethodService() {
                         })
                     }
                     else -> {
+                        val query = UnicodeCharacterCatalog.normalizeForSearch(symbolCategorySearchQuery)
+                        fun matches(vararg names: String): Boolean =
+                            query.isBlank() || names.any {
+                                UnicodeCharacterCatalog.normalizeForSearch(it).contains(query)
+                            }
+                        val visibleCharts = chartCategories.filter { (chart, _) ->
+                            (symbolCategorySectionFilter.isBlank() ||
+                                chart.section == symbolCategorySectionFilter) &&
+                                matches(chart.chartName, chart.block, chart.section)
+                        }
+                        val visibleOld = if (symbolCategorySectionFilter.isBlank()) {
+                            oldSymbolCategories.filter { matches(it.name) }
+                        } else emptyList()
+                        if (visibleCharts.isEmpty() && visibleOld.isEmpty()) {
+                            categoryList.addView(TextView(this).apply {
+                                text = "Nenhuma categoria encontrada."
+                                textSize = 12f
+                                setTextColor(panelMutedTextColor)
+                                gravity = Gravity.CENTER
+                                setPadding(dp(12), dp(24), dp(12), dp(24))
+                            })
+                        }
+                        // Recentes no topo quando não há busca nem filtro de seção.
+                        if (query.isBlank() && symbolCategorySectionFilter.isBlank()) {
+                            val recentEntries = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+                                .getString("recent_symbol_categories", "").orEmpty()
+                                .split("\n").filter { it.contains("|") }
+                            val recentButtons = recentEntries.mapNotNull { entry ->
+                                val group = entry.substringBefore("|")
+                                val plainName = entry.substringAfter("|")
+                                if (group == "Unicode") {
+                                    chartCategories.firstOrNull { it.first.block == plainName }
+                                        ?.let { (chart, count) ->
+                                            Triple("Unicode", chart.block, chart.chartName) to count
+                                        }
+                                } else {
+                                    oldSymbolCategories.firstOrNull { it.name == plainName }
+                                        ?.let { Triple("Antigas", it.name, it.name) to it.count }
+                                }
+                            }
+                            if (recentButtons.isNotEmpty()) {
+                                addSectionHeader("Recentes")
+                                recentButtons.forEach { (info, count) ->
+                                    addCategoryButton(info.first, info.second, info.third, count)
+                                }
+                            }
+                        }
                         var currentSection = ""
-                        chartCategories.forEach { (chart, count) ->
+                        visibleCharts.forEach { (chart, count) ->
                             if (chart.section != currentSection) {
                                 currentSection = chart.section
                                 addSectionHeader(currentSection)
                             }
                             addCategoryButton("Unicode", chart.block, chart.chartName, count)
                         }
-                        if (oldSymbolCategories.isNotEmpty()) {
+                        if (visibleOld.isNotEmpty()) {
                             addSectionHeader("Categorias do teclado")
-                            oldSymbolCategories.forEach { category ->
+                            visibleOld.forEach { category ->
                                 addCategoryButton("Antigas", category.name, category.name, category.count)
                             }
                         }
@@ -2609,6 +2789,7 @@ class SuperKeyboardService : InputMethodService() {
                     categoryScroll,
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
                 )
+                addPanelBottomBar()
                 return
             }
 
@@ -2765,7 +2946,7 @@ class SuperKeyboardService : InputMethodService() {
                     }
                 }
                 setBackgroundColor(Color.parseColor(panelPalette.first))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(178)).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
             }
@@ -2782,6 +2963,7 @@ class SuperKeyboardService : InputMethodService() {
             keysContainer.addView(browserRow)
             keysContainer.addView(webView)
             loadCatalog("Tenor")
+            addPanelBottomBar()
             return
         }
 
@@ -2822,6 +3004,7 @@ class SuperKeyboardService : InputMethodService() {
             })
             contentScroll.addView(content)
             keysContainer.addView(contentScroll)
+            addPanelBottomBar()
             return
         }
 
@@ -2908,6 +3091,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         scroll.addView(grid)
         keysContainer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        addPanelBottomBar()
     }
 
     // Pré-visualizações vetoriais decorativas: não recebem toque e não executam ações.
@@ -3579,7 +3763,13 @@ class SuperKeyboardService : InputMethodService() {
             candidateScroll.visibility = View.GONE
             return
         }
-        if (!suggestionsEnabled || emojiPanelActive) {
+        if (emojiPanelActive) {
+            // Painel de caracteres aberto: sem faixa de sugestões de palavras;
+            // o painel começa onde a faixa ficava e ganha essa altura.
+            candidateScroll.visibility = View.GONE
+            return
+        }
+        if (!suggestionsEnabled) {
             // Não recolhe a faixa: mantém o espaço fixo acima das teclas.
             candidateScroll.visibility = View.VISIBLE
             return
