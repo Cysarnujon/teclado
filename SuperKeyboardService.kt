@@ -169,7 +169,7 @@ class SuperKeyboardService : InputMethodService() {
     private var activeFormatButton = ""
     private var richTextHost = false
     private val suggestionHandler = Handler(Looper.getMainLooper())
-    private var autoCorrectEnabled = false
+    private var autoCorrectEnabled = true
     private var doubleSpacePeriodEnabled = true
     private var lastSpaceTapTime = 0L
     private var suggestionsEnabled = true
@@ -413,11 +413,7 @@ class SuperKeyboardService : InputMethodService() {
             if (parts.size == 2) parts[1].toIntOrNull()?.let { fontStyleUsage[parts[0]] = it }
         }
         showAccentKey = prefs.getBoolean("show_accent_key", false)
-        if (!prefs.getBoolean("auto_correct_default_applied", false)) {
-            prefs.edit().putBoolean("auto_correct", false)
-                .putBoolean("auto_correct_default_applied", true).apply()
-        }
-        autoCorrectEnabled = prefs.getBoolean("auto_correct", false)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
         doubleSpacePeriodEnabled = prefs.getBoolean("double_space_period", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
         personalWords.addAll(prefs.getStringSet("personal_words_pt", emptySet()) ?: emptySet())
@@ -990,7 +986,7 @@ class SuperKeyboardService : InputMethodService() {
         showAccentKey = prefs.getBoolean("show_accent_key", false)
         showLanguageKey = prefs.getBoolean("show_language_key", false)
         numberRowEnabled = prefs.getBoolean("number_row_enabled", true)
-        autoCorrectEnabled = prefs.getBoolean("auto_correct", false)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
         doubleSpacePeriodEnabled = prefs.getBoolean("double_space_period", true)
         suggestionsEnabled = prefs.getBoolean("suggestions_enabled", true)
 
