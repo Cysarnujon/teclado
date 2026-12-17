@@ -2056,46 +2056,38 @@ class SuperKeyboardService : InputMethodService() {
         unicodeCatalogEntries.clear()
         unicodeBlockGroups = emptyList()
         unicodeScriptGroups = emptyList()
+
+        // Todo o trabalho pesado (descompactação, parsing e agrupamentos) ocorre
+        // no worker. Publicar cada lote no Main thread fazia a UI ficar ocupada
+        // concatenando/sortendo centenas de milhares de itens antes de desenhar.
         thread(name = "teclado-unicode-catalogo", isDaemon = true) {
-            var batchNumber = 0
-            val loaded = runCatching {
+            val result = runCatching {
+                val entries = ArrayList<UnicodeCharacterCatalog.Entry>(180_000)
                 assets.open("unicode/unicode-18.0.tsv.gz").use { input ->
-                    UnicodeCharacterCatalog.loadBatches(input, 2048) { batch, finished ->
-                        if (batch.isNotEmpty()) {
-                            batchNumber++
-                            val publishedBatchNumber = batchNumber
-                            Handler(Looper.getMainLooper()).post {
-                                // Troca a referência de forma atômica; a UI nunca lê a lista
-                                // enquanto o worker está modificando a mesma instância.
-                                unicodeCatalogEntries.addAll(batch)
-                                unicodeBlockGroups = (unicodeBlockGroups + batch.map { it.block })
-                                    .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
-                                unicodeScriptGroups = (unicodeScriptGroups + batch.map { it.script })
-                                    .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
-                                if (selectedCharacterCategory == "Carregando…") {
-                                    selectedCharacterCategory =
-                                        if (!unicodeGroupByScript && unicodeBlockGroups.contains("Basic Latin")) "Basic Latin"
-                                        else "Todos"
-                                }
-                                // Atualiza a tela em intervalos para não reconstruir a grade a cada lote.
-                                if (publishedBatchNumber == 1 || publishedBatchNumber % 4 == 0) {
-                                    if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
-                                }
-                            }
-                        }
-                        if (finished) {
-                            Handler(Looper.getMainLooper()).post {
-                                unicodeCatalogLoading = false
-                                if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
-                            }
-                        }
+                    UnicodeCharacterCatalog.loadBatches(input, 8192) { batch, _ ->
+                        if (batch.isNotEmpty()) entries.addAll(batch)
                     }
                 }
+                val blocks = UnicodeCharacterCatalog.groupNames(entries, byScript = false)
+                val scripts = UnicodeCharacterCatalog.groupNames(entries, byScript = true)
+                Triple(entries, blocks, scripts)
             }
-            loaded.onFailure { error ->
-                Handler(Looper.getMainLooper()).post {
+
+            Handler(Looper.getMainLooper()).post {
+                result.onSuccess { (entries, blocks, scripts) ->
+                    unicodeCatalogEntries.addAll(entries)
+                    unicodeBlockGroups = blocks
+                    unicodeScriptGroups = scripts
+                    if (selectedCharacterCategory == "Carregando…") {
+                        selectedCharacterCategory =
+                            if (!unicodeGroupByScript && unicodeBlockGroups.contains("Basic Latin")) "Basic Latin"
+                            else "Todos"
+                    }
                     unicodeCatalogLoading = false
-                    unicodeCatalogError = error.message ?: "Falha ao carregar o catálogo Unicode."
+                    if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
+                }.onFailure { error ->
+                    unicodeCatalogLoading = false
+                    unicodeCatalogError = error.message ?: error.javaClass.simpleName
                     if (emojiPanelActive && characterCollection == "Unicode") renderKeyboardKeys()
                 }
             }
