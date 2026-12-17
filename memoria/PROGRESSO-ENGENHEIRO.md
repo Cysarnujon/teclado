@@ -58,6 +58,7 @@
 | 39 | Roda circular de atalhos ao segurar (alternativa à barra, clamp total) | Concluído | `WorkshopGesturePolicy.kt` (`wheelPlacement`/`wheelSectorIndex`/`wheelSlots`); `SuperKeyboardService.kt` (`ShortcutWheelView`, `showAlternativeWheel`, preferência); `tests/WorkshopGesturePolicyTest.kt` | `3efef59754e8589c62eeae24dbe19afc9fa33274` | 49747519752 | success |
 | 40 | Fix reentrada da roda (dispensar anterior ao abrir nova) | Concluído | `SuperKeyboardService.kt` (`showAlternativeWheel` começa com `dismissAlternativeStrip()`) | `a890fede1a87fb455008f3d9c6570ba4936c5b98` | 49748816429 | success |
 | 41 | Fix desenho: cima/baixo só suprimidos p/ setas ↑/↓ do Espaço estreito | Concluído | `SuperKeyboardService.kt` (`ShortcutKeyButton.onDraw`, condição por glifo) | `b72a68727f3c5d5f64830b7b9edd77d329f607ac` | 49991553349 | success |
+| 42 | Fix lentidão: cache do registro de comandos atribuíveis (1× por sessão) | Concluído (CI a registrar) | `SuperKeyboardService.kt` (`cachedAssignableCommands`, invalidação em `reloadWorkshopPreferences`) | pendente (commit do cache) | pendente | pendente |
 | 33 | Fix Salvar: adicionar item parte da lista editada (sem ressuscitar removido) | Concluído | `KeyboardAuxiliaryActivities.kt` (base `workingLongPress`); `UnexpectedGestureEngine.kt` (`appendLongPressItem`); `tests/UnexpectedGestureEngineTest.kt` | `489b0e1b6a97df32ed6a2555a139425a23e31ade` | 49732663192 | success |
 
 ## Detalhes por item

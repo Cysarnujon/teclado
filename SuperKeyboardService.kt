@@ -953,6 +953,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun reloadWorkshopPreferences() {
+        cachedAssignableCommands = null
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         keyboardLayout = prefs.getString("layout", "QWERTY") ?: "QWERTY"
         keyboardLanguage = prefs.getString("language", "Português") ?: "Português"
@@ -8532,7 +8533,10 @@ class SuperKeyboardService : InputMethodService() {
      * Registro id→ação derivado na hora de `ribbonGroupsForCategory` (sem tabela
      * paralela de lambdas): item não encontrado = comando não atribuído agora.
      */
+    private var cachedAssignableCommands: List<AssignableCommand>? = null
+
     private fun currentAssignableCommands(): List<AssignableCommand> {
+        cachedAssignableCommands?.let { return it }
         val byId = linkedMapOf<String, AssignableCommand>()
         for (categoryId in listOf("texto", "paragrafo", "blocos", "inserir", "conexoes", "markdown", "referencias", "revisao")) {
             for (group in ribbonGroupsForCategory(categoryId)) {
@@ -8551,7 +8555,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
-        return byId.values.toList()
+        return byId.values.toList().also { cachedAssignableCommands = it }
     }
 
     /** Executa comando atribuído pelo mesmo runner protegido da Faixa Word. */
