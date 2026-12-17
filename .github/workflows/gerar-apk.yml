@@ -30,6 +30,23 @@ jobs:
           curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip
 
+      - name: Baixar UCD oficial Unicode 18.0 e gerar catálogo offline
+        run: |
+          set -euo pipefail
+          base="https://www.unicode.org/Public/18.0.0/ucd"
+          mkdir -p build/unicode app/src/main/assets/unicode
+          curl --fail --location --retry 3 "$base/UnicodeData.txt" -o build/unicode/UnicodeData.txt
+          curl --fail --location --retry 3 "$base/Blocks.txt" -o build/unicode/Blocks.txt
+          curl --fail --location --retry 3 "$base/Scripts.txt" -o build/unicode/Scripts.txt
+          curl --fail --location --retry 3 "$base/NameAliases.txt" -o build/unicode/NameAliases.txt
+          python3 tools/build_unicode_catalog.py \
+            --unicode-data build/unicode/UnicodeData.txt \
+            --blocks build/unicode/Blocks.txt \
+            --scripts build/unicode/Scripts.txt \
+            --name-aliases build/unicode/NameAliases.txt \
+            --output app/src/main/assets/unicode/unicode-18.0.tsv.gz
+          test -s app/src/main/assets/unicode/unicode-18.0.tsv.gz
+
       - name: Restaurar as 100 fontes originais no APK
         run: |
           set -e
@@ -51,6 +68,7 @@ jobs:
           cp WorkshopPaletteCatalog.kt app/src/main/java/com/meueditor/app/WorkshopPaletteCatalog.kt
           cp KeyboardPreferenceCatalog.kt app/src/main/java/com/meueditor/app/KeyboardPreferenceCatalog.kt
           cp KeyboardCharacterCatalog.kt app/src/main/java/com/meueditor/app/KeyboardCharacterCatalog.kt
+          cp UnicodeCharacterCatalog.kt app/src/main/java/com/meueditor/app/UnicodeCharacterCatalog.kt
           cp KeyboardLetterLayoutCatalog.kt app/src/main/java/com/meueditor/app/KeyboardLetterLayoutCatalog.kt
           cp KeyboardThemeCatalog.kt app/src/main/java/com/meueditor/app/KeyboardThemeCatalog.kt
           cp KeyboardKeyCatalog.kt app/src/main/java/com/meueditor/app/KeyboardKeyCatalog.kt
@@ -86,6 +104,7 @@ jobs:
           cp tests/WorkshopDictionaryPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDictionaryPolicyTest.kt
           cp tests/WorkshopDimensionPolicyTest.kt app/src/test/java/com/meueditor/app/WorkshopDimensionPolicyTest.kt
           cp tests/KeyboardLayoutRowsCatalogTest.kt app/src/test/java/com/meueditor/app/KeyboardLayoutRowsCatalogTest.kt
+          cp tests/UnicodeCharacterCatalogTest.kt app/src/test/java/com/meueditor/app/UnicodeCharacterCatalogTest.kt
           cp KeyboardAuxiliaryActivities.kt app/src/main/java/com/meueditor/app/KeyboardAuxiliaryActivities.kt
           cp ConverterActivity.kt app/src/main/java/com/meueditor/app/ConverterActivity.kt
 
