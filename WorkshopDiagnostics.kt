@@ -648,3 +648,22 @@ object TvRemoteProtocol {
         }
     }
 }
+
+/**
+ * Guarda pura do controle de TV: decide se uma tentativa de conexão pode
+ * começar. Render nunca chama isto — só abrir o painel e o botão Reconectar.
+ * Sem esta guarda, render→connect→render recursava até fechar o APK.
+ */
+object TvConnectGuard {
+    fun shouldConnect(
+        hostBlank: Boolean,
+        pairingInProgress: Boolean,
+        connecting: Boolean,
+        alreadyConnected: Boolean,
+        force: Boolean
+    ): Boolean {
+        if (hostBlank || pairingInProgress || connecting) return false
+        if (!force && alreadyConnected) return false
+        return true
+    }
+}

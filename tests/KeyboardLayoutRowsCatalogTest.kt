@@ -306,6 +306,21 @@ class KeyboardLayoutRowsCatalogTest {
         defaults(layer = 5)
     }
 
+    @Test
+    fun tvConnectGuardPreventsRenderConnectRecursion() {
+        // Abrir já pareado, sem cliente: conecta uma vez.
+        assertTrue(TvConnectGuard.shouldConnect(false, false, false, false, false))
+        // Enquanto conecta, qualquer novo disparo (ex.: render) é barrado.
+        assertFalse(TvConnectGuard.shouldConnect(false, false, true, false, false))
+        assertFalse(TvConnectGuard.shouldConnect(false, false, true, false, true))
+        // Já conectado não reconecta sozinho; Reconectar manual (force) sim.
+        assertFalse(TvConnectGuard.shouldConnect(false, false, false, true, false))
+        assertTrue(TvConnectGuard.shouldConnect(false, false, false, true, true))
+        // Pareando ou sem host: nunca conecta.
+        assertFalse(TvConnectGuard.shouldConnect(false, true, false, false, true))
+        assertFalse(TvConnectGuard.shouldConnect(true, false, false, false, true))
+    }
+
     // ---- Android TV Remote v2: protocolo puro (TvRemoteProtocol) ----
 
     @Test

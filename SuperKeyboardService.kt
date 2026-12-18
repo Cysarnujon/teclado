@@ -196,6 +196,10 @@ class SuperKeyboardService : InputMethodService() {
     private var tvStatusText = ""
     private var tvPairingHost = ""
     private var tvAwaitingCode = false
+    // Guardas anti-recursão/loop: render nunca dispara conexão nem descoberta;
+    // conectar/parear são ações únicas disparadas ao abrir o painel ou por botão.
+    private var tvConnecting = false
+    private var tvPairingInProgress = false
     private val tvFound = linkedMapOf<String, String>()
     private var viewModeSelects = true
     // Ribbon expandida: ocupa a janela do IME e oculta completamente o teclado de digitação.
@@ -5755,7 +5759,21 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        renderTvRemotePage()
+        // Ação única ao abrir (fora do render): já pareado conecta uma vez;
+        // sem pareamento, procura TVs uma vez. Renders posteriores são puros.
+        val pairedHost = tvPrefs().getString("tv_host", "") ?: ""
+        when {
+            tvAwaitingCode || tvPairingInProgress -> renderTvRemotePage()
+            pairedHost.isNotBlank() -> if (tvClient?.isConnected == true || tvConnecting) {
+                renderTvRemotePage()
+            } else {
+                connectTv()
+            }
+            else -> {
+                if (tvDiscovery == null) startTvDiscovery()
+                renderTvRemotePage()
+            }
+        }
         inputRootView?.requestLayout()
     }
 
@@ -5816,6 +5834,10 @@ class SuperKeyboardService : InputMethodService() {
         }
         when {
             tvAwaitingCode -> renderTvPairingCode(page)
+            tvPairingInProgress -> page.addView(gboardNote(
+                "Conectando na TV… o código de pareamento vai aparecer nela.",
+                indentDp = 16
+            ))
             pairedHost.isBlank() -> renderTvDiscovery(page)
             else -> renderTvRemoteLayout(page, pairedName, pairedHost)
         }
@@ -5864,7 +5886,8 @@ class SuperKeyboardService : InputMethodService() {
                 renderTvRemotePage()
             }
         ))
-        if (tvDiscovery == null) startTvDiscovery()
+        // Render puro: a descoberta é iniciada ao abrir o painel ou pelo
+        // botão "Procurar de novo", nunca daqui (evita loop em erro).
     }
 
     private fun startTvDiscovery() {
@@ -5878,6 +5901,8 @@ class SuperKeyboardService : InputMethodService() {
             }
         }, onError = { message ->
             tvPost {
+                tvDiscovery?.stop()
+                tvDiscovery = null
                 tvStatusText = "Não consegui procurar na rede ($message). Digite o IP da TV manualmente."
                 renderTvRemotePage()
             }
@@ -5885,18 +5910,25 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun startTvPairing(host: String, name: String) {
+        if (tvPairingInProgress) return
+        tvPairingInProgress = true
         tvDiscovery?.stop()
         tvDiscovery = null
+        tvClient?.disconnect()
         tvPairingHost = host
         tvStatusText = "Conectando na TV…"
-        renderTvRemotePage()
         val client = TvRemoteClient(
             onError = { message -> tvPost { tvStatusText = message; renderTvRemotePage() } }
         )
+        // Atribuir ANTES de renderizar: render com client null disparava
+        // conexão/descoberta de novo (recursão que travava e fechava o APK).
         tvClient = client
+        renderTvRemotePage()
         thread {
             val identity = runCatching { tvIdentity() }.getOrElse {
                 tvPost {
+                    tvPairingInProgress = false
+                    if (tvClient === client) tvClient = null
                     tvStatusText = "Não consegui gerar a identidade do controle. Tente de novo."
                     renderTvRemotePage()
                 }
@@ -5920,14 +5952,18 @@ class SuperKeyboardService : InputMethodService() {
                         .apply()
                     tvPost {
                         tvAwaitingCode = false
+                        tvPairingInProgress = false
                         tvStatusText = "Pareado! Conectando…"
-                        renderTvRemotePage()
-                        connectTv()
+                        // connectTv substitui o cliente do pareamento e
+                        // renderiza uma vez; não renderizar antes dele.
+                        connectTv(force = true)
                     }
                 },
                 onError = { message ->
                     tvPost {
                         tvAwaitingCode = false
+                        tvPairingInProgress = false
+                        if (tvClient === client) tvClient = null
                         tvStatusText = "Não deu pra parear: $message Confira se a TV está ligada e na mesma rede Wi-Fi."
                         renderTvRemotePage()
                     }
@@ -5976,6 +6012,7 @@ class SuperKeyboardService : InputMethodService() {
             tvButton("Cancelar", heightDp = 52) {
                 tvClient?.disconnect()
                 tvClient = null
+                tvPairingInProgress = false
                 tvAwaitingCode = false
                 tvStatusText = ""
                 renderTvRemotePage()
@@ -5983,15 +6020,26 @@ class SuperKeyboardService : InputMethodService() {
         ))
     }
 
-    private fun connectTv() {
+    private fun connectTv(force: Boolean = false) {
         val host = tvPrefs().getString("tv_host", "") ?: ""
-        if (host.isBlank()) return
+        // Idempotente: uma conexão por vez; já conectado não reconecta
+        // (exceto Reconectar manual / pós-pareamento, com force).
+        if (!TvConnectGuard.shouldConnect(
+                hostBlank = host.isBlank(),
+                pairingInProgress = tvPairingInProgress,
+                connecting = tvConnecting,
+                alreadyConnected = tvClient?.isConnected == true,
+                force = force
+            )
+        ) return
+        tvConnecting = true
+        tvClient?.disconnect()
         tvStatusText = "Conectando na TV…"
-        renderTvRemotePage()
         val client = TvRemoteClient(
             onState = { state ->
                 tvPost {
                     if (state == TvConnectionState.CONNECTED) {
+                        tvConnecting = false
                         tvStatusText = "Conectado"
                         renderTvRemotePage()
                     }
@@ -5999,6 +6047,7 @@ class SuperKeyboardService : InputMethodService() {
             },
             onError = { message ->
                 tvPost {
+                    tvConnecting = false
                     tvStatusText = "Conexão com a TV caiu: $message"
                     renderTvRemotePage()
                 }
@@ -6009,21 +6058,35 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         )
+        // Atribuir ANTES de renderizar (era a recursão: render via client
+        // null, chamava connectTv, que renderizava de novo… até fechar).
         tvClient = client
+        renderTvRemotePage()
         thread {
-            val identity = runCatching { tvIdentity() }.getOrNull() ?: return@thread
+            val identity = runCatching { tvIdentity() }.getOrElse {
+                tvPost {
+                    tvConnecting = false
+                    if (tvClient === client) tvClient = null
+                    tvStatusText = "Não consegui gerar a identidade do controle. Toque em Reconectar."
+                    renderTvRemotePage()
+                }
+                return@thread
+            }
             client.connect(
                 host = host,
                 identity = identity,
                 packageName = packageName,
                 onConnected = {
                     tvPost {
+                        tvConnecting = false
                         tvStatusText = "Conectado"
                         renderTvRemotePage()
                     }
                 },
                 onError = { message ->
                     tvPost {
+                        // Sem retry automático: erro mostra Reconectar e para.
+                        tvConnecting = false
                         tvStatusText = "Não consegui conectar: $message Confira se a TV está ligada e na mesma rede Wi-Fi."
                         renderTvRemotePage()
                     }
@@ -6041,7 +6104,7 @@ class SuperKeyboardService : InputMethodService() {
         ))
         if (!connected) {
             page.addView(tvRow(tvButton("Reconectar", heightDp = 52, color = pageAccentColor()) {
-                connectTv()
+                connectTv(force = true)
             }))
         }
         // Espelho do controle Philips Ambilight de Fernando, de cima pra baixo.
@@ -6142,13 +6205,17 @@ class SuperKeyboardService : InputMethodService() {
             tvButton("Esquecer TV / reparear", heightDp = 48, textSp = 13f) {
                 tvClient?.disconnect()
                 tvClient = null
+                tvConnecting = false
+                tvPairingInProgress = false
+                tvAwaitingCode = false
                 tvPrefs().edit().remove("tv_host").remove("tv_name").apply()
                 tvFound.clear()
                 tvStatusText = ""
+                startTvDiscovery()
                 renderTvRemotePage()
             }
         ))
-        if (tvClient == null) connectTv()
+        // Render puro: conectar é ação de abrir o painel / botão Reconectar.
     }
 
     private fun showTvNumericPad(page: LinearLayout) {
