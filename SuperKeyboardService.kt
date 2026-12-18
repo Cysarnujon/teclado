@@ -12459,7 +12459,6 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
         dismissAlternativeStrip()
-        val metrics = resources.displayMetrics
         // Roda do tamanho pedido e fixa: diâmetro = altura do início da
         // barra horizontal (topo da toolsScroll) até os botões do Android,
         // mesmo passando da largura da tela (laterais recortadas).
@@ -12467,23 +12466,36 @@ class SuperKeyboardService : InputMethodService() {
         // maior que a largura é recortado pelo WindowManager e a roda não
         // crescia no aparelho (CI #713). Sempre no mesmo lugar, qualquer
         // que seja a tecla.
-        fun wheelSystemBarHeight(name: String): Int {
-            val id = resources.getIdentifier(name, "dimen", "android")
-            return if (id > 0) resources.getDimensionPixelSize(id) else 0
+        //
+        // A área é derivada da própria raiz do IME, em coordenadas
+        // relativas a ela — nada de displayMetrics.heightPixels (que pode
+        // já excluir a barra de navegação, descontando-a duas vezes e
+        // encolhendo a roda, como no CI #714) nem de coordenadas de tela
+        // misturadas com a conversão p/ a raiz. A raiz inclui o padding
+        // inferior da navigation bar (insets), então a base útil é
+        // root.height - root.paddingBottom: logo acima dos botões.
+        val root = inputRootView as? FrameLayout
+        if (root == null || root.width <= 0 || root.height <= 0) {
+            showAlternativeStrip(anchor, alternatives)
+            return
         }
-        val areaBottom = metrics.heightPixels - wheelSystemBarHeight("navigation_bar_height")
+        val rootLocation = IntArray(2)
+        root.getLocationOnScreen(rootLocation)
         val toolsLocation = IntArray(2)
-        val areaTop = if (::toolsScroll.isInitialized && toolsScroll.height > 0) {
+        val areaTop = if (::toolsScroll.isInitialized &&
+            toolsScroll.visibility == View.VISIBLE && toolsScroll.height > 0
+        ) {
             toolsScroll.getLocationOnScreen(toolsLocation)
-            toolsLocation[1]
+            toolsLocation[1] - rootLocation[1]
         } else {
-            // Sem barra medida: usa a área útil inteira abaixo do status.
-            wheelSystemBarHeight("status_bar_height")
-        }.coerceIn(0, areaBottom)
+            // Sem barra visível: começa no topo útil da raiz.
+            root.paddingTop
+        }
+        val areaBottom = root.height - root.paddingBottom
         val placement = WorkshopGesturePolicy.fixedWheelPlacement(
-            areaTopPx = areaTop,
+            areaTopPx = areaTop.coerceIn(root.paddingTop, areaBottom),
             areaBottomPx = areaBottom,
-            screenWidthPx = metrics.widthPixels,
+            screenWidthPx = root.width,
             minDiameterPx = dp(168),
             marginPx = dp(1)
         )
@@ -12594,19 +12606,16 @@ class SuperKeyboardService : InputMethodService() {
                 else -> Color.parseColor("#41444D")
             }
         }
-        // Overlay sobre o teclado (sem PopupWindow): cobre a raiz do IME e
-        // desenha com centro/raio explícitos convertidos p/ coordenadas da
-        // raiz. Altura exata da raiz (não MATCH_PARENT) p/ a overlay não
-        // inflar a medição WRAP_CONTENT da janela do teclado.
-        val root = inputRootView as? FrameLayout
-        if (root == null || root.width <= 0 || root.height <= 0) {
-            showAlternativeStrip(anchor, alternatives)
-            return
-        }
-        val rootLocation = IntArray(2)
-        root.getLocationOnScreen(rootLocation)
-        wheelView.wheelCenterXPx = (placement.centerX - rootLocation[0]).toFloat()
-        wheelView.wheelCenterYPx = (placement.centerY - rootLocation[1]).toFloat()
+        // Overlay sobre o teclado (sem PopupWindow): cobre só a área de
+        // conteúdo da raiz (altura sem os paddings) e desenha com
+        // centro/raio explícitos. Altura exata do conteúdo — e não
+        // root.height inteiro — p/ a overlay não inflar a medição
+        // WRAP_CONTENT da raiz pelo padding da navegação e deslocar o
+        // teclado (e a roda) p/ cima ao abrir, como no CI #714.
+        // placement já está em coordenadas da raiz; a View nasce em
+        // (paddingLeft, paddingTop) da raiz, daí a subtração.
+        wheelView.wheelCenterXPx = (placement.centerX - root.paddingLeft).toFloat()
+        wheelView.wheelCenterYPx = (placement.centerY - root.paddingTop).toFloat()
         wheelView.wheelRadiusPx = placement.radius.toFloat()
         // Não clicável/focável: quem detém o toque em andamento é a tecla
         // (deslizar/soltar chegam pelo listener dela); a overlay só desenha.
@@ -12617,8 +12626,9 @@ class SuperKeyboardService : InputMethodService() {
         activeWheelOuterValues = outerValues
         activeWheelMiddleValues = middleValues
         activeWheelInnerValues = innerValues
-        activeWheelCenterX = placement.centerX
-        activeWheelCenterY = placement.centerY
+        // Seleção usa rawX/rawY (tela): centro da raiz + centro relativo.
+        activeWheelCenterX = rootLocation[0] + placement.centerX
+        activeWheelCenterY = rootLocation[1] + placement.centerY
         activeWheelDeadZonePx = deadRadius
         activeWheelRingSplitPx = ringSplit
         activeWheelOuterRadiusPx = placement.radius.toFloat()
@@ -12629,7 +12639,8 @@ class SuperKeyboardService : InputMethodService() {
             wheelView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                root.height
+                (root.height - root.paddingTop - root.paddingBottom).coerceAtLeast(1),
+                Gravity.TOP or Gravity.START
             )
         )
         wheelView.bringToFront()
