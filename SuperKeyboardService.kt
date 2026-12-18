@@ -189,6 +189,7 @@ class SuperKeyboardService : InputMethodService() {
     private var activeRibbonCategory = "texto"
     private var openDropdownTitle = ""
     private var settingsPageActive = false
+    private var settingsExpandedSection = ""
     private var viewModeSelects = true
     // Ribbon expandida: ocupa a janela do IME e oculta completamente o teclado de digitação.
     private var ribbonExpanded = false
@@ -5145,7 +5146,7 @@ class SuperKeyboardService : InputMethodService() {
         prepareDropdownHeader(true)
         dropdownPanel.translationY = 0f
         openDropdownTitle = "Configurações"
-        dropdownTitle.text = "⚙ Configurações do teclado"
+        dropdownTitle.text = "Configurações do teclado"
         dropdownGrid.removeAllViews()
 
         // A página ocupa toda a janela do teclado; as teclas e barras ficam ocultas
@@ -5170,7 +5171,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         ribbonCommandsScroll.visibility = View.VISIBLE
         dropdownTitle.visibility = View.VISIBLE
-        dropdownTitle.text = "⚙ Configurações do teclado"
+        dropdownTitle.text = "Configurações do teclado"
         // dropdownGrid está dentro de um ScrollView (FrameLayout); usar
         // LinearLayout.LayoutParams aqui provoca ClassCastException no Android.
         ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
@@ -5182,64 +5183,102 @@ class SuperKeyboardService : InputMethodService() {
         inputRootView?.requestLayout()
         dropdownPanel.requestLayout()
 
+        // Visual estilo Gboard: fundo do tema, título grande no cabeçalho e
+        // lista simples — ícone Fluent à esquerda, título e subtítulo cinza,
+        // sem caixas coloridas. Tocar num item expande a seção (accordion);
+        // os controles de cada seção são os mesmos de antes.
+        dropdownTitle.textSize = 20f
+        val settingsLight = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        val settingsInk = if (settingsLight) Color.parseColor("#202124") else Color.WHITE
+        val settingsMuted = if (settingsLight) Color.parseColor("#5F6368") else Color.parseColor("#9AA0A6")
+        val settingsSurface = when {
+            keyboardTheme == "CinzaEscuro" -> "#24272E"
+            settingsLight -> "#FFFFFF"
+            else -> "#141418"
+        }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(6), dp(10), dp(18))
+            setPadding(dp(8), dp(10), dp(8), dp(24))
         }
         var activeCategory: LinearLayout? = null
-        var expandedCategory = "MODO OFICINA"
-        fun section(title: String) {
+        fun settingsRow(iconCode: Int, title: String, subtitle: String, onTap: () -> Unit): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onTap() }
+            }
+            row.addView(TextView(this).apply {
+                text = String(Character.toChars(iconCode))
+                iconTypeface("Fluent")?.let { typeface = it }
+                setTextColor(settingsInk)
+                textSize = 24f
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    leftMargin = dp(20)
+                }
+            }
+            texts.addView(TextView(this).apply {
+                text = title
+                setTextColor(settingsInk)
+                textSize = 17f
+            })
+            if (subtitle.isNotBlank()) {
+                texts.addView(TextView(this).apply {
+                    text = subtitle
+                    setTextColor(settingsMuted)
+                    textSize = 13f
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            row.addView(texts)
+            return row
+        }
+        fun section(iconCode: Int, title: String, subtitle: String) {
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                visibility = if (title == expandedCategory) View.VISIBLE else View.GONE
-                setPadding(dp(4), dp(2), dp(4), dp(8))
+                visibility = if (title == settingsExpandedSection) View.VISIBLE else View.GONE
+                setPadding(dp(76), dp(2), dp(16), dp(14))
                 tag = "settings_content:$title"
             }
-            val header = TextView(this).apply {
-                text = (if (title == expandedCategory) "▾  " else "▸  ") + title
-                setTextColor(Color.parseColor("#2563EB"))
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(12), dp(13), dp(10), dp(13))
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#E8EEF7"))
-                    cornerRadius = dp(8).toFloat()
-                    setStroke(dp(1), Color.parseColor("#CBD5E1"))
-                }
-                tag = "settings_header:$title"
-                setOnClickListener {
-                    expandedCategory = if (expandedCategory == title) "" else title
-                    for (i in 0 until page.childCount) {
-                        val child = page.getChildAt(i)
-                        if (child.tag == "settings_header:$title") {
-                            (child as? TextView)?.text = (if (expandedCategory == title) "▾  " else "▸  ") + title
-                        }
-                        if (child.tag == "settings_content:$title") child.visibility =
-                            if (expandedCategory == title) View.VISIBLE else View.GONE
+            val header = settingsRow(iconCode, title, subtitle) {
+                settingsExpandedSection = if (settingsExpandedSection == title) "" else title
+                for (i in 0 until page.childCount) {
+                    val child = page.getChildAt(i)
+                    val childTag = child.tag?.toString().orEmpty()
+                    if (childTag.startsWith("settings_content:")) {
+                        child.visibility =
+                            if (childTag == "settings_content:$settingsExpandedSection") View.VISIBLE else View.GONE
                     }
                 }
             }
+            header.tag = "settings_header:$title"
             page.addView(header)
             page.addView(content)
             activeCategory = content
         }
+        fun directItem(iconCode: Int, title: String, subtitle: String, action: () -> Unit) {
+            page.addView(settingsRow(iconCode, title, subtitle, action))
+            activeCategory = null
+        }
         fun setting(label: String, action: () -> Unit) {
             val selected = label.contains("✓") || label.endsWith(": Ligada") || label.endsWith(": Ligado") || label.endsWith(": Visível") || label.endsWith(": Claro")
-            val button = makeBarBtn(label, if (selected) "#DBEAFE" else "#F1F5F9", Color.parseColor(if (selected) "#1D4ED8" else "#1F2937")) { action() }
+            val button = makeBarBtn(label, settingsSurface, if (selected) Color.parseColor("#8AB4F8") else settingsInk) { action() }
             button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
-                setMargins(dp(3), dp(3), dp(3), dp(3))
-            }
+            button.textSize = 15f
+            button.background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+            button.setPadding(dp(4), dp(8), dp(4), dp(8))
+            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
             (activeCategory ?: page).addView(button)
         }
 
-        section("MODO OFICINA")
-        setting("Abrir painel completo de personalização") { openWorkshop() }
-        setting("Conversor — Converter áudios, vídeos e imagens") {
-            startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-
-        section("IDIOMA E LAYOUT")
+        section(0x1025CA, "Idiomas", "$keyboardLanguage · $keyboardLayout")
         KeyboardLayoutCatalog.layouts.forEach { option ->
             setting("Layout: $option" + if (keyboardLayout == option) " ✓" else "") {
                 keyboardLayout = option; saveKeyboardSetting("layout", option); renderKeyboardKeys(); showKeyboardSettings()
@@ -5256,7 +5295,41 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        section("DIGITAÇÃO E SUGESTÕES")
+        section(0x1033EA, "Preferências", "Restaurar padrões e outras opções")
+        setting("Restaurar padrões iniciais") {
+            android.app.AlertDialog.Builder(this).setTitle("Restaurar padrões iniciais")
+                .setMessage("Restaurar tema claro, letras em 130%, vibração ligada e altura padrão das teclas? As demais preferências serão mantidas.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Restaurar") { _, _ ->
+                    keyboardTheme = "Claro"; keyFontScale = 130; keyHeight = 46; keyVibrationEnabled = true
+                    saveKeyboardSetting("theme", keyboardTheme)
+                    saveKeyboardSetting("key_font_scale", keyFontScale)
+                    saveKeyboardSetting("key_height", keyHeight)
+                    saveKeyboardSetting("key_vibration", keyVibrationEnabled)
+                    renderKeyboardKeys(); showKeyboardSettings()
+                }.show()
+        }
+
+        section(0x103459, "Tema", if (keyboardTheme == "CinzaEscuro") "Cinza escuro" else keyboardTheme)
+        listOf("CinzaEscuro", "Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
+            val displayName = if (option == "CinzaEscuro") "Cinza escuro" else option
+            setting("Tema: $displayName" + if (keyboardTheme == option) " ✓" else "") {
+                keyboardTheme = option; saveKeyboardSetting("theme", option); renderKeyboardKeys(); showKeyboardSettings()
+            }
+        }
+        setting("Paleta universal de cores") { openUniversalColorPalette() }
+        listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
+            setting("Tamanho das letras: $scale%" + if (keyFontScale == scale) " ✓" else "") {
+                keyFontScale = scale; saveKeyboardSetting("key_font_scale", scale); renderKeyboardKeys(); showKeyboardSettings()
+            }
+        }
+        listOf(36, 42, 46, 50, 60).forEach { height ->
+            setting("Altura das teclas: ${height}dp" + if (keyHeight == height) " ✓" else "") {
+                keyHeight = height; saveKeyboardSetting("key_height", height); renderKeyboardKeys(); showKeyboardSettings()
+            }
+        }
+
+        section(0x104DE0, "Correções e sugestões", "Sugestões, correção automática e dicionário")
         val typingSettingsCategory = activeCategory
         setting("Sugestões: " + if (suggestionsEnabled) "Ligadas" else "Desligadas") {
             suggestionsEnabled = !suggestionsEnabled; saveKeyboardSetting("suggestions_enabled", suggestionsEnabled); showKeyboardSettings()
@@ -5280,12 +5353,12 @@ class SuperKeyboardService : InputMethodService() {
             } else {
                 val details = TextView(this).apply {
                     text = "As sugestões aparecem na faixa acima das teclas enquanto você digita. Toque em uma palavra para inseri-la e continuar escrevendo. Quando uma palavra for marcada para correção, toque nela para ver alternativas. Para ensinar uma palavra nova, use a opção “Adicionar ao dicionário” no menu de ferramentas."
-                    setTextColor(Color.parseColor("#374151"))
+                    setTextColor(settingsMuted)
                     textSize = 13f
                     setLineSpacing(dp(3).toFloat(), 1f)
                     setPadding(dp(14), dp(10), dp(14), dp(12))
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#F8FAFC"))
+                        setColor(Color.parseColor(settingsSurface))
                         cornerRadius = dp(8).toFloat()
                         setStroke(dp(1), Color.parseColor("#CBD5E1"))
                     }
@@ -5295,29 +5368,10 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        section("PERSONALIZAR DISPOSIÇÃO")
+        section(0x102650, "Personalizar disposição", "Posições, fileiras e tamanho das teclas")
         setting("Organizar posições, fileiras e tamanho das teclas") { openKeyLayoutEditor() }
 
-        section("APARÊNCIA")
-        listOf("CinzaEscuro", "Google", "Escuro", "Claro", "Azul", "Roxo").forEach { option ->
-            val displayName = if (option == "CinzaEscuro") "Cinza escuro" else option
-            setting("Tema: $displayName" + if (keyboardTheme == option) " ✓" else "") {
-                keyboardTheme = option; saveKeyboardSetting("theme", option); renderKeyboardKeys(); showKeyboardSettings()
-            }
-        }
-        setting("Paleta universal de cores") { openUniversalColorPalette() }
-        listOf(85, 100, 115, 130, 150, 180, 200).forEach { scale ->
-            setting("Tamanho das letras: $scale%" + if (keyFontScale == scale) " ✓" else "") {
-                keyFontScale = scale; saveKeyboardSetting("key_font_scale", scale); renderKeyboardKeys(); showKeyboardSettings()
-            }
-        }
-        listOf(36, 42, 46, 50, 60).forEach { height ->
-            setting("Altura das teclas: ${height}dp" + if (keyHeight == height) " ✓" else "") {
-                keyHeight = height; saveKeyboardSetting("key_height", height); renderKeyboardKeys(); showKeyboardSettings()
-            }
-        }
-
-        section("TECLAS E ACESSO RÁPIDO")
+        section(0x1001F8, "Teclas e acesso rápido", "Tecla de acentos e tecla de idiomas")
         setting("Tecla de acentos: " + if (showAccentKey) "Visível" else "Oculta") {
             showAccentKey = !showAccentKey; saveKeyboardSetting("show_accent_key", showAccentKey); renderKeyboardKeys(); showKeyboardSettings()
         }
@@ -5325,7 +5379,7 @@ class SuperKeyboardService : InputMethodService() {
             showLanguageKey = !showLanguageKey; saveKeyboardSetting("show_language_key", showLanguageKey); renderKeyboardKeys(); showKeyboardSettings()
         }
 
-        section("SONS E VIBRAÇÃO")
+        section(0x1043F8, "Sons e vibração", "Som e vibração ao digitar")
         setting("Vibração: " + if (keyVibrationEnabled) "Ligada" else "Desligada") {
             keyVibrationEnabled = !keyVibrationEnabled; saveKeyboardSetting("key_vibration", keyVibrationEnabled); showKeyboardSettings()
         }
@@ -5352,19 +5406,10 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
 
-        section("OUTRAS CONFIGURAÇÕES")
-        setting("Restaurar padrões iniciais") {
-            android.app.AlertDialog.Builder(this).setTitle("Restaurar padrões iniciais")
-                .setMessage("Restaurar tema claro, letras em 130%, vibração ligada e altura padrão das teclas? As demais preferências serão mantidas.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Restaurar") { _, _ ->
-                    keyboardTheme = "Claro"; keyFontScale = 130; keyHeight = 46; keyVibrationEnabled = true
-                    saveKeyboardSetting("theme", keyboardTheme)
-                    saveKeyboardSetting("key_font_scale", keyFontScale)
-                    saveKeyboardSetting("key_height", keyHeight)
-                    saveKeyboardSetting("key_vibration", keyVibrationEnabled)
-                    renderKeyboardKeys(); showKeyboardSettings()
-                }.show()
+        section(0x104F4D, "Modo Oficina", "Painel completo de personalização")
+        setting("Abrir painel completo de personalização") { openWorkshop() }
+        directItem(0x105489, "Conversor", "Converter áudios, vídeos e imagens") {
+            startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
