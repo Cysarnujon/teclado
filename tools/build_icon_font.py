@@ -55,6 +55,13 @@ def draw_path(pen,d,scale,flip_y):
     def T(px,py): return (px*scale, flip_y-py*scale)
     def num():
         nonlocal i; v=float(toks[i]); i+=1; return v
+    def flag():
+        # Flags de arco são 1 dígito e podem vir grudadas: "0 0124" = 0,1,24.
+        nonlocal i
+        t=toks[i]; i+=1
+        if len(t)>1 and t[0] in "01" and (t[1].isdigit() or t[1]=="."):
+            toks.insert(i,t[1:]); return int(t[0])
+        return int(float(t))
     while i<len(toks):
         if re.match(r"[A-Za-z]",toks[i]):
             cmd=toks[i]; i+=1
@@ -99,7 +106,7 @@ def draw_path(pen,d,scale,flip_y):
             pen.qCurveTo(T(*q),T(pts[0],pts[1]))
             prev_q=q; prev_c=None; x,y=pts
         elif c=="A":
-            rx,ry,phi,large,sweep,nx,ny=[num() for _ in range(7)]
+            rx,ry,phi=num(),num(),num(); large,sweep=flag(),flag(); nx,ny=num(),num()
             if rel: nx+=x; ny+=y
             for c1x,c1y,c2x,c2y,ex,ey in arc_to_cubics(x,y,rx,ry,phi,int(large),int(sweep),nx,ny):
                 pen.curveTo(T(c1x,c1y),T(c2x,c2y),T(ex,ey))
