@@ -190,6 +190,13 @@ class SuperKeyboardService : InputMethodService() {
     private var openDropdownTitle = ""
     private var settingsPageActive = false
     private var settingsExpandedSection = ""
+    // Controle de TV dedicado (Philips/Android TV): cliente e estado da tela própria.
+    private var tvClient: TvRemoteClient? = null
+    private var tvDiscovery: TvDiscovery? = null
+    private var tvStatusText = ""
+    private var tvPairingHost = ""
+    private var tvAwaitingCode = false
+    private val tvFound = linkedMapOf<String, String>()
     private var viewModeSelects = true
     // Ribbon expandida: ocupa a janela do IME e oculta completamente o teclado de digitação.
     private var ribbonExpanded = false
@@ -5669,6 +5676,9 @@ class SuperKeyboardService : InputMethodService() {
 
         section(0x104F4D, "Modo Oficina", "Painel completo de personalização")
         setting("Abrir painel completo de personalização") { openWorkshop() }
+        directItem(0x105020, "Controle de TV", "Controle dedicado da sua Android TV") {
+            showTvRemotePanel()
+        }
         directItem(0x101762, "Conversor", "Converter áudios, vídeos e imagens") {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -5680,6 +5690,490 @@ class SuperKeyboardService : InputMethodService() {
         ribbonBody.requestLayout()
         dropdownGrid.requestLayout()
         inputRootView?.requestLayout()
+    }
+
+
+    // ==================== CONTROLE DE TV DEDICADO ====================
+    // Tela separada, espelhando o controle Philips Ambilight de Fernando.
+    // NÃO é comando atribuível: entrada própria nas Configurações.
+
+    private fun tvPrefs() = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+
+    private fun tvIdentity(): TvIdentity {
+        val prefs = tvPrefs()
+        val cert = prefs.getString("tv_cert_der", null)
+        val key = prefs.getString("tv_key_pkcs8", null)
+        if (cert != null && key != null) {
+            runCatching {
+                return TvIdentity(
+                    android.util.Base64.decode(cert, android.util.Base64.NO_WRAP),
+                    android.util.Base64.decode(key, android.util.Base64.NO_WRAP)
+                )
+            }
+        }
+        val identity = TvCertificate.generate()
+        prefs.edit()
+            .putString("tv_cert_der", android.util.Base64.encodeToString(identity.certificateDer, android.util.Base64.NO_WRAP))
+            .putString("tv_key_pkcs8", android.util.Base64.encodeToString(identity.privateKeyPkcs8, android.util.Base64.NO_WRAP))
+            .apply()
+        return identity
+    }
+
+    private fun tvPost(block: () -> Unit) {
+        Handler(Looper.getMainLooper()).post(block)
+    }
+
+    private fun showTvRemotePanel() {
+        settingsPageActive = true
+        ribbonExpanded = false
+        ribbonCategoriesExpanded = false
+        prepareDropdownHeader(true)
+        dropdownPanel.translationY = 0f
+        openDropdownTitle = "Controle de TV"
+        dropdownTitle.text = "Controle de TV"
+        dropdownTitle.textSize = 20f
+        dropdownGrid.removeAllViews()
+        ctxScroll.visibility = View.GONE
+        tabsScroll.visibility = View.GONE
+        toolsScroll.visibility = View.GONE
+        candidateScroll.visibility = View.GONE
+        keysContainer.visibility = View.GONE
+        dropdownPanel.visibility = View.VISIBLE
+        inputRootView?.layoutParams = inputRootView?.layoutParams?.apply {
+            height = ViewGroup.LayoutParams.MATCH_PARENT
+        }
+        dropdownPanel.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        ribbonBody.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        )
+        ribbonCommandsScroll.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        ribbonCommandsScroll.visibility = View.VISIBLE
+        dropdownGrid.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        renderTvRemotePage()
+        inputRootView?.requestLayout()
+    }
+
+    private fun tvButton(
+        label: String,
+        weight: Float = 1f,
+        heightDp: Int = 56,
+        textSp: Float = 15f,
+        color: Int = pageInkColor(),
+        bg: Int = pageCardColor(),
+        action: () -> Unit
+    ): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = textSp
+        setTextColor(color)
+        gravity = Gravity.CENTER
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        background = stateListBg(normal = bg, pressed = pageAccentSoftColor(), radiusDp = 16)
+        layoutParams = LinearLayout.LayoutParams(0, dp(heightDp), weight).apply {
+            setMargins(dp(4), dp(4), dp(4), dp(4))
+        }
+        setOnClickListener { playKeyFeedback(this); action() }
+    }
+
+    private fun tvRow(vararg buttons: Button): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        buttons.forEach { addView(it) }
+    }
+
+    private fun tvKey(code: Int) {
+        val client = tvClient
+        if (client == null || !client.sendKey(code)) {
+            tvStatusText = "Sem conexão com a TV. Toque em Reconectar."
+            renderTvRemotePage()
+        }
+    }
+
+    private fun renderTvRemotePage() {
+        if (openDropdownTitle != "Controle de TV") return
+        dropdownGrid.removeAllViews()
+        val prefs = tvPrefs()
+        val pairedHost = prefs.getString("tv_host", "") ?: ""
+        val pairedName = prefs.getString("tv_name", "") ?: ""
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(28))
+        }
+        if (tvStatusText.isNotBlank()) {
+            page.addView(TextView(this).apply {
+                text = tvStatusText
+                setTextColor(pageMutedColor())
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(4), dp(8), dp(8))
+            })
+        }
+        when {
+            tvAwaitingCode -> renderTvPairingCode(page)
+            pairedHost.isBlank() -> renderTvDiscovery(page)
+            else -> renderTvRemoteLayout(page, pairedName, pairedHost)
+        }
+        dropdownGrid.addView(
+            page,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+    }
+
+    private fun renderTvDiscovery(page: LinearLayout) {
+        page.addView(gboardNote(
+            "Sua TV Philips precisa estar ligada e na mesma rede Wi-Fi do celular. " +
+                "Toque nela quando aparecer, ou digite o IP manualmente.",
+            indentDp = 16
+        ))
+        if (tvFound.isEmpty()) {
+            page.addView(gboardNote("Procurando TVs na rede…", indentDp = 16))
+        }
+        tvFound.forEach { (host, name) ->
+            page.addView(gboardPageRow(0x105020, name.ifBlank { "Android TV" }, host, chevron = true) {
+                startTvPairing(host, name)
+            })
+        }
+        val ipField = stylePageField(EditText(this).apply {
+            hint = "IP da TV (ex.: 192.168.0.10)"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+        })
+        page.addView(ipField)
+        page.addView(tvRow(
+            tvButton("Parear pelo IP", heightDp = 52) {
+                val host = ipField.text.toString().trim()
+                if (host.isBlank()) {
+                    tvStatusText = "Digite o IP da TV primeiro."
+                    renderTvRemotePage()
+                } else {
+                    startTvPairing(host, "")
+                }
+            },
+            tvButton("Procurar de novo", heightDp = 52) {
+                tvFound.clear()
+                tvStatusText = ""
+                startTvDiscovery()
+                renderTvRemotePage()
+            }
+        ))
+        if (tvDiscovery == null) startTvDiscovery()
+    }
+
+    private fun startTvDiscovery() {
+        tvDiscovery?.stop()
+        tvDiscovery = TvDiscovery(this, onFound = { name, host, _ ->
+            tvPost {
+                if (tvFound[host] != name) {
+                    tvFound[host] = name
+                    renderTvRemotePage()
+                }
+            }
+        }, onError = { message ->
+            tvPost {
+                tvStatusText = "Não consegui procurar na rede ($message). Digite o IP da TV manualmente."
+                renderTvRemotePage()
+            }
+        }).also { it.start() }
+    }
+
+    private fun startTvPairing(host: String, name: String) {
+        tvDiscovery?.stop()
+        tvDiscovery = null
+        tvPairingHost = host
+        tvStatusText = "Conectando na TV…"
+        renderTvRemotePage()
+        val client = TvRemoteClient(
+            onError = { message -> tvPost { tvStatusText = message; renderTvRemotePage() } }
+        )
+        tvClient = client
+        thread {
+            val identity = runCatching { tvIdentity() }.getOrElse {
+                tvPost {
+                    tvStatusText = "Não consegui gerar a identidade do controle. Tente de novo."
+                    renderTvRemotePage()
+                }
+                return@thread
+            }
+            client.startPairing(
+                host = host,
+                identity = identity,
+                clientName = "Teclado Barra Pro",
+                onCodeRequested = {
+                    tvPost {
+                        tvAwaitingCode = true
+                        tvStatusText = "Digite o código de 6 caracteres que apareceu na TV."
+                        renderTvRemotePage()
+                    }
+                },
+                onPaired = {
+                    tvPrefs().edit()
+                        .putString("tv_host", host)
+                        .putString("tv_name", name.ifBlank { "Philips TV" })
+                        .apply()
+                    tvPost {
+                        tvAwaitingCode = false
+                        tvStatusText = "Pareado! Conectando…"
+                        renderTvRemotePage()
+                        connectTv()
+                    }
+                },
+                onError = { message ->
+                    tvPost {
+                        tvAwaitingCode = false
+                        tvStatusText = "Não deu pra parear: $message Confira se a TV está ligada e na mesma rede Wi-Fi."
+                        renderTvRemotePage()
+                    }
+                }
+            )
+        }
+    }
+
+    private fun renderTvPairingCode(page: LinearLayout) {
+        val codeField = stylePageField(EditText(this).apply {
+            hint = "Código da TV (6 caracteres)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setSingleLine(true)
+            gravity = Gravity.CENTER
+            textSize = 22f
+        })
+        page.addView(codeField)
+        // Mini teclado hexadecimal: o painel ocupa o teclado, então o código
+        // é digitado aqui mesmo, sem depender do campo de texto do app.
+        val hexRows = listOf("123456", "7890AB", "CDEF")
+        hexRows.forEach { rowChars ->
+            page.addView(tvRow(*rowChars.map { ch ->
+                tvButton(ch.toString(), heightDp = 52, textSp = 18f) {
+                    if (codeField.text.length < 6) codeField.append(ch.toString())
+                }
+            }.toTypedArray()))
+        }
+        page.addView(tvRow(
+            tvButton("Apagar", heightDp = 52) {
+                val current = codeField.text.toString()
+                if (current.isNotEmpty()) codeField.setText(current.dropLast(1))
+            },
+            tvButton("Confirmar código", heightDp = 52, color = pageAccentColor()) {
+                val code = codeField.text.toString().trim().uppercase(Locale.ROOT)
+                if (code.length != 6) {
+                    tvStatusText = "O código tem 6 caracteres."
+                    renderTvRemotePage()
+                } else if (tvClient?.submitPairingCode(code) != true) {
+                    tvStatusText = "Código errado. Confira o código na TV e tente de novo."
+                    renderTvRemotePage()
+                } else {
+                    tvStatusText = "Código aceito, finalizando o pareamento…"
+                    renderTvRemotePage()
+                }
+            },
+            tvButton("Cancelar", heightDp = 52) {
+                tvClient?.disconnect()
+                tvClient = null
+                tvAwaitingCode = false
+                tvStatusText = ""
+                renderTvRemotePage()
+            }
+        ))
+    }
+
+    private fun connectTv() {
+        val host = tvPrefs().getString("tv_host", "") ?: ""
+        if (host.isBlank()) return
+        tvStatusText = "Conectando na TV…"
+        renderTvRemotePage()
+        val client = TvRemoteClient(
+            onState = { state ->
+                tvPost {
+                    if (state == TvConnectionState.CONNECTED) {
+                        tvStatusText = "Conectado"
+                        renderTvRemotePage()
+                    }
+                }
+            },
+            onError = { message ->
+                tvPost {
+                    tvStatusText = "Conexão com a TV caiu: $message"
+                    renderTvRemotePage()
+                }
+            },
+            onVolume = { volume ->
+                tvPost {
+                    tvStatusText = if (volume.muted) "Mudo" else "Volume ${volume.level}/${volume.max}"
+                }
+            }
+        )
+        tvClient = client
+        thread {
+            val identity = runCatching { tvIdentity() }.getOrNull() ?: return@thread
+            client.connect(
+                host = host,
+                identity = identity,
+                packageName = packageName,
+                onConnected = {
+                    tvPost {
+                        tvStatusText = "Conectado"
+                        renderTvRemotePage()
+                    }
+                },
+                onError = { message ->
+                    tvPost {
+                        tvStatusText = "Não consegui conectar: $message Confira se a TV está ligada e na mesma rede Wi-Fi."
+                        renderTvRemotePage()
+                    }
+                }
+            )
+        }
+    }
+
+    private fun renderTvRemoteLayout(page: LinearLayout, tvName: String, tvHost: String) {
+        val connected = tvClient?.isConnected == true
+        page.addView(gboardPageRow(
+            0x105020,
+            tvName.ifBlank { "Philips TV" },
+            if (connected) "Conectado · $tvHost" else "Desconectado · $tvHost"
+        ))
+        if (!connected) {
+            page.addView(tvRow(tvButton("Reconectar", heightDp = 52, color = pageAccentColor()) {
+                connectTv()
+            }))
+        }
+        // Espelho do controle Philips Ambilight de Fernando, de cima pra baixo.
+        // Ligar/desligar vermelho no topo.
+        page.addView(tvRow(
+            tvButton("⏻", weight = 0.6f, heightDp = 56, textSp = 22f,
+                color = Color.parseColor("#FF5252")) { tvKey(26) },
+            tvButton("Fonte", heightDp = 56) { tvKey(178) },
+            tvButton("🎙 Assistente", heightDp = 56) { tvKey(219) },
+            tvButton("⚙", heightDp = 56, textSp = 20f) { tvKey(176) }
+        ))
+        // Direcional em losango com OK no centro e cantos do controle físico.
+        page.addView(tvRow(
+            tvButton("TV GUIDE", heightDp = 48, textSp = 12f) { tvKey(172) },
+            tvButton("▲", heightDp = 64, textSp = 22f) { tvKey(19) },
+            tvButton("MENU", heightDp = 48, textSp = 12f) { tvKey(82) }
+        ))
+        page.addView(tvRow(
+            tvButton("◀", heightDp = 64, textSp = 22f) { tvKey(21) },
+            tvButton("OK", heightDp = 72, textSp = 20f, color = pageAccentColor()) { tvKey(23) },
+            tvButton("▶", heightDp = 64, textSp = 22f) { tvKey(22) }
+        ))
+        page.addView(tvRow(
+            tvButton("OPTIONS", heightDp = 48, textSp = 12f) { tvKey(165) },
+            tvButton("▼", heightDp = 64, textSp = 22f) { tvKey(20) },
+            tvButton("CC", heightDp = 48, textSp = 12f) { tvKey(175) }
+        ))
+        page.addView(tvRow(
+            tvButton("↩ Voltar", heightDp = 56) { tvKey(4) },
+            tvButton("TV / EXIT", heightDp = 56) { tvKey(4) },
+            tvButton("⌂ Home", heightDp = 56) { tvKey(3) }
+        ))
+        // Balancins de volume (esq.) e canal (dir.), 123/play-pause no meio.
+        page.addView(tvRow(
+            tvButton("Vol +", heightDp = 56) { tvKey(24) },
+            tvButton("123", heightDp = 56) { showTvNumericPad(page) },
+            tvButton("Canal +", heightDp = 56) { tvKey(166) }
+        ))
+        page.addView(tvRow(
+            tvButton("Vol −", heightDp = 56) { tvKey(25) },
+            tvButton("⏯", heightDp = 56, textSp = 20f) { tvKey(85) },
+            tvButton("Canal −", heightDp = 56) { tvKey(167) }
+        ))
+        page.addView(tvRow(
+            tvButton("Mudo", heightDp = 48) { tvKey(164) },
+            tvButton("⏮", heightDp = 48, textSp = 18f) { tvKey(88) },
+            tvButton("⏭", heightDp = 48, textSp = 18f) { tvKey(87) }
+        ))
+        // Mídia com as cores do controle físico.
+        page.addView(tvRow(
+            tvButton("⏪", heightDp = 52, textSp = 18f, color = Color.parseColor("#FF5252")) { tvKey(89) },
+            tvButton("⏸", heightDp = 52, textSp = 18f, color = Color.parseColor("#69F0AE")) { tvKey(127) },
+            tvButton("▶", heightDp = 52, textSp = 18f, color = Color.parseColor("#FFD740")) { tvKey(126) },
+            tvButton("⏩", heightDp = 52, textSp = 18f, color = Color.parseColor("#40C4FF")) { tvKey(90) }
+        ))
+        page.addView(tvRow(
+            tvButton("Vermelho", heightDp = 44, textSp = 12f, color = Color.parseColor("#FF5252")) { tvKey(183) },
+            tvButton("Verde", heightDp = 44, textSp = 12f, color = Color.parseColor("#69F0AE")) { tvKey(184) },
+            tvButton("Amarelo", heightDp = 44, textSp = 12f, color = Color.parseColor("#FFD740")) { tvKey(185) },
+            tvButton("Azul", heightDp = 44, textSp = 12f, color = Color.parseColor("#40C4FF")) { tvKey(186) }
+        ))
+        // Atalhos de app do controle físico, via app link do protocolo.
+        page.addView(tvRow(
+            tvButton("Netflix", heightDp = 52, textSp = 13f) {
+                if (tvClient?.launchAppLink("netflix://") != true) tvKey(0)
+            },
+            tvButton("YouTube", heightDp = 52, textSp = 13f) {
+                if (tvClient?.launchAppLink("https://www.youtube.com") != true) tvKey(0)
+            },
+            tvButton("Prime Video", heightDp = 52, textSp = 13f) {
+                if (tvClient?.launchAppLink("https://app.primevideo.com") != true) tvKey(0)
+            },
+            tvButton("▦ Apps", heightDp = 52, textSp = 13f) { tvKey(284) }
+        ))
+        // Texto pra TV: digitar aqui e enviar pro campo focado na TV.
+        val textField = stylePageField(EditText(this).apply {
+            hint = "Texto pra enviar pra TV (busca, login…)"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+        })
+        page.addView(textField)
+        page.addView(tvRow(
+            tvButton("Enviar texto pra TV", heightDp = 52, color = pageAccentColor()) {
+                val text = textField.text.toString()
+                if (text.isBlank()) {
+                    tvStatusText = "Digite o texto primeiro."
+                    renderTvRemotePage()
+                } else if (tvClient?.sendText(text) == true) {
+                    tvStatusText = "Texto enviado."
+                    textField.setText("")
+                } else {
+                    tvStatusText = "Sem conexão com a TV. Toque em Reconectar."
+                    renderTvRemotePage()
+                }
+            }
+        ))
+        page.addView(tvRow(
+            tvButton("Esquecer TV / reparear", heightDp = 48, textSp = 13f) {
+                tvClient?.disconnect()
+                tvClient = null
+                tvPrefs().edit().remove("tv_host").remove("tv_name").apply()
+                tvFound.clear()
+                tvStatusText = ""
+                renderTvRemotePage()
+            }
+        ))
+        if (tvClient == null) connectTv()
+    }
+
+    private fun showTvNumericPad(page: LinearLayout) {
+        // 123 do controle físico: teclado numérico simples, some ao tocar de novo.
+        val existing = page.findViewWithTag<View>("tv_numeric_pad")
+        if (existing != null) {
+            page.removeView(existing)
+            return
+        }
+        val pad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "tv_numeric_pad"
+        }
+        listOf("123", "456", "789", " 0 ").forEach { rowChars ->
+            pad.addView(tvRow(*rowChars.map { ch ->
+                if (ch == ' ') {
+                    tvButton("", heightDp = 52) { }
+                } else {
+                    tvButton(ch.toString(), heightDp = 52, textSp = 18f) {
+                        tvKey(7 + (ch - '0'))
+                    }
+                }
+            }.toTypedArray()))
+        }
+        page.addView(pad, 8.coerceAtMost(page.childCount))
     }
 
     // ==================== MODO OFICINA ====================
@@ -11365,6 +11859,8 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun closeDropdown() {
+        tvDiscovery?.stop()
+        tvDiscovery = null
         if (layoutEditorActive) {
             discardLayoutEditorSession()
         }

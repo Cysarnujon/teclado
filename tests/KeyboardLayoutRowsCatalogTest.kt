@@ -1,7 +1,9 @@
 package com.meueditor.app
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -302,5 +304,212 @@ class KeyboardLayoutRowsCatalogTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownKeyboardLayer() {
         defaults(layer = 5)
+    }
+
+    // ---- Android TV Remote v2: protocolo puro (TvRemoteProtocol) ----
+
+    @Test
+    fun tvVarintRoundtrip() {
+        for (value in listOf(0L, 1L, 127L, 128L, 300L, 611L, 615L, 1L shl 35)) {
+            val encoded = TvRemoteProtocol.encodeVarint(value)
+            val decoded = TvRemoteProtocol.decodeVarint(encoded)
+            assertEquals(value, decoded?.first)
+            assertEquals(encoded.size, decoded?.second)
+        }
+        // 611 = 0xE3 0x04 em varint protobuf.
+        assertArrayEquals(
+            byteArrayOf(0xE3.toByte(), 0x04),
+            TvRemoteProtocol.encodeVarint(611)
+        )
+        assertNull(TvRemoteProtocol.decodeVarint(byteArrayOf(0x80.toByte())))
+    }
+
+    @Test
+    fun tvFramingDecodesSplitAndBatchedMessages() {
+        val first = TvRemoteProtocol.remoteKeyInject(23)
+        val second = TvRemoteProtocol.remoteSetActive(615)
+        val wire = TvRemoteProtocol.frame(first) + TvRemoteProtocol.frame(second)
+        val decoder = TvRemoteProtocol.FrameDecoder()
+        val received = ArrayList<ByteArray>()
+        // Alimenta byte a byte: frame partido não pode se perder.
+        for (byte in wire) received += decoder.feed(byteArrayOf(byte))
+        assertEquals(2, received.size)
+        assertArrayEquals(first, received[0])
+        assertArrayEquals(second, received[1])
+        // E os dois de uma vez também.
+        val batched = TvRemoteProtocol.FrameDecoder().feed(wire)
+        assertEquals(2, batched.size)
+        assertArrayEquals(second, batched[1])
+    }
+
+    @Test
+    fun tvKeyInjectBytes() {
+        // remote_key_inject=10 { key_code=1: 23 (OK), direction=2: 3 (SHORT) }
+        assertArrayEquals(
+            byteArrayOf(0x52, 0x04, 0x08, 0x17, 0x10, 0x03),
+            TvRemoteProtocol.remoteKeyInject(23)
+        )
+        assertEquals(611, TvRemoteProtocol.FEATURES_BASE)
+        assertEquals(615, TvRemoteProtocol.FEATURES_WITH_IME)
+    }
+
+    @Test
+    fun tvPairingBuildersAndParse() {
+        val request = TvRemoteProtocol.parsePairingMessage(
+            TvRemoteProtocol.pairingRequest("Teclado Barra Pro")
+        )
+        assertEquals(2, request.protocolVersion)
+        assertEquals(200, request.status)
+        assertEquals(TvRemoteProtocol.PAIRING_REQUEST, request.kind)
+        assertEquals(
+            TvRemoteProtocol.PAIRING_OPTION,
+            TvRemoteProtocol.parsePairingMessage(TvRemoteProtocol.pairingOptions()).kind
+        )
+        assertEquals(
+            TvRemoteProtocol.PAIRING_CONFIGURATION,
+            TvRemoteProtocol.parsePairingMessage(
+                TvRemoteProtocol.pairingConfiguration()
+            ).kind
+        )
+        assertEquals(
+            TvRemoteProtocol.PAIRING_SECRET,
+            TvRemoteProtocol.parsePairingMessage(
+                TvRemoteProtocol.pairingSecretMessage(ByteArray(32))
+            ).kind
+        )
+    }
+
+    @Test
+    fun tvPairingSecretVector() {
+        // Vetor determinístico conferido com hashlib (Python):
+        // sha256(01..20 || 010001 || 65..84 || 010001 || ABCD)
+        val clientModulus = ByteArray(32) { (it + 1).toByte() }
+        val serverModulus = ByteArray(32) { (it + 101).toByte() }
+        val exponent = TvRemoteProtocol.hexToBytes("010001")
+        val secret = TvRemoteProtocol.pairingSecret(
+            clientModulus, exponent, serverModulus, exponent, "C3ABCD"
+        )
+        assertEquals(
+            "C32C5552D6EC4F719EF74536CAAEEB9F7B2A1310FC0B64F04D62A56DC76FDF2D",
+            TvRemoteProtocol.bytesToHex(secret)
+        )
+        // Código errado (primeiro byte não confere) e formato inválido.
+        assertNull(
+            TvRemoteProtocol.pairingSecretOrNull(
+                clientModulus, exponent, serverModulus, exponent, "00ABCD"
+            )
+        )
+        assertNull(
+            TvRemoteProtocol.pairingSecretOrNull(
+                clientModulus, exponent, serverModulus, exponent, "XYZ"
+            )
+        )
+        // Minúsculas/espaços são normalizados.
+        assertArrayEquals(
+            secret,
+            TvRemoteProtocol.pairingSecret(
+                clientModulus, exponent, serverModulus, exponent, " c3-abcd "
+            )
+        )
+    }
+
+    @Test
+    fun tvRsaUnsignedBytesMatchesPythonReference() {
+        // exponent 65537 = 0x10001 -> hex ímpar ganha "0" à esquerda.
+        assertArrayEquals(
+            byteArrayOf(0x01, 0x00, 0x01),
+            TvRemoteProtocol.rsaUnsignedBytes(java.math.BigInteger.valueOf(65537))
+        )
+        assertArrayEquals(
+            byteArrayOf(0x0A, 0xBC.toByte()),
+            TvRemoteProtocol.rsaUnsignedBytes(java.math.BigInteger("ABC", 16))
+        )
+    }
+
+    @Test
+    fun tvParsePingAndConfigure() {
+        // remote_ping_request=8 { val1=1: 42, val2=2: 7 }
+        val ping = TvRemoteProtocol.parseRemoteMessage(
+            byteArrayOf(0x42, 0x04, 0x08, 0x2A, 0x10, 0x07)
+        )
+        assertEquals(TvRemoteProtocol.RemoteEventType.PING_REQUEST, ping.type)
+        assertEquals(42L, ping.pingVal1)
+        // Resposta ecoa o val1: remote_ping_response=9 { val1=1: 42 }
+        assertArrayEquals(
+            byteArrayOf(0x4A, 0x02, 0x08, 0x2A),
+            TvRemoteProtocol.remotePingResponse(42)
+        )
+
+        val configure = TvRemoteProtocol.parseRemoteMessage(
+            TvRemoteProtocol.remoteConfigure(639, "MIBOX4", "Xiaomi", "atvremote", "1.0.0")
+        )
+        assertEquals(TvRemoteProtocol.RemoteEventType.CONFIGURE, configure.type)
+        assertEquals(639, configure.features)
+        assertEquals("MIBOX4", configure.deviceModel)
+        assertEquals("Xiaomi", configure.deviceVendor)
+        // Negociação: 615 desejado ∩ 639 da TV = 615; ∩ 623 = 615 também.
+        assertEquals(615, TvRemoteProtocol.FEATURES_WITH_IME and 639)
+        assertEquals(615, TvRemoteProtocol.FEATURES_WITH_IME and 623)
+    }
+
+    @Test
+    fun tvParseImeCountersVolumeAndStart() {
+        // remote_ime_key_inject=20 { app_info=1 { counter=1: 5,
+        // app_package=12: "com.exemplo" }, text_field_status=2 {
+        // counter_field=1: 9, value=2: "abc" } }
+        val appInfo = TvRemoteProtocol.varintField(1, 5) +
+            TvRemoteProtocol.stringField(12, "com.exemplo")
+        val textField = TvRemoteProtocol.varintField(1, 9) +
+            TvRemoteProtocol.stringField(2, "abc")
+        val imeKeyInject = TvRemoteProtocol.messageField(
+            20,
+            TvRemoteProtocol.messageField(1, appInfo) +
+                TvRemoteProtocol.messageField(2, textField)
+        )
+        val event = TvRemoteProtocol.parseRemoteMessage(imeKeyInject)
+        assertEquals(TvRemoteProtocol.RemoteEventType.IME_KEY_INJECT, event.type)
+        assertEquals(5, event.imeCounter)
+        assertEquals(9, event.fieldCounter)
+        assertEquals("com.exemplo", event.currentApp)
+        assertEquals("abc", event.textFieldValue)
+
+        // remote_set_volume_level=50 { volume_max=6: 15, volume_level=7: 12,
+        // volume_muted=8: true }
+        val volume = TvRemoteProtocol.parseRemoteMessage(
+            TvRemoteProtocol.messageField(
+                50,
+                TvRemoteProtocol.varintField(6, 15) +
+                    TvRemoteProtocol.varintField(7, 12) +
+                    TvRemoteProtocol.varintField(8, 1)
+            )
+        )
+        assertEquals(TvRemoteProtocol.RemoteEventType.VOLUME, volume.type)
+        assertEquals(12, volume.volumeLevel)
+        assertEquals(15, volume.volumeMax)
+        assertTrue(volume.volumeMuted)
+
+        // remote_start=40 { started=1: true }
+        val start = TvRemoteProtocol.parseRemoteMessage(
+            TvRemoteProtocol.messageField(40, TvRemoteProtocol.varintField(1, 1))
+        )
+        assertEquals(TvRemoteProtocol.RemoteEventType.START, start.type)
+        assertTrue(start.started)
+    }
+
+    @Test
+    fun tvImeBatchEditUsesReferenceSemantics() {
+        val payload = TvRemoteProtocol.remoteImeBatchEdit(5, 9, "ola")
+        val event = TvRemoteProtocol.parseRemoteMessage(payload)
+        assertEquals(TvRemoteProtocol.RemoteEventType.IME_BATCH_EDIT, event.type)
+        assertEquals(5, event.imeCounter)
+        assertEquals(9, event.fieldCounter)
+        assertEquals("ola", event.textFieldValue)
+        // start=end=len(texto)-1=2, insert=1 (semântica da referência).
+        val batchEdit = TvRemoteProtocol.parseFields(payload).first().asFields()
+        val editInfo = batchEdit.first { it.number == 3 }.asFields()
+        assertEquals(1L, editInfo.first { it.number == 1 }.varintValue)
+        val imeObject = editInfo.first { it.number == 2 }.asFields()
+        assertEquals(2L, imeObject.first { it.number == 1 }.varintValue)
+        assertEquals(2L, imeObject.first { it.number == 2 }.varintValue)
     }
 }
