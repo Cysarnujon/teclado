@@ -80,15 +80,15 @@ class WorkshopGesturePolicyTest {
         assertEquals(540, placement.centerX)
         assertEquals(1700, placement.centerY)
         assertEquals((1000 - 16) / 2, placement.radius)
-        // Largura limitando (área 1000..2200 = 1200 de altura, tela 1080):
-        // diâmetro usa a largura quase toda e a roda desce, base encostada
-        // acima dos botões do Android (centro abaixo do meio da área, 1600).
+        // Altura maior que a largura (área 1000..2200 = 1200, tela 1080):
+        // diâmetro = altura da área mesmo passando da largura (laterais
+        // saem da tela); topo em 1000+8 e base encostada em 2200-8.
         val wide = WorkshopGesturePolicy.fixedWheelPlacement(
             areaTopPx = 1000, areaBottomPx = 2200,
             screenWidthPx = 1080, minDiameterPx = 400, marginPx = 8
         )!!
-        assertEquals((1080 - 16) / 2, wide.radius)
-        assertEquals(2200 - 8 - (1080 - 16) / 2, wide.centerY)
+        assertEquals((1200 - 16) / 2, wide.radius)
+        assertEquals(2200 - 8 - (1200 - 16) / 2, wide.centerY)
         // Área baixa demais (paisagem apertada): null → volta p/ a barra.
         assertEquals(
             null,

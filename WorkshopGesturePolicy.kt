@@ -57,13 +57,14 @@ internal object WorkshopGesturePolicy {
     }
 
     /**
-     * Roda fixa no teclado, o maior possível: diâmetro = altura disponível
-     * entre o início da barra horizontal ([areaTopPx]) e os botões do
-     * Android ([areaBottomPx]), limitada pela largura da tela, só com a
-     * margem mínima. A roda fica encostada embaixo (base a [marginPx] dos
-     * botões do Android, folga toda no topo) — um pouco mais pra baixo
-     * dentro do espaço, sempre no mesmo lugar qualquer que seja a tecla.
-     * Null só se a área for menor que o mínimo legível (volta p/ a barra).
+     * Roda fixa no teclado, do tamanho pedido: diâmetro = altura
+     * disponível entre o início da barra horizontal ([areaTopPx]) e os
+     * botões do Android ([areaBottomPx]), só com a margem mínima — mesmo
+     * que passe da largura da tela (as laterais saem da tela, o centro
+     * horizontal continua no meio). Topo no início da barra, base
+     * encostada acima dos botões do Android, sempre no mesmo lugar
+     * qualquer que seja a tecla. Null só se a área for menor que o
+     * mínimo legível (volta p/ a barra).
      */
     fun fixedWheelPlacement(
         areaTopPx: Int,
@@ -73,12 +74,12 @@ internal object WorkshopGesturePolicy {
         marginPx: Int
     ): WheelPlacement? {
         val areaHeight = areaBottomPx - areaTopPx
-        val diameter = minOf(areaHeight, screenWidthPx) - 2 * marginPx
+        val diameter = areaHeight - 2 * marginPx
         if (diameter < minDiameterPx || diameter <= 0) return null
         return WheelPlacement(
             centerX = screenWidthPx / 2,
-            // Base encostada acima dos botões do Android: centro deslocado
-            // pra baixo, folga (quando a largura limita) fica no topo.
+            // Base encostada acima dos botões do Android (topo no início
+            // da barra horizontal, pois diâmetro = altura da área).
             centerY = areaBottomPx - marginPx - diameter / 2,
             radius = diameter / 2
         )

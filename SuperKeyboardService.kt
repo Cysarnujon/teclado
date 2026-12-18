@@ -12328,7 +12328,7 @@ class SuperKeyboardService : InputMethodService() {
             val radius = minOf(width, height) / 2f
             if (radius <= 0f) return
             // Raios externos de cada anel (interno, meio, externo).
-            val ringRadii = listOf(radius * 0.42f, radius * 0.68f, radius)
+            val ringRadii = listOf(radius * 0.38f, radius * 0.64f, radius)
             val rings = listOf(
                 Triple(innerValues, innerDisplays, 0),
                 Triple(middleValues, middleDisplays, 100),
@@ -12415,14 +12415,14 @@ class SuperKeyboardService : InputMethodService() {
                     wheelPaint.typeface = if (isFluentIcon) fluentFace else VisualType.medium()
                     // Roda maior = ícone/nome maiores (escala pelo raio,
                     // com teto p/ não estourar a fatia).
-                    val labelScale = (radius / dp(140).toFloat()).coerceIn(1f, 2f)
+                    val labelScale = (radius / dp(160).toFloat()).coerceIn(1f, 1.45f)
                     wheelPaint.textSize = TypedValue.applyDimension(
                         TypedValue.COMPLEX_UNIT_SP,
                         when {
-                            isFluentIcon -> 20f
-                            display.length <= 2 -> 14f
-                            display.length <= 4 -> 12f
-                            else -> 10f
+                            isFluentIcon -> 22f
+                            display.length <= 2 -> 16f
+                            display.length <= 4 -> 14f
+                            else -> 11f
                         } * labelScale,
                         resources.displayMetrics
                     )
@@ -12439,7 +12439,7 @@ class SuperKeyboardService : InputMethodService() {
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_SP,
-                    13f * (radius / dp(140).toFloat()).coerceIn(1f, 2f),
+                    14f * (radius / dp(160).toFloat()).coerceIn(1f, 1.45f),
                     resources.displayMetrics
                 )
                 val metrics = wheelPaint.fontMetrics
@@ -12457,9 +12457,10 @@ class SuperKeyboardService : InputMethodService() {
         val metrics = resources.displayMetrics
         val anchorScreen = IntArray(2)
         anchor.getLocationOnScreen(anchorScreen)
-        // Roda o maior possível e fixa: do início da barra horizontal
-        // (topo da toolsScroll) até os botões do Android, encostada embaixo
-        // (um pouco mais pra baixo no espaço) — sempre no mesmo lugar,
+        // Roda do tamanho pedido e fixa: diâmetro = altura do início da
+        // barra horizontal (topo da toolsScroll) até os botões do Android,
+        // mesmo passando da largura da tela (laterais saem da tela;
+        // popup sem clipping e centro no meio). Sempre no mesmo lugar,
         // qualquer que seja a tecla.
         fun wheelSystemBarHeight(name: String): Int {
             val id = resources.getIdentifier(name, "dimen", "android")
@@ -12556,7 +12557,7 @@ class SuperKeyboardService : InputMethodService() {
         val outerDisplays = outerValues.map { wheelDisplay(it) }
         val middleDisplays = middleValues.map { wheelDisplay(it) }
         val innerDisplays = innerValues.map { wheelDisplay(it) }
-        val deadRadius = placement.radius * 0.18f
+        val deadRadius = placement.radius * 0.16f
         val ringSplit = placement.radius * 0.60f
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
         val wheelView = ShortcutWheelView(this).apply {
@@ -12653,8 +12654,8 @@ class SuperKeyboardService : InputMethodService() {
         return WorkshopGesturePolicy.wheelTripleSelection(
             dx, dy, activeWheelDeadZonePx,
             listOf(
-                activeWheelOuterRadiusPx * 0.42f,
-                activeWheelOuterRadiusPx * 0.68f,
+                activeWheelOuterRadiusPx * 0.38f,
+                activeWheelOuterRadiusPx * 0.64f,
                 activeWheelOuterRadiusPx
             )
         )
@@ -12790,7 +12791,7 @@ class SuperKeyboardService : InputMethodService() {
         // Casas maiores (9 colunas = casas mais largas; altura confortável
         // pro dedo, ícone + nome em 2 linhas): altura fixa por linha e a
         // grade rola pra caber tudo, em vez de espremer na altura da tela.
-        val gridRowHeight = dp(68)
+        val gridRowHeight = dp(84)
         val gridRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
@@ -12819,8 +12820,8 @@ class SuperKeyboardService : InputMethodService() {
                             else fluentCommandGlyph(rawLabel)
                         when {
                             fluentGlyph != null && label.isNotBlank() ->
-                                fluentIconText(fluentGlyph, "\n" + label, iconScale = 1.8f)
-                            fluentGlyph != null -> fluentIconText(fluentGlyph, "", iconScale = 1.8f)
+                                fluentIconText(fluentGlyph, "\n" + label, iconScale = 2.4f)
+                            fluentGlyph != null -> fluentIconText(fluentGlyph, "", iconScale = 2.4f)
                             label.isBlank() -> glyphsById[resolved.id] ?: "•"
                             else -> "${glyphsById[resolved.id] ?: "•"}\n$label"
                         }
@@ -12831,8 +12832,9 @@ class SuperKeyboardService : InputMethodService() {
                 row.addView(Button(this).apply {
                     text = display ?: ""
                     isAllCaps = false
-                    textSize = if ((display?.length ?: 0) > 4) 11f else 18f
-                    maxLines = 2
+                    textSize = if ((display?.length ?: 0) > 4) 12f else 22f
+                    // Ícone + nome em até 2 linhas (3 no total).
+                    maxLines = 3
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
