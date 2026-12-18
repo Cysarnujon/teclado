@@ -70,6 +70,24 @@ class WorkshopGesturePolicyTest {
     }
 
     @Test
+    fun fixedWheelPlacementFillsKeyboardAreaCentered() {
+        // Área do teclado de y=1200 a y=2200, tela 1080 de largura:
+        // diâmetro limitado pela largura, centro fixo no meio da área.
+        val placement = WorkshopGesturePolicy.fixedWheelPlacement(
+            areaTopPx = 1200, areaBottomPx = 2200,
+            screenWidthPx = 1080, minDiameterPx = 400, marginPx = 8
+        )!!
+        assertEquals(540, placement.centerX)
+        assertEquals(1700, placement.centerY)
+        assertEquals((1080 - 16) / 2, placement.radius)
+        // Área baixa demais (paisagem apertada): null → volta p/ a barra.
+        assertEquals(
+            null,
+            WorkshopGesturePolicy.fixedWheelPlacement(1800, 2100, 1080, 400, 8)
+        )
+    }
+
+    @Test
     fun wheelSectorIndexStartsAtTopClockwiseWithDeadZone() {
         assertEquals(0, WorkshopGesturePolicy.wheelSectorIndex(0f, -100f, 30f))
         assertEquals(1, WorkshopGesturePolicy.wheelSectorIndex(50f, -87f, 30f))

@@ -22,6 +22,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
@@ -12347,6 +12348,15 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     wheelPaint.alpha = if (value == null) 70 else 255
                     canvas.drawArc(rect, -90f + slot * sweep + 0.4f, sweep - 0.8f, true, wheelPaint)
+                    if (selected && value != null) {
+                        // Contraste maior: contorno grosso na fatia selecionada.
+                        wheelPaint.style = Paint.Style.STROKE
+                        wheelPaint.strokeWidth = dp(3).toFloat()
+                        wheelPaint.color = accentTextColor
+                        wheelPaint.alpha = 255
+                        canvas.drawArc(rect, -90f + slot * sweep + 0.4f, sweep - 0.8f, true, wheelPaint)
+                        wheelPaint.style = Paint.Style.FILL
+                    }
                 }
             }
             wheelPaint.alpha = 255
@@ -12393,6 +12403,9 @@ class SuperKeyboardService : InputMethodService() {
                     val isFluentIcon = fluentFace != null && display.length == 2 &&
                         display.codePointAt(0) in 0x100000 until 0x106000
                     wheelPaint.typeface = if (isFluentIcon) fluentFace else VisualType.medium()
+                    // Roda maior = ícone/nome maiores (escala pelo raio,
+                    // com teto p/ não estourar a fatia).
+                    val labelScale = (radius / dp(150).toFloat()).coerceIn(1f, 1.6f)
                     wheelPaint.textSize = TypedValue.applyDimension(
                         TypedValue.COMPLEX_UNIT_SP,
                         when {
@@ -12400,7 +12413,7 @@ class SuperKeyboardService : InputMethodService() {
                             display.length <= 2 -> 13f
                             display.length <= 4 -> 11f
                             else -> 9f
-                        },
+                        } * labelScale,
                         resources.displayMetrics
                     )
                     val angle = Math.toRadians(-90.0 + slot * sweep + sweep / 2)
@@ -12415,7 +12428,9 @@ class SuperKeyboardService : InputMethodService() {
                 wheelPaint.typeface = VisualType.medium()
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics
+                    TypedValue.COMPLEX_UNIT_SP,
+                    12f * (radius / dp(150).toFloat()).coerceIn(1f, 1.6f),
+                    resources.displayMetrics
                 )
                 val metrics = wheelPaint.fontMetrics
                 canvas.drawText(
@@ -12430,19 +12445,30 @@ class SuperKeyboardService : InputMethodService() {
     private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
         dismissAlternativeStrip()
         val metrics = resources.displayMetrics
-        val desiredDiameter = minOf(dp(300), metrics.widthPixels - dp(16), metrics.heightPixels - dp(16))
         val anchorScreen = IntArray(2)
         anchor.getLocationOnScreen(anchorScreen)
-        val anchorCenterX = anchorScreen[0] + anchor.width / 2
-        val anchorCenterY = anchorScreen[1] + anchor.height / 2
-        val placement = WorkshopGesturePolicy.wheelPlacement(
-            anchorCenterX = anchorCenterX,
-            anchorCenterY = anchorCenterY,
-            desiredDiameterPx = desiredDiameter,
-            minDiameterPx = dp(168),
+        // Roda maior e fixa: ocupa do início da barra horizontal (topo da
+        // toolsScroll) até os botões do Android, centrada no meio do
+        // teclado — sempre no mesmo lugar, qualquer que seja a tecla.
+        fun wheelSystemBarHeight(name: String): Int {
+            val id = resources.getIdentifier(name, "dimen", "android")
+            return if (id > 0) resources.getDimensionPixelSize(id) else 0
+        }
+        val areaBottom = metrics.heightPixels - wheelSystemBarHeight("navigation_bar_height")
+        val toolsLocation = IntArray(2)
+        val areaTop = if (::toolsScroll.isInitialized && toolsScroll.height > 0) {
+            toolsScroll.getLocationOnScreen(toolsLocation)
+            toolsLocation[1]
+        } else {
+            // Sem barra medida: usa a área útil inteira abaixo do status.
+            wheelSystemBarHeight("status_bar_height")
+        }.coerceIn(0, areaBottom)
+        val placement = WorkshopGesturePolicy.fixedWheelPlacement(
+            areaTopPx = areaTop,
+            areaBottomPx = areaBottom,
             screenWidthPx = metrics.widthPixels,
-            screenHeightPx = metrics.heightPixels,
-            marginPx = dp(8)
+            minDiameterPx = dp(168),
+            marginPx = dp(4)
         )
         if (placement == null) {
             // Não coube legível: volta p/ a barra em vez de não mostrar nada.
@@ -12628,6 +12654,10 @@ class SuperKeyboardService : InputMethodService() {
         if (selected != activeWheelSelected) {
             activeWheelSelected = selected
             activeWheelView?.selectedIndex = selected
+            // Vibração curta ao trocar de fatia (respeita a config. de vibração).
+            if (selected != WorkshopGesturePolicy.WHEEL_OUTSIDE) {
+                playVibrationFeedback(activeWheelView)
+            }
         }
     }
 
@@ -12745,7 +12775,17 @@ class SuperKeyboardService : InputMethodService() {
         val gridNavBar = gridSystemBarHeight("navigation_bar_height")
         val gridPopupHeight = (gridMetrics.heightPixels - gridStatusBar - gridNavBar)
             .coerceAtLeast(dp(200))
-        val gridRowHeight = ((gridPopupHeight - dp(44) - dp(12)) / 16).coerceAtLeast(dp(24))
+        // Casas maiores (altura confortável pro dedo, ícone + nome em 2
+        // linhas): altura fixa por linha e a grade rola pra caber tudo,
+        // em vez de espremer as 16 linhas na altura da tela.
+        val gridRowHeight = dp(64)
+        val gridRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
         for (rowIndex in 0 until 16) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (colIndex in 0 until 10) {
@@ -12776,7 +12816,7 @@ class SuperKeyboardService : InputMethodService() {
                 row.addView(Button(this).apply {
                     text = display ?: ""
                     isAllCaps = false
-                    textSize = if ((display?.length ?: 0) > 4) 8f else 13f
+                    textSize = if ((display?.length ?: 0) > 4) 10f else 16f
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
@@ -12786,9 +12826,22 @@ class SuperKeyboardService : InputMethodService() {
                     isEnabled = value != null
                     alpha = if (value == null) 0.35f else 1f
                     contentDescription = gridContentDescription ?: display?.toString()
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor(cellBg))
-                        cornerRadius = dp(8).toFloat()
+                    // Contraste maior ao pressionar: fundo de destaque.
+                    background = StateListDrawable().apply {
+                        addState(
+                            intArrayOf(android.R.attr.state_pressed),
+                            GradientDrawable().apply {
+                                setColor(ribbonAccentColor())
+                                cornerRadius = dp(8).toFloat()
+                            }
+                        )
+                        addState(
+                            intArrayOf(),
+                            GradientDrawable().apply {
+                                setColor(Color.parseColor(cellBg))
+                                cornerRadius = dp(8).toFloat()
+                            }
+                        )
                     }
                     layoutParams = LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
@@ -12803,11 +12856,21 @@ class SuperKeyboardService : InputMethodService() {
                     }
                 })
             }
-            root.addView(
+            gridRows.addView(
                 row,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, gridRowHeight)
             )
         }
+        // Só as casas rolam (arrastar pra cima/baixo); cabeçalho fica fixo.
+        // Alturas explícitas das linhas evitam o colapso já visto no popup.
+        root.addView(
+            ScrollView(this).apply {
+                isVerticalScrollBarEnabled = true
+                isScrollbarFadingEnabled = true
+                addView(gridRows)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
         // Tela inteira útil: desconta barra de status e navegação do Android.
         val metrics = gridMetrics
         val statusBar = gridStatusBar
