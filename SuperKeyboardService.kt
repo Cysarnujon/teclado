@@ -292,7 +292,6 @@ class SuperKeyboardService : InputMethodService() {
     private var tts: TextToSpeech? = null
     private val repeatHandler = Handler(Looper.getMainLooper())
     private var activeAlternativePopup: PopupWindow? = null
-    private var activeWheelPopup: PopupWindow? = null
     private var activeWheelView: ShortcutWheelView? = null
     private var activeWheelOuterValues: List<String?> = emptyList()
     private var activeWheelMiddleValues: List<String?> = emptyList()
@@ -1873,7 +1872,7 @@ class SuperKeyboardService : InputMethodService() {
                                 if (longPressTriggered) {
                                     if (activeGridPopup != null) {
                                         return@setOnTouchListener true
-                                    } else if (activeWheelPopup != null) {
+                                    } else if (activeWheelView != null) {
                                         updateWheelSelection(event.rawX, event.rawY)
                                     } else {
                                         updateAlternativeSelection(event.rawX, event.rawY)
@@ -1929,7 +1928,7 @@ class SuperKeyboardService : InputMethodService() {
                                     swipePath.clear()
                                     return@setOnTouchListener true
                                 }
-                                if (longPressTriggered && activeWheelPopup != null) {
+                                if (longPressTriggered && activeWheelView != null) {
                                     val selectedWheel = activeWheelSelected
                                     val wheelOuterValues = activeWheelOuterValues
                                     val wheelMiddleValues = activeWheelMiddleValues
@@ -12308,6 +12307,12 @@ class SuperKeyboardService : InputMethodService() {
             }
         var deadRadiusPx: Float = 0f
         var ringSplitPx: Float = 0f
+        // Centro/raio explícitos em coordenadas desta View (overlay sobre o
+        // teclado): o raio pode passar da metade da largura da tela — as
+        // laterais são recortadas pelo canvas, como Fernando pediu.
+        var wheelCenterXPx: Float = 0f
+        var wheelCenterYPx: Float = 0f
+        var wheelRadiusPx: Float = 0f
         var surfaceColor: Int = Color.WHITE
         var inkColor: Int = Color.BLACK
         var accentColor: Int = Color.BLUE
@@ -12323,9 +12328,9 @@ class SuperKeyboardService : InputMethodService() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val centerX = width / 2f
-            val centerY = height / 2f
-            val radius = minOf(width, height) / 2f
+            val centerX = wheelCenterXPx
+            val centerY = wheelCenterYPx
+            val radius = wheelRadiusPx
             if (radius <= 0f) return
             // Raios externos de cada anel (interno, meio, externo).
             val ringRadii = listOf(radius * 0.38f, radius * 0.64f, radius)
@@ -12415,7 +12420,7 @@ class SuperKeyboardService : InputMethodService() {
                     wheelPaint.typeface = if (isFluentIcon) fluentFace else VisualType.medium()
                     // Roda maior = ícone/nome maiores (escala pelo raio,
                     // com teto p/ não estourar a fatia).
-                    val labelScale = (radius / dp(160).toFloat()).coerceIn(1f, 1.45f)
+                    val labelScale = (radius / dp(160).toFloat()).coerceIn(1f, 1.55f)
                     wheelPaint.textSize = TypedValue.applyDimension(
                         TypedValue.COMPLEX_UNIT_SP,
                         when {
@@ -12439,7 +12444,7 @@ class SuperKeyboardService : InputMethodService() {
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_SP,
-                    14f * (radius / dp(160).toFloat()).coerceIn(1f, 1.45f),
+                    14f * (radius / dp(160).toFloat()).coerceIn(1f, 1.55f),
                     resources.displayMetrics
                 )
                 val metrics = wheelPaint.fontMetrics
@@ -12455,13 +12460,13 @@ class SuperKeyboardService : InputMethodService() {
     private fun showAlternativeWheel(anchor: View, alternatives: List<String>) {
         dismissAlternativeStrip()
         val metrics = resources.displayMetrics
-        val anchorScreen = IntArray(2)
-        anchor.getLocationOnScreen(anchorScreen)
         // Roda do tamanho pedido e fixa: diâmetro = altura do início da
         // barra horizontal (topo da toolsScroll) até os botões do Android,
-        // mesmo passando da largura da tela (laterais saem da tela;
-        // popup sem clipping e centro no meio). Sempre no mesmo lugar,
-        // qualquer que seja a tecla.
+        // mesmo passando da largura da tela (laterais recortadas).
+        // Desenhada como overlay dentro da hierarquia do IME: PopupWindow
+        // maior que a largura é recortado pelo WindowManager e a roda não
+        // crescia no aparelho (CI #713). Sempre no mesmo lugar, qualquer
+        // que seja a tecla.
         fun wheelSystemBarHeight(name: String): Int {
             val id = resources.getIdentifier(name, "dimen", "android")
             return if (id > 0) resources.getDimensionPixelSize(id) else 0
@@ -12589,15 +12594,25 @@ class SuperKeyboardService : InputMethodService() {
                 else -> Color.parseColor("#41444D")
             }
         }
-        val diameter = placement.radius * 2
-        val popup = PopupWindow(wheelView, diameter, diameter, false).apply {
-            isClippingEnabled = false
-            isOutsideTouchable = false
-            isTouchable = true
-            elevation = dp(2).toFloat()
-            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+        // Overlay sobre o teclado (sem PopupWindow): cobre a raiz do IME e
+        // desenha com centro/raio explícitos convertidos p/ coordenadas da
+        // raiz. Altura exata da raiz (não MATCH_PARENT) p/ a overlay não
+        // inflar a medição WRAP_CONTENT da janela do teclado.
+        val root = inputRootView as? FrameLayout
+        if (root == null || root.width <= 0 || root.height <= 0) {
+            showAlternativeStrip(anchor, alternatives)
+            return
         }
-        activeWheelPopup = popup
+        val rootLocation = IntArray(2)
+        root.getLocationOnScreen(rootLocation)
+        wheelView.wheelCenterXPx = (placement.centerX - rootLocation[0]).toFloat()
+        wheelView.wheelCenterYPx = (placement.centerY - rootLocation[1]).toFloat()
+        wheelView.wheelRadiusPx = placement.radius.toFloat()
+        // Não clicável/focável: quem detém o toque em andamento é a tecla
+        // (deslizar/soltar chegam pelo listener dela); a overlay só desenha.
+        wheelView.isClickable = false
+        wheelView.isFocusable = false
+        wheelView.elevation = dp(2).toFloat()
         activeWheelView = wheelView
         activeWheelOuterValues = outerValues
         activeWheelMiddleValues = middleValues
@@ -12610,42 +12625,14 @@ class SuperKeyboardService : InputMethodService() {
         activeWheelSelected = -1
         activeAlternativeEditKey = anchor.tag?.toString()
         activeAlternativeValues = outerValues.filterNotNull()
-        // Coordenadas relativas à janela do token (nunca coordenadas de tela cruas):
-        // origem da janela = posição na tela menos posição na janela da âncora.
-        val windowLocation = IntArray(2)
-        anchor.getLocationInWindow(windowLocation)
-        val offsetX = anchorScreen[0] - windowLocation[0]
-        val offsetY = anchorScreen[1] - windowLocation[1]
-        val windowCenterX = placement.centerX - offsetX
-        val windowCenterY = placement.centerY - offsetY
-        popup.showAtLocation(
-            anchor, Gravity.TOP or Gravity.START,
-            windowCenterX - placement.radius,
-            windowCenterY - placement.radius
+        root.addView(
+            wheelView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                root.height
+            )
         )
-        wheelView.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_UP) {
-                val picked = wheelSelectionAt(event.rawX, event.rawY)
-                if (picked >= 0 || picked == WorkshopGesturePolicy.WHEEL_CENTER_EDIT) {
-                    val pickedKey = activeAlternativeEditKey.orEmpty()
-                    val pickedOuter = activeWheelOuterValues
-                    val pickedMiddle = activeWheelMiddleValues
-                    val pickedInner = activeWheelInnerValues
-                    dismissAlternativeStrip()
-                    when {
-                        picked == WorkshopGesturePolicy.WHEEL_CENTER_EDIT ->
-                            openShortcutEditorActivity(pickedKey)
-                        picked in 0..11 ->
-                            executeWheelValue(pickedInner.getOrNull(picked), pickedKey)
-                        picked in 100..123 ->
-                            executeWheelValue(pickedMiddle.getOrNull(picked - 100), pickedKey)
-                        else ->
-                            executeWheelValue(pickedOuter.getOrNull(picked - 200), pickedKey)
-                    }
-                }
-            }
-            true
-        }
+        wheelView.bringToFront()
     }
 
     private fun wheelSelectionAt(rawX: Float, rawY: Float): Int {
@@ -13068,8 +13055,8 @@ class SuperKeyboardService : InputMethodService() {
     private fun dismissAlternativeStrip() {
         activeAlternativePopup?.dismiss()
         activeAlternativePopup = null
-        activeWheelPopup?.dismiss()
-        activeWheelPopup = null
+        // Roda é overlay na raiz do IME: fechar = tirar da hierarquia.
+        activeWheelView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         activeWheelView = null
         activeWheelOuterValues = emptyList()
         activeWheelMiddleValues = emptyList()
