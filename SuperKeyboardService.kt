@@ -2226,9 +2226,12 @@ class SuperKeyboardService : InputMethodService() {
     private fun iconTypeface(library: String): android.graphics.Typeface? {
         if (library !in cachedIconTypefaces) {
             val file = when (library) {
-                "Simple" -> "fonts/Fonte-Simple-Icons.ttf"
-                "Remix" -> "fonts/Fonte-Remix-Icons.ttf"
-                "Font Awesome" -> "fonts/Fonte-Font-Awesome.ttf"
+                "Simple" -> "fonts/Fonte Simple Icons.ttf"
+                "Remix" -> "fonts/Fonte Remix Icons.ttf"
+                "Font Awesome" -> "fonts/Fonte Font Awesome.ttf"
+                "Lucide" -> "fonts/Fonte Lucide.ttf"
+                "Iconoir" -> "fonts/Fonte Iconoir.ttf"
+                "Tabler" -> "fonts/Fonte Tabler.ttf"
                 else -> "fonts/Fonte Bootstrap Icons.ttf"
             }
             cachedIconTypefaces[library] = runCatching {
