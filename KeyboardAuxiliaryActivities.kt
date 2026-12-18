@@ -1643,7 +1643,8 @@ class TvRemoteClient(
         Thread({
             while (true) {
                 val item = try { writeQueue.take() } catch (_: InterruptedException) { continue }
-                synchronized(lock) { if (item.session != sessionId) continue }
+                val stale = synchronized(lock) { item.session != sessionId }
+                if (stale) continue
                 try {
                     item.out.write(TvRemoteProtocol.frame(item.payload))
                     item.out.flush()
