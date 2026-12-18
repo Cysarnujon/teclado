@@ -334,6 +334,24 @@ class KeyboardLayoutRowsCatalogTest {
         assertFalse(coalescer.request())
     }
 
+    @Test
+    fun tvGestureStepsConvertDragToDpad() {
+        // Abaixo do limiar: nada, resto preservado.
+        val small = TvGestureSteps.steps(10f, -5f, 30f)
+        assertTrue(small.keys.isEmpty())
+        assertEquals(10f, small.remainingX, 0.001f)
+        // Arrasto pra direita: 3 passos, resto 5.
+        val right = TvGestureSteps.steps(95f, 0f, 30f)
+        assertEquals(listOf(22, 22, 22), right.keys)
+        assertEquals(5f, right.remainingX, 0.001f)
+        // Eixo dominante manda; diagonal vira passos alternados por resto.
+        val diag = TvGestureSteps.steps(40f, -70f, 30f)
+        assertEquals(listOf(19, 22, 19), diag.keys)
+        // Esquerda/baixo e teto anti-inundação.
+        assertEquals(listOf(21), TvGestureSteps.steps(-31f, 0f, 30f).keys)
+        assertEquals(8, TvGestureSteps.steps(10000f, 0f, 30f).keys.size)
+    }
+
     // ---- Android TV Remote v2: protocolo puro (TvRemoteProtocol) ----
 
     @Test

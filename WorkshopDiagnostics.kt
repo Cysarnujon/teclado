@@ -691,3 +691,32 @@ object TvConnectGuard {
         return true
     }
 }
+
+/**
+ * Modo gestos do controle de TV: converte o arrasto acumulado do dedo
+ * em passos do direcional (DPAD). O protocolo androidtvremote2 não tem
+ * cursor de mouse, então cada [thresholdPx] de arrasto no eixo dominante
+ * vira uma tecla de direção; o resto fica acumulado pro próximo passo.
+ * Códigos: 19 cima, 20 baixo, 21 esquerda, 22 direita.
+ */
+object TvGestureSteps {
+    data class Result(val keys: List<Int>, val remainingX: Float, val remainingY: Float)
+
+    fun steps(accX: Float, accY: Float, thresholdPx: Float): Result {
+        if (thresholdPx <= 0f) return Result(emptyList(), accX, accY)
+        var x = accX
+        var y = accY
+        val keys = mutableListOf<Int>()
+        while (kotlin.math.abs(x) >= thresholdPx || kotlin.math.abs(y) >= thresholdPx) {
+            if (kotlin.math.abs(x) >= kotlin.math.abs(y)) {
+                keys.add(if (x > 0) 22 else 21)
+                x -= if (x > 0) thresholdPx else -thresholdPx
+            } else {
+                keys.add(if (y > 0) 20 else 19)
+                y -= if (y > 0) thresholdPx else -thresholdPx
+            }
+            if (keys.size >= 8) break // não inundar a TV num arrasto rápido
+        }
+        return Result(keys, x, y)
+    }
+}

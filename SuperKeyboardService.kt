@@ -211,6 +211,7 @@ class SuperKeyboardService : InputMethodService() {
     private var tvUiConnected = false
     private var tvMenuOpen = false
     private var tvNumericPadOpen = false
+    private var tvFooterStatusView: TextView? = null
     // Texto pra TV digitado no mini teclado da configuração do controle
     // (o painel ocupa o IME, então EditText não abre teclado nenhum).
     private var tvTextDraft = ""
@@ -900,6 +901,7 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun prepareDropdownHeader(showTitle: Boolean) {
+        if (::dpHead.isInitialized) dpHead.visibility = View.VISIBLE
         refreshDropdownHeaderTheme()
         dropdownTitle.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE
         ribbonCategorySelector.visibility = if (showTitle) View.GONE else View.VISIBLE
@@ -5753,6 +5755,27 @@ class SuperKeyboardService : InputMethodService() {
             view.text = text
             view.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
+        // No controle não há texto de status acima: volume/erros aparecem
+        // temporariamente no rodapé, no lugar do estado da conexão.
+        val footer = tvFooterStatusView
+        if (footer != null && footer.isAttachedToWindow && text.isNotBlank()) {
+            footer.text = text
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && openDropdownTitle == "Controle de TV" &&
+            dropdownPanel.visibility == View.VISIBLE
+        ) {
+            if (tvMenuOpen) {
+                tvMenuOpen = false
+                renderTvRemotePage()
+            } else {
+                closeDropdown()
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun showTvRemotePanel() {
@@ -5760,6 +5783,12 @@ class SuperKeyboardService : InputMethodService() {
         ribbonExpanded = false
         ribbonCategoriesExpanded = false
         prepareDropdownHeader(true)
+        // Controle em tela cheia, sem cabeçalho: nada de título, X ou
+        // "Conectado" acima. Sai pelo botão voltar do Android ou pelo
+        // menu ☰ > Sair do controle.
+        dpHead.visibility = View.GONE
+        dropdownPanel.setPadding(0, 0, 0, 0)
+        dropdownGrid.setPadding(0, 0, 0, 0)
         dropdownPanel.translationY = 0f
         openDropdownTitle = "Controle de TV"
         dropdownTitle.text = "Controle de TV"
@@ -5785,7 +5814,7 @@ class SuperKeyboardService : InputMethodService() {
         )
         ribbonCommandsScroll.visibility = View.VISIBLE
         dropdownGrid.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         )
         // Ação única ao abrir (fora do render): já pareado conecta uma vez;
         // sem pareamento, procura TVs uma vez. Renders posteriores são puros.
@@ -5822,7 +5851,9 @@ class SuperKeyboardService : InputMethodService() {
         setTextColor(color)
         gravity = Gravity.CENTER
         contentDescription = description
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+        setPadding(dp(4), dp(2), dp(4), dp(2))
+        minHeight = 0
+        minimumHeight = 0
         background = stateListBg(normal = bg, pressed = pageAccentSoftColor(), radiusDp = radiusDp)
         layoutParams = LinearLayout.LayoutParams(0, dp(heightDp), weight).apply {
             setMargins(dp(4), dp(4), dp(4), dp(4))
@@ -5893,23 +5924,28 @@ class SuperKeyboardService : InputMethodService() {
     private fun doRenderTvRemotePage() {
         if (openDropdownTitle != "Controle de TV") return
         tvStatusView = null
+        tvFooterStatusView = null
         dropdownGrid.removeAllViews()
         val prefs = tvPrefs()
         val pairedHost = prefs.getString("tv_host", "") ?: ""
         val pairedName = prefs.getString("tv_name", "") ?: ""
+        val isRemote = !tvAwaitingCode && !tvPairingInProgress &&
+            pairedHost.isNotBlank() && !tvMenuOpen
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(28))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
         }
-        page.addView(TextView(this).apply {
-            text = tvStatusText
-            setTextColor(pageMutedColor())
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(4), dp(8), dp(8))
-            visibility = if (tvStatusText.isBlank()) View.GONE else View.VISIBLE
-            tvStatusView = this
-        })
+        if (!isRemote) {
+            page.addView(TextView(this).apply {
+                text = tvStatusText
+                setTextColor(pageMutedColor())
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(4), dp(8), dp(8))
+                visibility = if (tvStatusText.isBlank()) View.GONE else View.VISIBLE
+                tvStatusView = this
+            })
+        }
         when {
             tvAwaitingCode -> renderTvPairingCode(page)
             tvPairingInProgress -> page.addView(gboardNote(
@@ -5922,9 +5958,28 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.addView(
             page,
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                // Altura exata da área visível: os pesos internos dividem
+                // esse espaço e o controle inteiro cabe sem rolagem.
+                if (isRemote) tvAvailableHeightPx()
+                else ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
+    }
+
+    private fun tvAvailableHeightPx(): Int {
+        fun barHeight(name: String): Int {
+            val id = resources.getIdentifier(name, "dimen", "android")
+            return if (id > 0) resources.getDimensionPixelSize(id) else 0
+        }
+        val root = inputRootView
+        if (root != null && root.height > 0) {
+            return (root.height - root.paddingTop - root.paddingBottom)
+                .coerceAtLeast(dp(320))
+        }
+        return (resources.displayMetrics.heightPixels -
+            barHeight("status_bar_height") - barHeight("navigation_bar_height"))
+            .coerceAtLeast(dp(320))
     }
 
     private fun renderTvDiscovery(page: LinearLayout) {
@@ -5964,6 +6019,7 @@ class SuperKeyboardService : InputMethodService() {
                 renderTvRemotePage()
             }
         ))
+        page.addView(tvRow(tvButton("Voltar", heightDp = 48) { closeDropdown() }))
         // Render puro: a descoberta é iniciada ao abrir o painel ou pelo
         // botão "Procurar de novo", nunca daqui (evita loop em erro).
     }
@@ -6260,14 +6316,10 @@ class SuperKeyboardService : InputMethodService() {
         val btnBg = Color.parseColor("#26282E")
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(18))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#111216"))
-                cornerRadius = dp(24).toFloat()
-            }
+            setPadding(dp(10), dp(10), dp(10), dp(12))
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            ).apply { setMargins(dp(4), dp(4), dp(4), dp(8)) }
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
         page.addView(panel)
         panel.addView(tvText("Configuração do controle", 18f, ink, bold = true))
@@ -6345,12 +6397,38 @@ class SuperKeyboardService : InputMethodService() {
             tvButton("Esquecer TV / reparear", heightDp = 48, textSp = 14f,
                 color = ink, bg = btnBg) { forgetTv() }
         ))
+        // Direcional: botões (losango) ou gestos (touchpad).
+        val gestureMode = tvPrefs().getString("tv_dpad_mode", "botoes") == "gestos"
+        panel.addView(tvText("Direcional", 15f, ink, bold = true,
+            gravity = Gravity.START).apply { setPadding(dp(6), dp(12), 0, dp(2)) })
+        panel.addView(tvRow(
+            tvButton("Botões", heightDp = 48, textSp = 14f,
+                color = if (!gestureMode) Color.parseColor("#7FD4FF") else ink,
+                bg = btnBg) {
+                tvPrefs().edit().putString("tv_dpad_mode", "botoes").apply()
+                renderTvRemotePage()
+            },
+            tvButton("Gestos", heightDp = 48, textSp = 14f,
+                color = if (gestureMode) Color.parseColor("#7FD4FF") else ink,
+                bg = btnBg) {
+                tvPrefs().edit().putString("tv_dpad_mode", "gestos").apply()
+                renderTvRemotePage()
+            }
+        ))
+        panel.addView(tvText(
+            "Nos gestos, arrastar move o foco na TV e tocar confirma. " +
+                "O círculo mostra seu dedo aqui no celular; a TV recebe " +
+                "movimentos do direcional (o protocolo não tem cursor de mouse).",
+            12f, muted, gravity = Gravity.START
+        ).apply { setPadding(dp(6), dp(2), dp(6), dp(8)) })
         panel.addView(tvRow(
             tvButton("Voltar ao controle", heightDp = 52, textSp = 15f,
                 color = ink, bg = btnBg) {
                 tvMenuOpen = false
                 renderTvRemotePage()
-            }
+            },
+            tvButton("Sair do controle", heightDp = 52, textSp = 15f,
+                color = ink, bg = btnBg) { closeDropdown() }
         ))
     }
 
@@ -6363,19 +6441,12 @@ class SuperKeyboardService : InputMethodService() {
         val ink = Color.WHITE
         val muted = Color.parseColor("#A7AEBA")
         val btnBg = Color.parseColor("#26282E")
-        val panelBg = Color.parseColor("#1B1C20")
         // Controle inteiro na altura disponível, sem rolar: cada seção
         // recebe peso proporcional ao desenho de referência (~1080dp) e
         // encolhe/estica com a tela; fontes escalam junto.
         val density = resources.displayMetrics.density
-        fun barHeight(name: String): Int {
-            val id = resources.getIdentifier(name, "dimen", "android")
-            return if (id > 0) resources.getDimensionPixelSize(id) else 0
-        }
-        val availableDp = ((resources.displayMetrics.heightPixels -
-            barHeight("status_bar_height") - barHeight("navigation_bar_height")) / density)
-            .toInt() - 118 // cabeçalho do painel + status + margens
-        val scale = (availableDp / 1080f).coerceIn(0.52f, 1f)
+        val availableDp = (tvAvailableHeightPx() / density).toInt()
+        val scale = (availableDp / 900f).coerceIn(0.5f, 1f)
         fun sp(v: Float): Float = v * (0.72f + 0.28f * scale)
         fun sd(v: Int): Int = (v * scale).toInt().coerceAtLeast(20)
         // Linha com peso vertical; botões preenchem a altura da linha.
@@ -6390,20 +6461,17 @@ class SuperKeyboardService : InputMethodService() {
                     val w = (btn.layoutParams as? LinearLayout.LayoutParams)?.weight ?: 1f
                     btn.layoutParams = LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.MATCH_PARENT, if (w > 0f) w else 1f)
-                        .apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+                        .apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
                     addView(btn)
                 }
             }
+        // Sem fundo/cartão: botões direto sobre a página, tela cheia.
         val remote = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#111216"))
-                cornerRadius = dp(24).toFloat()
-            }
+            setPadding(dp(6), dp(2), dp(6), dp(2))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            ).apply { setMargins(dp(2), dp(2), dp(2), dp(4)) }
+            )
         }
         page.addView(remote)
 
@@ -6412,7 +6480,7 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 62f
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 50f
             )
         }
         header.addView(tvMenuButton {
@@ -6447,7 +6515,7 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         // Fileira: Fonte, vídeo/play, microfone, engrenagem.
-        remote.addView(wRow(56f,
+        remote.addView(wRow(46f,
             tvIconButton(TvIcons.SOURCE, "Fonte", bg = btnBg, textSp = sp(24f)) { tvKey(178) },
             tvIconButton(TvIcons.VIDEO, "Play/Pause", bg = btnBg, textSp = sp(24f)) { tvKey(85) },
             tvIconButton(
@@ -6459,7 +6527,7 @@ class SuperKeyboardService : InputMethodService() {
         ))
 
         // Cores como barrinhas (vermelho/verde/amarelo/azul).
-        remote.addView(wRow(34f,
+        remote.addView(wRow(24f,
             tvButton("", heightDp = 34, bg = Color.parseColor("#E53935"),
                 description = "Vermelho") { tvKey(183) },
             tvButton("", heightDp = 34, bg = Color.parseColor("#43A047"),
@@ -6474,7 +6542,7 @@ class SuperKeyboardService : InputMethodService() {
         fun appButton(label: String, color: Int, action: () -> Unit): Button =
             tvButton(label, heightDp = 62, textSp = sp(17f), color = color,
                 bg = Color.WHITE, radiusDp = 12, action = action)
-        remote.addView(wRow(62f,
+        remote.addView(wRow(50f,
             appButton("NETFLIX", Color.parseColor("#E50914")) {
                 tvAppLink("netflix://", "Netflix")
             },
@@ -6482,7 +6550,7 @@ class SuperKeyboardService : InputMethodService() {
                 tvAppLink("https://www.youtube.com", "YouTube")
             }
         ))
-        remote.addView(wRow(62f,
+        remote.addView(wRow(50f,
             appButton("prime video", Color.parseColor("#00A8E1")) {
                 tvAppLink("https://app.primevideo.com", "Prime Video")
             },
@@ -6524,7 +6592,7 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 168f
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 132f
             )
         }
         rockers.addView(rocker("+", 24, TvIcons.MUTE, "Mudo", 164, "−", 25))
@@ -6549,7 +6617,7 @@ class SuperKeyboardService : InputMethodService() {
         remote.addView(rockers)
 
         // Voltar / TV-EXIT / Home.
-        remote.addView(wRow(56f,
+        remote.addView(wRow(46f,
             tvIconButton(TvIcons.BACK, "Voltar", bg = btnBg, textSp = sp(24f)) { tvKey(4) },
             tvButton("TV / EXIT", heightDp = 56, textSp = sp(14f), color = ink, bg = btnBg) {
                 tvKey(4)
@@ -6562,7 +6630,7 @@ class SuperKeyboardService : InputMethodService() {
             val pad = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 308f
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 252f
                 )
             }
             listOf("123", "456", "789", " 0 ").forEach { rowChars ->
@@ -6577,66 +6645,24 @@ class SuperKeyboardService : InputMethodService() {
             }
             remote.addView(pad)
         } else {
-            // Painel do direcional em losango, cantos do controle físico.
-            val dpad = FrameLayout(this).apply {
-                background = GradientDrawable().apply {
-                    setColor(panelBg)
-                    cornerRadius = dp(20).toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 308f
-                ).apply { setMargins(dp(3), dp(5), dp(3), dp(5)) }
-            }
-            fun corner(label: String, gravity: Int, code: Int): Button =
-                tvButton(label, heightDp = 44, textSp = sp(12f), color = muted,
-                    bg = Color.TRANSPARENT) { tvKey(code) }.apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(sd(104)), dp(sd(44)), gravity)
-                }
-            dpad.addView(corner("TV GUIDE", Gravity.TOP or Gravity.START, 172))
-            dpad.addView(corner("MENU", Gravity.TOP or Gravity.END, 82))
-            dpad.addView(corner("OPTIONS", Gravity.BOTTOM or Gravity.START, 165))
-            dpad.addView(corner("CC", Gravity.BOTTOM or Gravity.END, 175))
-            // Losango proporcional à altura real do painel do direcional.
-            val diamond = View(this).apply {
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#26282E"))
-                    cornerRadius = dp(28).toFloat()
-                    setStroke(dp(1), Color.parseColor("#3A3D44"))
-                }
-                rotation = 45f
-                layoutParams = FrameLayout.LayoutParams(dp(sd(196)), dp(sd(196)), Gravity.CENTER)
-            }
-            dpad.addView(diamond)
-            dpad.post {
-                val side = (minOf(dpad.width, dpad.height) * 0.70f).toInt()
-                if (side > 0) {
-                    diamond.layoutParams = FrameLayout.LayoutParams(side, side, Gravity.CENTER)
-                }
-            }
-            fun arrow(icon: Int, label: String, gravity: Int, code: Int): Button =
-                tvIconButton(icon, label, heightDp = sd(76), textSp = sp(30f),
-                    color = ink, bg = Color.TRANSPARENT) { tvKey(code) }.apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(sd(92)), dp(sd(84)), gravity)
-                }
-            dpad.addView(arrow(TvIcons.UP, "Cima", Gravity.TOP or Gravity.CENTER_HORIZONTAL, 19))
-            dpad.addView(arrow(TvIcons.DOWN, "Baixo", Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 20))
-            dpad.addView(arrow(TvIcons.LEFT, "Esquerda", Gravity.START or Gravity.CENTER_VERTICAL, 21))
-            dpad.addView(arrow(TvIcons.RIGHT, "Direita", Gravity.END or Gravity.CENTER_VERTICAL, 22))
-            dpad.addView(tvButton("OK", heightDp = sd(76), textSp = sp(16f), color = ink,
-                bg = Color.parseColor("#33363E"), radiusDp = sd(38)) { tvKey(23) }.apply {
-                layoutParams = FrameLayout.LayoutParams(dp(sd(76)), dp(sd(76)), Gravity.CENTER)
-            })
+            // Direcional desenhado por geometria calculada (losango
+            // simétrico, setas iguais nas 4 pontas, OK central) ou, no
+            // modo gestos, touchpad com cursor seguindo o dedo.
+            val gestureMode = tvPrefs().getString("tv_dpad_mode", "botoes") == "gestos"
+            val dpad = TvDpadView(this, gestureMode) { code -> tvKey(code) }
+            dpad.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 252f
+            ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
             remote.addView(dpad)
         }
-
         // Mídia (retroceder/pause/play/avançar + anterior/próxima).
-        remote.addView(wRow(56f,
+        remote.addView(wRow(46f,
             tvIconButton(TvIcons.REWIND, "Retroceder", bg = btnBg, textSp = sp(24f)) { tvKey(89) },
             tvIconButton(TvIcons.PAUSE, "Pause", bg = btnBg, textSp = sp(24f)) { tvKey(127) },
             tvIconButton(TvIcons.PLAY, "Play", bg = btnBg, textSp = sp(24f)) { tvKey(126) },
             tvIconButton(TvIcons.FAST_FORWARD, "Avançar", bg = btnBg, textSp = sp(24f)) { tvKey(90) }
         ))
-        remote.addView(wRow(48f,
+        remote.addView(wRow(40f,
             tvIconButton(TvIcons.PREVIOUS, "Anterior", heightDp = 48, bg = btnBg,
                 textSp = sp(24f)) { tvKey(88) },
             tvIconButton(TvIcons.NEXT, "Próxima", heightDp = 48, bg = btnBg,
@@ -6644,16 +6670,274 @@ class SuperKeyboardService : InputMethodService() {
         ))
 
         // Rodapé: PHILIPS + estado com pontinhos azuis.
-        remote.addView(tvText("PHILIPS", sp(17f), ink, bold = true).apply {
-            setPadding(0, dp(6), 0, dp(1))
+        remote.addView(tvText("PHILIPS", sp(15f), ink, bold = true).apply {
+            setPadding(0, dp(3), 0, 0)
         })
         val stateLabel = if (connected) {
             "Conectado · ${tvName.ifBlank { "Philips TV" }} · $tvHost"
         } else {
             "Desconectado · ${tvName.ifBlank { "Philips TV" }} · $tvHost"
         }
-        remote.addView(tvText("●  $stateLabel  ●", sp(12f), Color.parseColor("#7FD4FF")))
+        remote.addView(tvText("●  $stateLabel  ●", sp(11f),
+            Color.parseColor("#7FD4FF")).apply { tvFooterStatusView = this })
         // Render puro: conectar é ação de abrir o painel / botão Reconectar.
+    }
+
+
+    /**
+     * Direcional do controle desenhado por geometria calculada:
+     * losango simétrico centrado, 4 setas do mesmo tamanho nas pontas,
+     * OK circular central e cantos alinhados. No modo gestos vira
+     * touchpad: arrastar gera passos do direcional (limiar fixo, ver
+     * TvGestureSteps), tocar confirma, toque longo/dois dedos volta;
+     * um círculo mostra o dedo na tela do celular.
+     */
+    private inner class TvDpadView(
+        context: Context,
+        private val gestureMode: Boolean,
+        private val onKey: (Int) -> Unit
+    ) : View(context) {
+        private val density = resources.displayMetrics.density
+        private fun px(v: Float): Float = v * density
+        private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1B1C20")
+        }
+        private val diamondPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#26282E")
+        }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = px(1f)
+            color = Color.parseColor("#3A3D44")
+        }
+        private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = Color.WHITE
+        }
+        private val okPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#33363E")
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        private val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#A7AEBA")
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#7FD4FF")
+        }
+        private val cursorRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = px(2f)
+            color = Color.parseColor("#7FD4FF")
+        }
+        private var fingerX = -1f
+        private var fingerY = -1f
+        private var downX = 0f
+        private var downY = 0f
+        private var downTime = 0L
+        private var accX = 0f
+        private var accY = 0f
+        private var moved = false
+        private var longFired = false
+        private var cancelled = false
+        private val longPressRunnable = Runnable {
+            if (!moved && fingerX >= 0f) {
+                longFired = true
+                onKey(4) // voltar
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            }
+        }
+
+        init {
+            contentDescription = if (gestureMode) {
+                "Touchpad do direcional: arraste para mover, toque para confirmar"
+            } else {
+                "Direcional: cima, baixo, esquerda, direita e OK"
+            }
+            isClickable = true
+        }
+
+        private fun centerX(): Float = width / 2f
+        private fun centerY(): Float = height / 2f
+        private fun radius(): Float = minOf(width, height) * 0.44f
+        private fun okRadius(): Float = minOf(width, height) * 0.115f
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = centerX(); val cy = centerY(); val r = radius()
+            // Painel do direcional (sem cartão atrás do controle inteiro).
+            canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(),
+                px(20f), px(20f), panelPaint)
+            // Losango simétrico: vértices nas 4 pontas.
+            val diamond = Path().apply {
+                moveTo(cx, cy - r)
+                lineTo(cx + r, cy)
+                lineTo(cx, cy + r)
+                lineTo(cx - r, cy)
+                close()
+            }
+            canvas.drawPath(diamond, diamondPaint)
+            canvas.drawPath(diamond, strokePaint)
+            // Setas iguais nas 4 pontas (mesma distância e tamanho).
+            val arrowDist = r * 0.68f
+            val arrowSize = minOf(width, height) * 0.045f
+            arrowPaint.strokeWidth = px(3f)
+            drawChevron(canvas, cx, cy - arrowDist, arrowSize, 0)
+            drawChevron(canvas, cx, cy + arrowDist, arrowSize, 1)
+            drawChevron(canvas, cx - arrowDist, cy, arrowSize, 2)
+            drawChevron(canvas, cx + arrowDist, cy, arrowSize, 3)
+            // OK circular central.
+            canvas.drawCircle(cx, cy, okRadius(), okPaint)
+            textPaint.textSize = okRadius() * 0.62f
+            val baseline = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText("OK", cx, baseline, textPaint)
+            // Cantos alinhados.
+            cornerPaint.textSize = px(11f)
+            cornerPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText("TV GUIDE", px(14f), px(22f), cornerPaint)
+            canvas.drawText("OPTIONS", px(14f), height - px(12f), cornerPaint)
+            cornerPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText("MENU", width - px(14f), px(22f), cornerPaint)
+            canvas.drawText("CC", width - px(14f), height - px(12f), cornerPaint)
+            // Cursor do modo gestos seguindo o dedo.
+            if (gestureMode && fingerX >= 0f) {
+                canvas.drawCircle(fingerX, fingerY, px(26f), cursorRingPaint)
+                canvas.drawCircle(fingerX, fingerY, px(7f), cursorPaint)
+            }
+        }
+
+        private fun drawChevron(canvas: Canvas, x: Float, y: Float, size: Float, dir: Int) {
+            val path = Path()
+            when (dir) {
+                0 -> { // cima
+                    path.moveTo(x - size, y + size * 0.6f)
+                    path.lineTo(x, y - size * 0.6f)
+                    path.lineTo(x + size, y + size * 0.6f)
+                }
+                1 -> { // baixo
+                    path.moveTo(x - size, y - size * 0.6f)
+                    path.lineTo(x, y + size * 0.6f)
+                    path.lineTo(x + size, y - size * 0.6f)
+                }
+                2 -> { // esquerda
+                    path.moveTo(x + size * 0.6f, y - size)
+                    path.lineTo(x - size * 0.6f, y)
+                    path.lineTo(x + size * 0.6f, y + size)
+                }
+                else -> { // direita
+                    path.moveTo(x - size * 0.6f, y - size)
+                    path.lineTo(x + size * 0.6f, y)
+                    path.lineTo(x - size * 0.6f, y + size)
+                }
+            }
+            canvas.drawPath(path, arrowPaint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x; downY = event.y
+                    fingerX = event.x; fingerY = event.y
+                    fingerPrevX = event.x; fingerPrevY = event.y
+                    downTime = event.eventTime
+                    accX = 0f; accY = 0f
+                    moved = false; longFired = false; cancelled = false
+                    if (gestureMode) postDelayed(longPressRunnable, 550L)
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (gestureMode && !cancelled) {
+                        cancelled = true
+                        removeCallbacks(longPressRunnable)
+                        onKey(4) // dois dedos = voltar
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!gestureMode) return true
+                    fingerX = event.x; fingerY = event.y
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    if (kotlin.math.hypot(dx, dy) > px(12f)) {
+                        moved = true
+                        removeCallbacks(longPressRunnable)
+                    }
+                    if (!cancelled) {
+                        // Passos proporcionais ao arrasto desde o último passo.
+                        accX += event.x - (fingerPrevX ?: event.x)
+                        accY += event.y - (fingerPrevY ?: event.y)
+                        val result = TvGestureSteps.steps(accX, accY, px(30f))
+                        accX = result.remainingX
+                        accY = result.remainingY
+                        result.keys.forEach { onKey(it) }
+                    }
+                    fingerPrevX = event.x; fingerPrevY = event.y
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    removeCallbacks(longPressRunnable)
+                    val wasGesture = gestureMode
+                    fingerX = -1f; fingerY = -1f
+                    fingerPrevX = null; fingerPrevY = null
+                    invalidate()
+                    if (cancelled || longFired) return true
+                    if (wasGesture) {
+                        val dist = kotlin.math.hypot(event.x - downX, event.y - downY)
+                        if (!moved && dist <= px(12f) &&
+                            event.eventTime - downTime <= 400L
+                        ) {
+                            onKey(23) // toque = OK
+                        }
+                    } else {
+                        onKey(tapKey(event.x, event.y))
+                    }
+                    performClick()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(longPressRunnable)
+                    fingerX = -1f; fingerY = -1f
+                    fingerPrevX = null; fingerPrevY = null
+                    invalidate()
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+
+        private var fingerPrevX: Float? = null
+        private var fingerPrevY: Float? = null
+
+        private fun tapKey(x: Float, y: Float): Int {
+            val cx = centerX(); val cy = centerY()
+            // Cantos primeiro (zonas alinhadas com os rótulos).
+            val cornerW = width * 0.30f
+            val cornerH = height * 0.20f
+            if (y < cornerH && x < cornerW) return 172 // TV GUIDE
+            if (y < cornerH && x > width - cornerW) return 82 // MENU
+            if (y > height - cornerH && x < cornerW) return 165 // OPTIONS
+            if (y > height - cornerH && x > width - cornerW) return 175 // CC
+            val dx = x - cx; val dy = y - cy
+            if (kotlin.math.hypot(dx, dy) <= okRadius() * 1.25f) return 23
+            return if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                if (dx > 0) 22 else 21
+            } else {
+                if (dy > 0) 20 else 19
+            }
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
     }
 
     private fun forgetTv() {
@@ -12357,6 +12641,10 @@ class SuperKeyboardService : InputMethodService() {
     private fun closeDropdown() {
         tvDiscovery?.stop()
         tvDiscovery = null
+        if (::dpHead.isInitialized) dpHead.visibility = View.VISIBLE
+        dropdownPanel.setPadding(dp(3), dp(3), dp(3), dp(3))
+        dropdownGrid.setPadding(dp(VisualSpacing.S1), dp(VisualSpacing.S1),
+            dp(VisualSpacing.S1), dp(VisualSpacing.S1))
         if (layoutEditorActive) {
             discardLayoutEditorSession()
         }
