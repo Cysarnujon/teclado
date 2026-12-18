@@ -290,13 +290,20 @@ internal object RibbonCommandCatalog {
      */
     data class WordTab(val id: String, val label: String, val categoryIds: List<String>)
 
+    // Abas com os nomes da faixa do Word mobile (fotos de Fernando).
+    // Mapeamento das categorias internas (nenhum comando removido):
+    // Página Inicial = texto + parágrafo; Inserir = inserir + blocos
+    // (callouts/quadros entram no texto); Desenhar = conexões (notas,
+    // modelos e consultas visuais); Layout = markdown (estrutura do
+    // documento); Revisão = revisão; Exibir = referências (citações e
+    // modelos). Cada categoria interna aparece exatamente uma vez.
     val wordTabs: List<WordTab> = listOf(
         WordTab("inicio", "Página Inicial", listOf("texto", "paragrafo")),
-        WordTab("inserir", "Inserir", listOf("inserir")),
-        WordTab("blocos", "Blocos prontos", listOf("blocos")),
-        WordTab("conexoes", "Links e notas", listOf("conexoes")),
-        WordTab("documentos", "Documentos e citações", listOf("markdown", "referencias")),
-        WordTab("revisao", "Revisão e ajuda", listOf("revisao")),
+        WordTab("inserir", "Inserir", listOf("inserir", "blocos")),
+        WordTab("desenhar", "Desenhar", listOf("conexoes")),
+        WordTab("layout", "Layout", listOf("markdown")),
+        WordTab("revisao", "Revisão", listOf("revisao")),
+        WordTab("exibir", "Exibir", listOf("referencias")),
     )
 
     fun wordTabForCategory(categoryId: String): WordTab =
