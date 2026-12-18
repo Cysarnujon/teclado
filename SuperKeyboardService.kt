@@ -4505,6 +4505,7 @@ class SuperKeyboardService : InputMethodService() {
                     "H1 (# )" to { commitText("# ") },
                     "H2 (## )" to { commitText("## ") },
                     "H3 (### )" to { commitText("### ") },
+                    "H4 (#### )" to { commitText("#### ") },
                     "`Código Inline`" to { transformSel { "`$it`" } },
                     "```Bloco Código" to { commitText("```javascript\n// código\n```\n") }
                 )),
@@ -4548,6 +4549,7 @@ class SuperKeyboardService : InputMethodService() {
                 "Título 1" to { applyParagraphCommand("heading", "26") { applyMarkdownHeading(1) } },
                 "Título 2" to { applyParagraphCommand("heading", "21") { applyMarkdownHeading(2) } },
                 "Título 3" to { applyParagraphCommand("heading", "18") { applyMarkdownHeading(3) } },
+                "Título 4" to { applyParagraphCommand("heading", "16") { applyMarkdownHeading(4) } },
                 "Texto normal" to { applyParagraphCommand("clear") { applyMarkdownHeading(0) } }
             )),
             ToolGroup("Estrutura e separação ▾", listOf(
@@ -4555,6 +4557,15 @@ class SuperKeyboardService : InputMethodService() {
             ))
         )),
         FuncTab("blocos", "Blocos", emptyList(), listOf(
+            // Blocos do menu do Notion que faltavam (fotos de Fernando).
+            // Modelos de texto estruturados: funcionam hoje como
+            // Markdown/HTML e os comentários <!-- nexus:... --> marcam o
+            // tipo do bloco para o app de anotação dele interpretar depois.
+            ToolGroup("Blocos básicos ▾", listOf(
+                "Título 4" to { commitText("#### ") },
+                "Página" to { commitText("<!-- nexus:pagina -->\n[[Nova página]]\n") },
+                "Link para a página" to { commitText("[[Página]] ") }
+            )),
             ToolGroup("Estrutura de blocos ▾", listOf(
                 "— Divisor" to { commitText("\n────────────────────────\n") },
                 "▶ Seção / Toggle" to { commitText("<details>\n<summary>Título</summary>\nConteúdo...\n</details>\n") },
@@ -4567,6 +4578,33 @@ class SuperKeyboardService : InputMethodService() {
                 "🗂 Kanban" to { commitText("🔴 A Fazer:\n- [ ] Tarefa 1\n\n🟡 Fazendo:\n- [/] Tarefa 2\n\n🟢 Feito:\n- [x] Tarefa 3\n") },
                 "📅 Calendário" to { commitText("📅 Dom | Seg | Ter | Qua | Qui | Sex | Sáb\n") },
                 "⏳ Timeline" to { commitText("⏳ [████ Fase 1 ████] → [████ Fase 2 ████]\n") }
+            )),
+            ToolGroup("Base de dados ▾", listOf(
+                "Base de dados" to { commitText("<!-- nexus:base-de-dados -->\n| Nome | Status | Data |\n| :--- | :--- | :--- |\n| Item 1 | A fazer |  |\n| Item 2 | Fazendo |  |\n| Item 3 | Feito |  |\n") },
+                "Visualização em tabela" to { commitText("<!-- nexus:visualizacao tipo=\"tabela\" -->\n| Nome | Status |\n| :--- | :--- |\n| Item 1 | A fazer |\n| Item 2 | Feito |\n") },
+                "Visualização em quadro" to { commitText("<!-- nexus:visualizacao tipo=\"quadro\" -->\n🔴 A Fazer:\n- [ ] Item 1\n\n🟡 Fazendo:\n- [/] Item 2\n\n🟢 Feito:\n- [x] Item 3\n") },
+                "Visualização em galeria" to { commitText("<!-- nexus:visualizacao tipo=\"galeria\" -->\n| 🖼 Cartão 1 | 🖼 Cartão 2 |\n| :--- | :--- |\n| Descrição | Descrição |\n") },
+                "Visualização em lista" to { commitText("<!-- nexus:visualizacao tipo=\"lista\" -->\n- **Item 1** · A fazer\n- **Item 2** · Fazendo\n- **Item 3** · Feito\n") },
+                "Visualização em calendário" to { commitText("<!-- nexus:visualizacao tipo=\"calendario\" -->\n📅 Dom | Seg | Ter | Qua | Qui | Sex | Sáb\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n|  |  |  |  |  |  |  |\n") },
+                "Visualização em linha do tempo" to { commitText("<!-- nexus:visualizacao tipo=\"linha-do-tempo\" -->\n⏳ [████ Fase 1 ████] → [████ Fase 2 ████] → [████ Fase 3 ████]\n") },
+                "Visualização em mapa" to { commitText("<!-- nexus:visualizacao tipo=\"mapa\" -->\n📍 Local 1 — endereço\n📍 Local 2 — endereço\n") },
+                "Visualização vinculada" to { commitText("<!-- nexus:visualizacao-vinculada fonte=\"Base de dados\" -->\n```dataview\nTABLE status, data FROM [[Base de dados]]\n```\n") },
+                "Gráfico de barras" to { commitText("<!-- nexus:grafico tipo=\"barras\" -->\n```mermaid\nxychart-beta\n  title \"Gráfico de barras\"\n  x-axis [Item 1, Item 2, Item 3]\n  bar [10, 20, 15]\n```\n") },
+                "Gráfico de barras horizontais" to { commitText("<!-- nexus:grafico tipo=\"barras-horizontais\" -->\nItem 1 ██████████ 10\nItem 2 ████████████████████ 20\nItem 3 ███████████████ 15\n") },
+                "Gráfico de linhas" to { commitText("<!-- nexus:grafico tipo=\"linhas\" -->\n```mermaid\nxychart-beta\n  title \"Gráfico de linhas\"\n  x-axis [Jan, Fev, Mar]\n  line [10, 20, 15]\n```\n") },
+                "Gráfico de rosca" to { commitText("<!-- nexus:grafico tipo=\"rosca\" -->\n```mermaid\npie title Gráfico de rosca\n  \"Parte 1\" : 40\n  \"Parte 2\" : 35\n  \"Parte 3\" : 25\n```\n") },
+                "Gráfico de número" to { commitText("<!-- nexus:grafico tipo=\"numero\" -->\n# 0\n**Total**\n") }
+            )),
+            ToolGroup("Blocos avançados ▾", listOf(
+                "Índice" to { commitText("## Índice\n- [[#Seção 1]]\n- [[#Seção 2]]\n- [[#Seção 3]]\n") },
+                "Botão" to { commitText("<!-- nexus:botao acao=\"\" -->\n[**Botão**](#)\n") },
+                "Trilha" to { commitText("Início / Seção / Página\n") },
+                "Guias" to { commitText("<!-- nexus:guias -->\n**Guia 1** | Guia 2 | Guia 3\n\nConteúdo da guia 1...\n") },
+                "Bloco sincronizado" to { commitText("<!-- nexus:bloco-sincronizado id=\"sync-" + UUID.randomUUID().toString().take(6) + "\" -->\nConteúdo sincronizado...\n<!-- /nexus:bloco-sincronizado -->\n") },
+                "Título alternante 1" to { commitText("<details>\n<summary><h1>Título</h1></summary>\nConteúdo...\n</details>\n") },
+                "Título alternante 2" to { commitText("<details>\n<summary><h2>Título</h2></summary>\nConteúdo...\n</details>\n") },
+                "Título alternante 3" to { commitText("<details>\n<summary><h3>Título</h3></summary>\nConteúdo...\n</details>\n") },
+                "Anotador" to { commitText("> [!note]+ Anotação — " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date()) + "\n> \n") }
             ))
         )),
         FuncTab("revisao", "Revisão", emptyList(), listOf(
@@ -4679,6 +4717,7 @@ class SuperKeyboardService : InputMethodService() {
                 "H1 · Muito grande" to { applyMarkdownHeading(1) },
                 "H2 · Grande" to { applyMarkdownHeading(2) },
                 "H3 · Médio" to { applyMarkdownHeading(3) },
+                "H4 · Pequeno" to { applyMarkdownHeading(4) },
                 "Texto normal" to { applyMarkdownHeading(0) },
                 "Negrito **texto**" to { transformSel { "**$it**" } },
                 "Itálico *texto*" to { transformSel { "*$it*" } },

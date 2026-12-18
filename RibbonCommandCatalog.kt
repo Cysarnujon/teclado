@@ -34,6 +34,28 @@ internal object RibbonCommandCatalog {
         return when {
             raw in setOf("Ω", "©", "®", "™", "€", "±", "≠", "≤", "≥", "≈", "∞", "→", "←", "★", "✓", "✖") -> "symbol"
             v == "todos os comandos" -> "all"
+            // Blocos do menu do Notion (base de dados, gráficos, avançados).
+            v.contains("titulo alternante") -> "toggle_heading"
+            v == "pagina" -> "page_doc"
+            v.contains("link para a pagina") -> "link"
+            v.contains("base de dados") -> "database"
+            v.contains("visualizacao vinculada") -> "view_linked"
+            v.contains("visualizacao em quadro") -> "view_board"
+            v.contains("visualizacao em galeria") -> "view_gallery"
+            v.contains("visualizacao em lista") -> "view_list"
+            v.contains("visualizacao em mapa") -> "view_map"
+            v.contains("linha do tempo") -> "timeline"
+            v.contains("grafico de barras horizontais") -> "chart_bar_h"
+            v.contains("grafico de barras") -> "chart_bar_v"
+            v.contains("grafico de linhas") -> "chart_line"
+            v.contains("grafico de rosca") -> "chart_donut"
+            v.contains("grafico de numero") -> "chart_number"
+            v == "indice" -> "toc"
+            v == "botao" -> "button"
+            v == "trilha" -> "breadcrumb"
+            v == "guias" -> "tabs"
+            v.contains("bloco sincronizado") -> "synced_block"
+            v == "anotador" -> "annotator"
             v.contains("mover linha para cima") -> "move_line_up"
             v.contains("mover linha para baixo") -> "move_line_down"
             v.contains("primeira maiuscula") || v.contains("capitalizar") -> "title_case"
@@ -256,6 +278,24 @@ internal object RibbonCommandCatalog {
         "add" to (0x100040 to 0x10003F), // add_24_regular / add_24_filled
         "next" to (0x1011ED to 0x1011EC), // chevron_right_24_regular / chevron_right_24_filled
         "palette" to (0x10157A to 0x101579), // color_24_regular / color_24_filled
+        "page_doc" to (0x101BA1 to 0x101BA0), // document_add_24_regular / document_add_24_filled
+        "view_board" to (0x1008AE to 0x1008AD), // board_24_regular / board_24_filled
+        "view_gallery" to (0x102650 to 0x10264F), // grid_24_regular / grid_24_filled
+        "view_list" to (0x102DA6 to 0x102DA5), // list_bar_24_regular / list_bar_24_filled
+        "view_map" to (0x10303C to 0x10303B), // map_24_regular / map_24_filled
+        "view_linked" to (0x101959 to 0x101958), // database_link_24_regular / database_link_24_filled
+        "chart_bar_v" to (0x101889 to 0x101888), // data_bar_vertical_24_regular / data_bar_vertical_24_filled
+        "chart_bar_h" to (0x101881 to 0x101880), // data_bar_horizontal_24_regular / data_bar_horizontal_24_filled
+        "chart_line" to (0x1018C7 to 0x1018C6), // data_line_24_regular / data_line_24_filled
+        "chart_donut" to (0x1018D2 to 0x1018D1), // data_pie_24_regular / data_pie_24_filled
+        "chart_number" to (0x1033A1 to 0x1033A0), // number_symbol_24_regular / number_symbol_24_filled
+        "toc" to (0x101BE3 to 0x101BE2), // document_bullet_list_24_regular / document_bullet_list_24_filled
+        "button" to (0x103D19 to 0x103D18), // rectangle_landscape_24_regular / rectangle_landscape_24_filled
+        "breadcrumb" to (0x102820 to 0x10281F), // home_24_regular / home_24_filled
+        "tabs" to (0x1046D4 to 0x1046D3), // tab_24_regular / tab_24_filled
+        "synced_block" to (0x10060F to 0x10060E), // arrow_sync_24_regular / arrow_sync_24_filled
+        "toggle_heading" to (0x104F2A to 0x104F29), // toggle_left_24_regular / toggle_left_24_filled
+        "annotator" to (0x1035A8 to 0x1035A7), // pen_24_regular / pen_24_filled
     )
 
     /** Code point Fluent do kind (regular ou filled se ativo); null sem ícone. */

@@ -278,8 +278,25 @@ class KeyboardLayoutRowsCatalogTest {
         // Sem ícone mapeado: null, e a tela mantém o visual atual.
         assertEquals(null, RibbonCommandCatalog.fluentIconCode("unknown"))
         assertEquals(null, RibbonCommandCatalog.fluentIconCode("kind-que-nao-existe"))
-        // Cobertura: todos os kinds de iconKind menos "unknown" (102).
-        assertEquals(102, RibbonCommandCatalog.fluentIconKindCount)
+        // Cobertura: todos os kinds de iconKind menos "unknown" (120).
+        assertEquals(120, RibbonCommandCatalog.fluentIconKindCount)
+        // Blocos do Notion: todo rótulo novo resolve para um ícone Fluent.
+        for (label in listOf(
+            "Título 4", "Página", "Link para a página", "Base de dados",
+            "Visualização em tabela", "Visualização em quadro",
+            "Visualização em galeria", "Visualização em lista",
+            "Visualização em calendário", "Visualização em linha do tempo",
+            "Visualização em mapa", "Visualização vinculada",
+            "Gráfico de barras", "Gráfico de barras horizontais",
+            "Gráfico de linhas", "Gráfico de rosca", "Gráfico de número",
+            "Índice", "Botão", "Trilha", "Guias", "Bloco sincronizado",
+            "Título alternante 1", "Título alternante 2",
+            "Título alternante 3", "Anotador"
+        )) {
+            val kind = RibbonCommandCatalog.iconKind(label)
+            assertTrue(label, kind != "unknown")
+            assertTrue(label, RibbonCommandCatalog.fluentIconCode(kind) != null)
+        }
     }
 
     @Test(expected = IllegalArgumentException::class)
