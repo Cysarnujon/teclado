@@ -2220,6 +2220,20 @@ class SuperKeyboardService : InputMethodService() {
                 UnexpectedGestureEngine.encodeLongPressOverrides(longPressShortcutOverrides)
             ).commit()
 
+    private var cachedIconTypeface: android.graphics.Typeface? = null
+    private var iconTypefaceTried = false
+
+    /** Fonte de ícones Bootstrap embutida no APK (assets/fonts). */
+    private fun iconTypeface(): android.graphics.Typeface? {
+        if (!iconTypefaceTried) {
+            iconTypefaceTried = true
+            cachedIconTypeface = runCatching {
+                android.graphics.Typeface.createFromAsset(assets, "fonts/Fonte Bootstrap Icons.ttf")
+            }.getOrNull()
+        }
+        return cachedIconTypeface
+    }
+
     private fun renderEmojiKeyboard() {
         keysContainer.removeAllViews()
         // A biblioteca acompanha o tema atualmente selecionado no teclado.
@@ -2393,6 +2407,7 @@ class SuperKeyboardService : InputMethodService() {
         val collections = linkedMapOf(
             "Emojis" to emojiCategories,
             "Símbolos" to symbolCategories,
+            "Ícones" to linkedMapOf("Bootstrap" to ""),
             "Elementos" to elementCategories,
             "Kaomojis" to kaomojiCategories,
             "Textos" to textCategories,
@@ -2418,6 +2433,12 @@ class SuperKeyboardService : InputMethodService() {
             "★ Favoritos" -> favoriteCharacters.toList()
             "Unicode" -> emptyList()
             "Símbolos" -> if (isUnicodeCategory) unicodeMatches.map { it.value } else activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
+            "Ícones" -> {
+                val start = unicodePageIndex * 200
+                KeyboardCharacterCatalog.bootstrapIconNames.indices
+                    .drop(start).take(200)
+                    .map { String(Character.toChars(KeyboardCharacterCatalog.BOOTSTRAP_ICON_START + it)) }
+            }
             else -> activeCategory.split(Regex("\\s+")).filter { it.isNotBlank() }
         }
 
@@ -2454,6 +2475,7 @@ class SuperKeyboardService : InputMethodService() {
                 "★ Favoritos" -> "★ Favoritos"
                 "Emojis" -> "Emojis"
                 "Símbolos" -> "▦ Símbolos"
+                "Ícones" -> "✦ Ícones"
                 "Elementos" -> "◆ Elementos"
                 "Vetores" -> "➤ Vetores"
                 "GIFs" -> "🎞 GIFs"
@@ -3022,6 +3044,29 @@ class SuperKeyboardService : InputMethodService() {
             return
         }
 
+        if (characterCollection == "Ícones") {
+            val totalPages = (KeyboardCharacterCatalog.bootstrapIconNames.size + 199) / 200
+            val pageRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(3), dp(2), dp(3), dp(2))
+            }
+            pageRow.addView(compactLibraryTab("‹ Anterior", false) {
+                if (unicodePageIndex > 0) { unicodePageIndex--; renderKeyboardKeys() }
+            })
+            pageRow.addView(TextView(this).apply {
+                text = "Bootstrap · página ${unicodePageIndex + 1}/$totalPages · " +
+                    "${KeyboardCharacterCatalog.bootstrapIconNames.size} ícones"
+                textSize = 11f
+                setTextColor(panelMutedTextColor)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            pageRow.addView(compactLibraryTab("Próxima ›", false) {
+                if (unicodePageIndex < totalPages - 1) { unicodePageIndex++; renderKeyboardKeys() }
+            })
+            keysContainer.addView(pageRow)
+        }
         val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = true }
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(5), dp(2), dp(5)) }
         if (chars.isEmpty()) {
@@ -3050,6 +3095,13 @@ class SuperKeyboardService : InputMethodService() {
                     else "U+${entry.hex}, ${entry.block}"
                 )
             }
+        } else if (characterCollection == "Ícones") {
+            val start = unicodePageIndex * 200
+            chars.mapIndexed { offset, symbol ->
+                val name = KeyboardCharacterCatalog.bootstrapIconNames
+                    .getOrNull(start + offset).orEmpty()
+                Triple(symbol, symbol, "Ícone $name")
+            }
         } else {
             chars.map { Triple(it, it, it) }
         }
@@ -3062,6 +3114,9 @@ class SuperKeyboardService : InputMethodService() {
                     contentDescription = description
                     minimumWidth = 0; minWidth = 0; minimumHeight = 0; minHeight = 0
                     setPadding(0, 0, 0, 0); setTextColor(panelTextColor)
+                    if (characterCollection == "Ícones") {
+                        iconTypeface()?.let { typeface = it }
+                    }
                     background = GradientDrawable().apply { setColor(Color.parseColor(panelPalette.second)); cornerRadius = dp(6).toFloat() }
                     layoutParams = LinearLayout.LayoutParams(0, dp(43), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
                     setOnClickListener {
