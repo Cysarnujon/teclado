@@ -9100,13 +9100,23 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     /** Ícone Fluent + texto (nome do comando), com a fonte só no ícone. */
-    private fun fluentIconText(glyph: String, rest: String): CharSequence {
+    private fun fluentIconText(
+        glyph: String,
+        rest: String,
+        iconScale: Float = 1f
+    ): CharSequence {
         val face = iconTypeface("Fluent") ?: return rest
         return SpannableString(glyph + rest).apply {
             setSpan(
                 FluentTypefaceSpan(face), 0, glyph.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
+            if (iconScale != 1f) {
+                setSpan(
+                    android.text.style.RelativeSizeSpan(iconScale),
+                    0, glyph.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
         }
     }
 
@@ -12405,14 +12415,14 @@ class SuperKeyboardService : InputMethodService() {
                     wheelPaint.typeface = if (isFluentIcon) fluentFace else VisualType.medium()
                     // Roda maior = ícone/nome maiores (escala pelo raio,
                     // com teto p/ não estourar a fatia).
-                    val labelScale = (radius / dp(150).toFloat()).coerceIn(1f, 1.6f)
+                    val labelScale = (radius / dp(140).toFloat()).coerceIn(1f, 2f)
                     wheelPaint.textSize = TypedValue.applyDimension(
                         TypedValue.COMPLEX_UNIT_SP,
                         when {
-                            isFluentIcon -> 16f
-                            display.length <= 2 -> 13f
-                            display.length <= 4 -> 11f
-                            else -> 9f
+                            isFluentIcon -> 20f
+                            display.length <= 2 -> 14f
+                            display.length <= 4 -> 12f
+                            else -> 10f
                         } * labelScale,
                         resources.displayMetrics
                     )
@@ -12429,7 +12439,7 @@ class SuperKeyboardService : InputMethodService() {
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_SP,
-                    12f * (radius / dp(150).toFloat()).coerceIn(1f, 1.6f),
+                    13f * (radius / dp(140).toFloat()).coerceIn(1f, 2f),
                     resources.displayMetrics
                 )
                 val metrics = wheelPaint.fontMetrics
@@ -12447,9 +12457,10 @@ class SuperKeyboardService : InputMethodService() {
         val metrics = resources.displayMetrics
         val anchorScreen = IntArray(2)
         anchor.getLocationOnScreen(anchorScreen)
-        // Roda maior e fixa: ocupa do início da barra horizontal (topo da
-        // toolsScroll) até os botões do Android, centrada no meio do
-        // teclado — sempre no mesmo lugar, qualquer que seja a tecla.
+        // Roda o maior possível e fixa: do início da barra horizontal
+        // (topo da toolsScroll) até os botões do Android, encostada embaixo
+        // (um pouco mais pra baixo no espaço) — sempre no mesmo lugar,
+        // qualquer que seja a tecla.
         fun wheelSystemBarHeight(name: String): Int {
             val id = resources.getIdentifier(name, "dimen", "android")
             return if (id > 0) resources.getDimensionPixelSize(id) else 0
@@ -12468,7 +12479,7 @@ class SuperKeyboardService : InputMethodService() {
             areaBottomPx = areaBottom,
             screenWidthPx = metrics.widthPixels,
             minDiameterPx = dp(168),
-            marginPx = dp(4)
+            marginPx = dp(1)
         )
         if (placement == null) {
             // Não coube legível: volta p/ a barra em vez de não mostrar nada.
@@ -12680,7 +12691,8 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     /**
-     * Grade em tela inteira (10 × 16 = 160 casas), respeitando a barra de
+     * Grade em tela inteira (9 colunas × 18 linhas = 160 casas + 2 espaços
+     * invisíveis no fim p/ alinhar), respeitando a barra de
      * status e os botões de navegação do Android. Segurar abre; a escolha é
      * tocando na casa. Conteúdo: atalhos da tecla, comandos da Faixa e
      * caracteres favoritos/mais usados, nessa ordem.
@@ -12775,10 +12787,10 @@ class SuperKeyboardService : InputMethodService() {
         val gridNavBar = gridSystemBarHeight("navigation_bar_height")
         val gridPopupHeight = (gridMetrics.heightPixels - gridStatusBar - gridNavBar)
             .coerceAtLeast(dp(200))
-        // Casas maiores (altura confortável pro dedo, ícone + nome em 2
-        // linhas): altura fixa por linha e a grade rola pra caber tudo,
-        // em vez de espremer as 16 linhas na altura da tela.
-        val gridRowHeight = dp(64)
+        // Casas maiores (9 colunas = casas mais largas; altura confortável
+        // pro dedo, ícone + nome em 2 linhas): altura fixa por linha e a
+        // grade rola pra caber tudo, em vez de espremer na altura da tela.
+        val gridRowHeight = dp(68)
         val gridRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
@@ -12786,10 +12798,13 @@ class SuperKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        for (rowIndex in 0 until 16) {
+        for (rowIndex in 0 until 18) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (colIndex in 0 until 10) {
-                val value = cells[rowIndex * 10 + colIndex]
+            for (colIndex in 0 until 9) {
+                // Índice da casa continua 0..159 (overrides intactos); só a
+                // distribuição visual muda. Última linha: 7 casas + 2 espaços.
+                val cellIndex = rowIndex * 9 + colIndex
+                val value = cells.getOrNull(cellIndex)
                 // Comando: ícone Fluent + nome (fallback glifo curto + nome);
                 // texto do dono/casa editada continua exatamente como está.
                 var gridContentDescription: String? = null
@@ -12804,8 +12819,8 @@ class SuperKeyboardService : InputMethodService() {
                             else fluentCommandGlyph(rawLabel)
                         when {
                             fluentGlyph != null && label.isNotBlank() ->
-                                fluentIconText(fluentGlyph, "\n" + label)
-                            fluentGlyph != null -> fluentIconText(fluentGlyph, "")
+                                fluentIconText(fluentGlyph, "\n" + label, iconScale = 1.8f)
+                            fluentGlyph != null -> fluentIconText(fluentGlyph, "", iconScale = 1.8f)
                             label.isBlank() -> glyphsById[resolved.id] ?: "•"
                             else -> "${glyphsById[resolved.id] ?: "•"}\n$label"
                         }
@@ -12816,7 +12831,7 @@ class SuperKeyboardService : InputMethodService() {
                 row.addView(Button(this).apply {
                     text = display ?: ""
                     isAllCaps = false
-                    textSize = if ((display?.length ?: 0) > 4) 10f else 16f
+                    textSize = if ((display?.length ?: 0) > 4) 11f else 18f
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
@@ -12824,7 +12839,11 @@ class SuperKeyboardService : InputMethodService() {
                     setPadding(dp(1), dp(1), dp(1), dp(1))
                     setTextColor(ink)
                     isEnabled = value != null
-                    alpha = if (value == null) 0.35f else 1f
+                    alpha = when {
+                        cellIndex >= 160 -> 0f
+                        value == null -> 0.35f
+                        else -> 1f
+                    }
                     contentDescription = gridContentDescription ?: display?.toString()
                     // Contraste maior ao pressionar: fundo de destaque.
                     background = StateListDrawable().apply {
@@ -12944,8 +12963,8 @@ class SuperKeyboardService : InputMethodService() {
                             else fluentCommandGlyph(rawLabel)
                         when {
                             fluentGlyph != null && commandLabel.isNotBlank() ->
-                                fluentIconText(fluentGlyph, " " + commandLabel)
-                            fluentGlyph != null -> fluentIconText(fluentGlyph, "")
+                                fluentIconText(fluentGlyph, " " + commandLabel, iconScale = 1.25f)
+                            fluentGlyph != null -> fluentIconText(fluentGlyph, "", iconScale = 1.25f)
                             commandLabel.isBlank() -> assignableGlyphs[resolvedItem.id] ?: "•"
                             else -> "${assignableGlyphs[resolvedItem.id] ?: "•"} $commandLabel"
                         }
