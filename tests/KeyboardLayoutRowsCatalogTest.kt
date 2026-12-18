@@ -242,16 +242,20 @@ class KeyboardLayoutRowsCatalogTest {
     @Test
     fun wordTabsMapToExistingInternalCategoriesWithoutInventedTabs() {
         assertEquals(
-            listOf("Página Inicial", "Inserir", "Blocos prontos", "Links e notas", "Documentos e citações", "Revisão e ajuda"),
+            listOf("Página Inicial", "Inserir", "Desenhar", "Layout", "Revisão", "Exibir"),
             RibbonCommandCatalog.wordTabs.map { it.label }
         )
         assertEquals(listOf("texto", "paragrafo"), RibbonCommandCatalog.wordTabs[0].categoryIds)
-        assertEquals(listOf("markdown", "referencias"), RibbonCommandCatalog.wordTabs[4].categoryIds)
+        assertEquals(listOf("inserir", "blocos"), RibbonCommandCatalog.wordTabs[1].categoryIds)
+        assertEquals(listOf("referencias"), RibbonCommandCatalog.wordTabs[5].categoryIds)
         assertEquals("inicio", RibbonCommandCatalog.wordTabForCategory("paragrafo").id)
-        assertEquals("documentos", RibbonCommandCatalog.wordTabForCategory("referencias").id)
+        assertEquals("exibir", RibbonCommandCatalog.wordTabForCategory("referencias").id)
         assertEquals("Página Inicial", RibbonCommandCatalog.wordTabLabel("texto"))
-        // Sem abas fictícias do Word: nada de Desenhar/Layout/Exibir.
-        assertEquals(false, RibbonCommandCatalog.wordTabs.any { it.label in listOf("Desenhar", "Layout", "Exibir") })
+        // Cada categoria interna aparece exatamente uma vez nas abas.
+        assertEquals(
+            listOf("texto", "paragrafo", "inserir", "blocos", "conexoes", "markdown", "revisao", "referencias").sorted(),
+            RibbonCommandCatalog.wordTabs.flatMap { it.categoryIds }.sorted()
+        )
     }
 
     @Test
