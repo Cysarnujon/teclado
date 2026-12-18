@@ -2260,11 +2260,22 @@ class SuperKeyboardService : InputMethodService() {
         // As barras funcionais externas são ocultadas enquanto o painel de caracteres está aberto.
         tabsScroll.visibility = View.GONE
         toolsScroll.visibility = View.GONE
+        if (::ctxScroll.isInitialized) ctxScroll.visibility = View.GONE
         if (::candidateScroll.isInitialized) candidateScroll.visibility = View.GONE
+        // Painel em tela inteira útil: desconta barra de status e navegação
+        // do Android, para ver muitas fileiras de caracteres de uma vez.
+        fun systemBarHeight(name: String): Int {
+            val id = resources.getIdentifier(name, "dimen", "android")
+            return if (id > 0) resources.getDimensionPixelSize(id) else 0
+        }
+        val panelHeight = (resources.displayMetrics.heightPixels -
+            systemBarHeight("status_bar_height") -
+            systemBarHeight("navigation_bar_height"))
+            .coerceAtLeast(dp(keyHeight * 5 + 64))
         keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
-            height = dp(keyHeight * 5 + 64)
+            height = panelHeight
             weight = 0f
         }
         // Barra fixa do painel: ABC, espaço, apagar (segurar repete) e enter,
@@ -2276,6 +2287,7 @@ class SuperKeyboardService : InputMethodService() {
             symbolCategorySearchOpen = false
             tabsScroll.visibility = View.VISIBLE
             toolsScroll.visibility = View.VISIBLE
+            if (::ctxScroll.isInitialized) ctxScroll.visibility = View.VISIBLE
             keysContainer.layoutParams = (keysContainer.layoutParams as? LinearLayout.LayoutParams
                 ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
