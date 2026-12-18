@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var rootLayout: LinearLayout
     private lateinit var topBar: LinearLayout
+    private lateinit var testField: WordRichEditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +92,16 @@ class MainActivity : AppCompatActivity() {
             imm.showInputMethodPicker()
         })
 
+        // Controle de TV também na página inicial (além dos Ajustes do
+        // teclado, abaixo de Modo Oficina). O controle vive no painel
+        // do IME: gravamos o pedido, avisamos o serviço por broadcast
+        // e focamos o campo de teste pra abrir o teclado já nele. Se
+        // este teclado ainda não for o atual, abrimos o seletor — o
+        // pedido vale por 5 minutos e abre ao tocar no campo de teste.
+        body.addView(makeActionBtn("📺 Controle de TV (Philips / Android TV)", "#7C2D12") {
+            openTvRemote()
+        })
+
         body.addView(makeActionBtn("3. Abrir Conversor Universal de Arquivos (⇄)", "#1E3A5F") {
             startActivity(Intent(this, ConverterActivity::class.java))
         })
@@ -102,7 +113,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
         })
 
-        body.addView(WordRichEditText(this).apply {
+        testField = WordRichEditText(this).apply {
             hint = "Toque aqui para digitar e testar..."
             setHintTextColor(Color.parseColor("#52525B"))
             setTextColor(Color.WHITE)
@@ -113,7 +124,8 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
-        })
+        }
+        body.addView(testField)
 
         scroll.addView(body)
         rootLayout.addView(scroll)
@@ -127,6 +139,33 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         ViewCompat.requestApplyInsets(rootLayout)
+    }
+
+    private fun openTvRemote() {
+        getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
+            .edit()
+            .putLong("tv_open_requested_at", System.currentTimeMillis())
+            .apply()
+        // Se o teclado já estiver aberto, o serviço abre o controle na
+        // hora; senão, o pedido nas prefs abre ao iniciar a entrada.
+        sendBroadcast(
+            Intent("com.meueditor.app.OPEN_TV_REMOTE").setPackage(packageName)
+        )
+        val currentIme = Settings.Secure.getString(
+            contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD
+        ).orEmpty()
+        if (!currentIme.startsWith(packageName)) {
+            statusText.text =
+                "📺 Selecione o Teclado Barra Pro como teclado atual e toque " +
+                    "no campo de teste: o Controle de TV abre sozinho."
+            statusText.setTextColor(Color.parseColor("#FACC15"))
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showInputMethodPicker()
+            return
+        }
+        testField.requestFocus()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.showSoftInput(testField, InputMethodManager.SHOW_IMPLICIT)
     }
 
     override fun onResume() {

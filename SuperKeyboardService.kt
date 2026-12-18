@@ -183,6 +183,18 @@ class SuperKeyboardService : InputMethodService() {
             if (spoken.isNotBlank()) { commitTypedText(spoken); commitText(" "); updateSuggestions() }
         }
     }
+    // Página inicial do app (MainActivity) pede pra abrir o controle de
+    // TV: o controle vive neste painel do IME, então ela manda este
+    // broadcast (e grava um pedido com horário nas prefs, caso o IME
+    // ainda vá abrir) e foca o campo de teste pra mostrar o teclado.
+    private val tvOpenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (::dropdownPanel.isInitialized && inputRootView != null) {
+                tvPrefs().edit().remove("tv_open_requested_at").apply()
+                inputRootView?.post { showTvRemotePanel() }
+            }
+        }
+    }
     private val clipboardListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { captureClipboardText() }
 
     private var activeTabId = "texto"
@@ -211,8 +223,11 @@ class SuperKeyboardService : InputMethodService() {
     private var tvUiConnected = false
     private var tvMenuOpen = false
     private var tvNumericPadOpen = false
+    // Mini teclado de texto pra TV aberto por cima da área do direcional
+    // (botão de teclado na fileira de mídia, entre pause e play).
+    private var tvTextPadOpen = false
     private var tvFooterStatusView: TextView? = null
-    // Texto pra TV digitado no mini teclado da configuração do controle
+    // Texto pra TV digitado no mini teclado sobre o direcional
     // (o painel ocupa o IME, então EditText não abre teclado nenhum).
     private var tvTextDraft = ""
     private var tvTextShift = false
@@ -504,12 +519,14 @@ class SuperKeyboardService : InputMethodService() {
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         androidx.core.content.ContextCompat.registerReceiver(this, voiceReceiver, IntentFilter("com.meueditor.app.VOICE_TEXT"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         androidx.core.content.ContextCompat.registerReceiver(this, workshopConfigReceiver, IntentFilter(WorkshopBackupActivity.ACTION_CONFIG_RESTORED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        androidx.core.content.ContextCompat.registerReceiver(this, tvOpenReceiver, IntentFilter("com.meueditor.app.OPEN_TV_REMOTE"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(mediaAttachReceiver) }
         runCatching { unregisterReceiver(voiceReceiver) }
         runCatching { unregisterReceiver(workshopConfigReceiver) }
+        runCatching { unregisterReceiver(tvOpenReceiver) }
         spellCheckerSession?.close()
         spellCheckerSession = null
         tts?.shutdown()
@@ -1133,6 +1150,15 @@ class SuperKeyboardService : InputMethodService() {
         clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
         clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
         updateSuggestions()
+        // Pedido da página inicial pra abrir direto no controle de TV
+        // (válido por 5 minutos; consumido uma vez só).
+        val tvRequestedAt = tvPrefs().getLong("tv_open_requested_at", 0L)
+        if (tvRequestedAt > 0L &&
+            System.currentTimeMillis() - tvRequestedAt < 5 * 60 * 1000L
+        ) {
+            tvPrefs().edit().remove("tv_open_requested_at").apply()
+            inputRootView?.post { showTvRemotePanel() }
+        }
     }
 
     /** True quando o início de entrada é um EditText focado dentro do nosso painel. */
@@ -5767,7 +5793,10 @@ class SuperKeyboardService : InputMethodService() {
         if (keyCode == KeyEvent.KEYCODE_BACK && openDropdownTitle == "Controle de TV" &&
             dropdownPanel.visibility == View.VISIBLE
         ) {
-            if (tvMenuOpen) {
+            if (tvTextPadOpen && !tvMenuOpen) {
+                tvTextPadOpen = false
+                renderTvRemotePage()
+            } else if (tvMenuOpen) {
                 tvMenuOpen = false
                 renderTvRemotePage()
             } else {
@@ -6265,6 +6294,7 @@ class SuperKeyboardService : InputMethodService() {
         const val NEXT = 0x103285         // next_24_regular
         const val PLAY = 0x103A7E         // play_24_regular
         const val PAUSE = 0x10356A        // pause_24_regular
+        const val KEYBOARD = 0x102A26     // keyboard_24_filled
     }
 
     private fun tvText(
@@ -6304,11 +6334,10 @@ class SuperKeyboardService : InputMethodService() {
         }
 
     /**
-     * Configuração do controle (menu ☰): texto pra TV com mini teclado
-     * embutido, reconectar e esquecer/reparear. Fica fora do controle,
-     * que permanece limpo e inteiro na tela. O mini teclado é o caminho
-     * confiável num IME: o painel ocupa a janela do teclado e as teclas
-     * estão escondidas, então um EditText nunca abriria teclado.
+     * Configuração do controle (menu ☰): direcional botões/gestos,
+     * reconectar, esquecer/reparear e sair. O texto pra TV NÃO fica
+     * aqui: abre pelo botão de teclado na fileira de mídia, por cima
+     * da área do direcional (ver renderTvTextPad).
      */
     private fun renderTvConfig(page: LinearLayout, tvName: String, tvHost: String) {
         val ink = Color.WHITE
@@ -6326,70 +6355,6 @@ class SuperKeyboardService : InputMethodService() {
         panel.addView(tvText(
             "${tvName.ifBlank { "Philips TV" }} · $tvHost", 12f, muted
         ).apply { setPadding(0, dp(2), 0, dp(12)) })
-        // Campo de texto (exibição; quem digita é o mini teclado abaixo).
-        panel.addView(TextView(this).apply {
-            text = tvTextDraft.ifBlank { "Texto pra enviar pra TV (busca, login…)" }
-            setTextColor(if (tvTextDraft.isBlank()) muted else ink)
-            textSize = 16f
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable().apply {
-                setColor(btnBg)
-                cornerRadius = dp(12).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(dp(4), dp(4), dp(4), dp(8)) }
-        })
-        // Mini teclado embutido.
-        val rows = listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
-        rows.forEach { rowChars ->
-            panel.addView(tvRow(*rowChars.map { ch ->
-                val shown = if (tvTextShift) ch.uppercaseChar() else ch
-                tvButton(shown.toString(), heightDp = 48, textSp = 16f,
-                    color = ink, bg = btnBg) {
-                    tvTextDraft += shown
-                    renderTvRemotePage()
-                }
-            }.toTypedArray()))
-        }
-        panel.addView(tvRow(
-            tvButton(if (tvTextShift) "ABC" else "abc", heightDp = 48, textSp = 14f,
-                color = ink, bg = btnBg) {
-                tvTextShift = !tvTextShift
-                renderTvRemotePage()
-            },
-            tvButton("Espaço", weight = 2f, heightDp = 48, textSp = 14f,
-                color = ink, bg = btnBg) {
-                tvTextDraft += " "
-                renderTvRemotePage()
-            },
-            tvButton("Apagar", heightDp = 48, textSp = 14f, color = ink, bg = btnBg) {
-                if (tvTextDraft.isNotEmpty()) {
-                    tvTextDraft = tvTextDraft.dropLast(1)
-                    renderTvRemotePage()
-                }
-            },
-            tvButton("Limpar", heightDp = 48, textSp = 14f, color = ink, bg = btnBg) {
-                tvTextDraft = ""
-                renderTvRemotePage()
-            }
-        ))
-        panel.addView(tvRow(
-            tvButton("Enviar texto pra TV", heightDp = 52, textSp = 15f,
-                color = Color.parseColor("#7FD4FF"), bg = btnBg) {
-                when {
-                    tvTextDraft.isBlank() -> tvUpdateStatus("Digite o texto primeiro.")
-                    tvClient?.sendText(tvTextDraft) == true -> {
-                        tvUpdateStatus("Texto enviado.")
-                        tvTextDraft = ""
-                        tvMenuOpen = false
-                        renderTvRemotePage()
-                    }
-                    else -> tvUpdateStatus("Sem conexão com a TV. Toque em Reconectar.")
-                }
-            }
-        ))
         panel.addView(tvRow(
             tvButton("Reconectar", heightDp = 48, textSp = 14f, color = ink, bg = btnBg) {
                 connectTv(force = true)
@@ -6430,6 +6395,104 @@ class SuperKeyboardService : InputMethodService() {
             tvButton("Sair do controle", heightDp = 52, textSp = 15f,
                 color = ink, bg = btnBg) { closeDropdown() }
         ))
+    }
+
+    /**
+     * Mini teclado de texto pra TV, aberto pelo botão de teclado da
+     * fileira de mídia por cima da área do direcional (mesmo espaço,
+     * peso 252 — o controle continua inteiro sem rolar). É o caminho
+     * confiável num IME: o painel ocupa a janela do teclado e as
+     * teclas estão escondidas, então um EditText nunca abriria
+     * teclado. Enviar manda o texto e volta ao direcional; o
+     * rascunho fica preservado se fechar sem enviar.
+     */
+    private fun renderTvTextPad(
+        ink: Int, muted: Int, btnBg: Int,
+        sp: (Float) -> Float,
+        wRow: (Float, Array<Button>) -> LinearLayout
+    ): LinearLayout {
+        val pad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 252f
+            ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
+        }
+        // Campo de texto (exibição; quem digita é o mini teclado).
+        pad.addView(TextView(this).apply {
+            text = tvTextDraft.ifBlank { "Texto pra enviar pra TV (busca, login…)" }
+            setTextColor(if (tvTextDraft.isBlank()) muted else ink)
+            textSize = sp(15f)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = GradientDrawable().apply {
+                setColor(btnBg)
+                cornerRadius = dp(12).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.8f
+            ).apply { setMargins(dp(3), dp(2), dp(3), dp(4)) }
+        })
+        val rows = listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
+        rows.forEach { rowChars ->
+            pad.addView(wRow(1f, rowChars.map { ch ->
+                val shown = if (tvTextShift) ch.uppercaseChar() else ch
+                tvButton(shown.toString(), heightDp = 48, textSp = sp(16f),
+                    color = ink, bg = btnBg) {
+                    tvTextDraft += shown
+                    renderTvRemotePage()
+                }
+            }.toTypedArray()))
+        }
+        pad.addView(wRow(1f, arrayOf(
+            tvButton(if (tvTextShift) "ABC" else "abc", heightDp = 48,
+                textSp = sp(14f), color = ink, bg = btnBg) {
+                tvTextShift = !tvTextShift
+                renderTvRemotePage()
+            },
+            tvButton("Espaço", weight = 2f, heightDp = 48, textSp = sp(14f),
+                color = ink, bg = btnBg) {
+                tvTextDraft += " "
+                renderTvRemotePage()
+            },
+            tvButton("Apagar", heightDp = 48, textSp = sp(14f),
+                color = ink, bg = btnBg) {
+                if (tvTextDraft.isNotEmpty()) {
+                    tvTextDraft = tvTextDraft.dropLast(1)
+                    renderTvRemotePage()
+                }
+            },
+            tvButton("Limpar", heightDp = 48, textSp = sp(14f),
+                color = ink, bg = btnBg) {
+                tvTextDraft = ""
+                renderTvRemotePage()
+            }
+        )))
+        pad.addView(wRow(1f, arrayOf(
+            tvButton("Fechar", heightDp = 48, textSp = sp(14f),
+                color = ink, bg = btnBg) {
+                tvTextPadOpen = false
+                renderTvRemotePage()
+            },
+            tvButton("Enviar texto pra TV", weight = 2f, heightDp = 48,
+                textSp = sp(15f),
+                color = Color.parseColor("#7FD4FF"), bg = btnBg) {
+                when {
+                    tvTextDraft.isBlank() -> tvUpdateStatus("Digite o texto primeiro.")
+                    tvClient?.sendText(tvTextDraft) == true -> {
+                        tvTextDraft = ""
+                        tvTextPadOpen = false
+                        renderTvRemotePage()
+                        // Depois do redesenho, mostra a confirmação no rodapé.
+                        tvHandler.postDelayed({
+                            tvStatusText = ""
+                            tvUpdateStatus("Texto enviado.")
+                        }, 200)
+                    }
+                    else -> tvUpdateStatus("Sem conexão com a TV. Toque em Reconectar.")
+                }
+            }
+        )))
+        return pad
     }
 
     private fun renderTvRemoteLayout(page: LinearLayout, tvName: String, tvHost: String) {
@@ -6604,6 +6667,7 @@ class SuperKeyboardService : InputMethodService() {
             addView(tvButton("123", heightDp = sd(76), textSp = sp(17f), color = ink,
                 bg = btnBg, radiusDp = sd(38), description = "Teclado numérico") {
                 tvNumericPadOpen = !tvNumericPadOpen
+                if (tvNumericPadOpen) tvTextPadOpen = false
                 renderTvRemotePage()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(dp(sd(76)), dp(sd(76)))
@@ -6625,7 +6689,12 @@ class SuperKeyboardService : InputMethodService() {
             tvIconButton(TvIcons.HOME, "Home", bg = btnBg, textSp = sp(24f)) { tvKey(3) }
         ))
 
-        if (tvNumericPadOpen) {
+        if (tvTextPadOpen) {
+            // Mini teclado de texto por cima da área do direcional.
+            remote.addView(renderTvTextPad(ink, muted, btnBg, ::sp) { weight, buttons ->
+                wRow(weight, *buttons)
+            })
+        } else if (tvNumericPadOpen) {
             // Numérico ocupa o lugar do direcional (sem empurrar o resto).
             val pad = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -6655,10 +6724,21 @@ class SuperKeyboardService : InputMethodService() {
             ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
             remote.addView(dpad)
         }
-        // Mídia (retroceder/pause/play/avançar + anterior/próxima).
+        // Mídia (retroceder/pause/[teclado]/play/avançar + anterior/próxima).
+        // O botão de teclado, no meio entre pause e play, abre o mini
+        // teclado de texto pra TV por cima da área do direcional.
         remote.addView(wRow(46f,
             tvIconButton(TvIcons.REWIND, "Retroceder", bg = btnBg, textSp = sp(24f)) { tvKey(89) },
             tvIconButton(TvIcons.PAUSE, "Pause", bg = btnBg, textSp = sp(24f)) { tvKey(127) },
+            tvIconButton(
+                TvIcons.KEYBOARD, "Teclado de texto pra TV", bg = btnBg,
+                textSp = sp(24f),
+                color = if (tvTextPadOpen) Color.parseColor("#7FD4FF") else ink
+            ) {
+                tvTextPadOpen = !tvTextPadOpen
+                if (tvTextPadOpen) tvNumericPadOpen = false
+                renderTvRemotePage()
+            },
             tvIconButton(TvIcons.PLAY, "Play", bg = btnBg, textSp = sp(24f)) { tvKey(126) },
             tvIconButton(TvIcons.FAST_FORWARD, "Avançar", bg = btnBg, textSp = sp(24f)) { tvKey(90) }
         ))
@@ -6949,6 +7029,7 @@ class SuperKeyboardService : InputMethodService() {
         tvAwaitingCode = false
         tvMenuOpen = false
         tvNumericPadOpen = false
+        tvTextPadOpen = false
         tvPrefs().edit().remove("tv_host").remove("tv_name").apply()
         tvFound.clear()
         tvStatusText = ""
