@@ -654,6 +654,30 @@ object TvRemoteProtocol {
  * começar. Render nunca chama isto — só abrir o painel e o botão Reconectar.
  * Sem esta guarda, render→connect→render recursava até fechar o APK.
  */
+/**
+ * Coalescing de render do controle de TV: rajadas de callbacks da TV
+ * (conectado/volume/descoberta) pedem render, mas só o primeiro agenda;
+ * os demais são absorvidos até o render rodar. Sem isto, cada evento
+ * reconstruía o controle inteiro na main thread.
+ */
+class TvRenderCoalescer {
+    private var pending = false
+
+    /** true se quem chamou deve agendar o render agora. */
+    @Synchronized
+    fun request(): Boolean {
+        if (pending) return false
+        pending = true
+        return true
+    }
+
+    /** Chamado quando o render agendado começa a rodar. */
+    @Synchronized
+    fun onRenderStarted() {
+        pending = false
+    }
+}
+
 object TvConnectGuard {
     fun shouldConnect(
         hostBlank: Boolean,

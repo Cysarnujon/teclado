@@ -321,6 +321,19 @@ class KeyboardLayoutRowsCatalogTest {
         assertFalse(TvConnectGuard.shouldConnect(true, false, false, false, true))
     }
 
+    @Test
+    fun tvRenderCoalescerAbsorbsCallbackBursts() {
+        val coalescer = TvRenderCoalescer()
+        // Primeiro pedido agenda; rajada seguinte é absorvida.
+        assertTrue(coalescer.request())
+        assertFalse(coalescer.request())
+        assertFalse(coalescer.request())
+        // Depois que o render roda, novo pedido agenda de novo.
+        coalescer.onRenderStarted()
+        assertTrue(coalescer.request())
+        assertFalse(coalescer.request())
+    }
+
     // ---- Android TV Remote v2: protocolo puro (TvRemoteProtocol) ----
 
     @Test

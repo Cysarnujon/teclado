@@ -1582,6 +1582,14 @@ class TvRemoteClient(
 
     private val lock = Any()
     private var sessionId = 0
+    // Escrita de rede NUNCA na thread chamadora (cliques vêm da main
+    // thread do IME: escrever direto no socket travava/fechava o app
+    // quando a TV demorava). Uma thread escritora drena a fila em ordem;
+    // cada item carrega sessão + stream para descartar escrita velha.
+    private data class TvWrite(val session: Int, val out: java.io.OutputStream, val payload: ByteArray)
+    private val writeQueue = java.util.concurrent.LinkedBlockingQueue<TvWrite>()
+    @Volatile private var writerStarted = false
+    @Volatile private var errorNotifiedSession = -1
     private var socket: javax.net.ssl.SSLSocket? = null
     private var output: java.io.OutputStream? = null
     private var ready = false
@@ -1608,9 +1616,47 @@ class TvRemoteClient(
     @Volatile
     private var fieldCounterFromBatchEdit = 0
 
+    /** Callback da UI nunca derruba a thread de rede (nem o IME). */
+    private fun safeCallback(block: () -> Unit) {
+        try { block() } catch (_: Exception) { }
+    }
+
+    private fun notifyError(session: Int, message: String, handler: (String) -> Unit = onError) {
+        synchronized(lock) {
+            if (errorNotifiedSession == session) return
+            errorNotifiedSession = session
+        }
+        safeCallback { handler(message) }
+    }
+
     private fun setState(newState: TvConnectionState) {
         state = newState
-        onState(newState)
+        safeCallback { onState(newState) }
+    }
+
+    private fun ensureWriter() {
+        if (writerStarted) return
+        synchronized(lock) {
+            if (writerStarted) return
+            writerStarted = true
+        }
+        Thread({
+            while (true) {
+                val item = try { writeQueue.take() } catch (_: InterruptedException) { continue }
+                synchronized(lock) { if (item.session != sessionId) continue }
+                try {
+                    item.out.write(TvRemoteProtocol.frame(item.payload))
+                    item.out.flush()
+                } catch (e: Exception) {
+                    val current = synchronized(lock) { item.session == sessionId }
+                    if (current) {
+                        closeSocket()
+                        setState(TvConnectionState.ERROR)
+                        notifyError(item.session, e.message ?: "falha ao enviar para a TV")
+                    }
+                }
+            }
+        }, "tv-writer").apply { isDaemon = true }.start()
     }
 
     // ---- pareamento --------------------------------------------------------
@@ -1679,7 +1725,7 @@ class TvRemoteClient(
                 expectPairing(input, decoder, TvRemoteProtocol.PAIRING_CONFIGURATION_ACK)
 
                 setState(TvConnectionState.AWAITING_CODE)
-                onCodeRequested()
+                safeCallback { onCodeRequested() }
                 val latch = synchronized(lock) { pairingCodeLatch }
                 val submitted = latch?.await(180, java.util.concurrent.TimeUnit.SECONDS)
                     ?: false
@@ -1694,13 +1740,13 @@ class TvRemoteClient(
                 closeSocket()
                 if (session == sessionId) {
                     setState(TvConnectionState.DISCONNECTED)
-                    onPaired()
+                    safeCallback { onPaired() }
                 }
             } catch (e: Exception) {
                 if (session == sessionId) {
                     closeSocket()
                     setState(TvConnectionState.ERROR)
-                    onError(e.message ?: e.javaClass.simpleName)
+                    notifyError(session, e.message ?: e.javaClass.simpleName, onError)
                 }
             }
         }, "tv-pairing").apply { isDaemon = true }.start()
@@ -1818,21 +1864,22 @@ class TvRemoteClient(
                         }
                         TvRemoteProtocol.RemoteEventType.START -> {
                             isPoweredOn = event.started
-                            onPower(event.started)
+                            safeCallback { onPower(event.started) }
                             if (!startedOnce) {
                                 startedOnce = true
                                 Thread({
                                     Thread.sleep(500)
+                                    val queued: List<ByteArray>
                                     synchronized(lock) {
                                         if (session != sessionId) return@Thread
                                         ready = true
                                         isConnected = true
-                                        val queued = pendingWrites.toList()
+                                        queued = pendingWrites.toList()
                                         pendingWrites.clear()
-                                        queued.forEach { writeFramedLocked(it) }
                                     }
+                                    queued.forEach { writeFramed(it) }
                                     setState(TvConnectionState.CONNECTED)
-                                    onConnected()
+                                    safeCallback { onConnected() }
                                 }, "tv-ready").apply { isDaemon = true }.start()
                             }
                         }
@@ -1841,7 +1888,7 @@ class TvRemoteClient(
                                 event.volumeLevel, event.volumeMax, event.volumeMuted
                             )
                             volume = newVolume
-                            onVolume(newVolume)
+                            safeCallback { onVolume(newVolume) }
                         }
                         TvRemoteProtocol.RemoteEventType.IME_KEY_INJECT -> {
                             imeCounterFromKeyInject = event.imeCounter
@@ -1850,17 +1897,17 @@ class TvRemoteClient(
                                 event.currentApp != currentApp
                             ) {
                                 currentApp = event.currentApp
-                                onCurrentApp(event.currentApp)
+                                safeCallback { onCurrentApp(event.currentApp) }
                             }
                             textFieldValue = event.textFieldValue
-                            onTextField(event.textFieldValue)
+                            safeCallback { onTextField(event.textFieldValue) }
                         }
                         TvRemoteProtocol.RemoteEventType.IME_BATCH_EDIT -> {
                             imeCounterFromBatchEdit = event.imeCounter
                             fieldCounterFromBatchEdit = event.fieldCounter
                             if (event.textFieldValue.isNotEmpty()) {
                                 textFieldValue = event.textFieldValue
-                                onTextField(event.textFieldValue)
+                                safeCallback { onTextField(event.textFieldValue) }
                             }
                         }
                         TvRemoteProtocol.RemoteEventType.OTHER -> Unit
@@ -1870,13 +1917,13 @@ class TvRemoteClient(
                     val wasConnected = isConnected
                     closeSocket()
                     setState(TvConnectionState.DISCONNECTED)
-                    if (wasConnected) onError("conexão com a TV encerrada")
+                    if (wasConnected) notifyError(session, "conexão com a TV encerrada", onError)
                 }
             } catch (e: Exception) {
                 if (session == sessionId) {
                     closeSocket()
                     setState(TvConnectionState.ERROR)
-                    onError(e.message ?: e.javaClass.simpleName)
+                    notifyError(session, e.message ?: e.javaClass.simpleName, onError)
                 }
             }
         }, "tv-control").apply { isDaemon = true }.start()
@@ -1920,6 +1967,8 @@ class TvRemoteClient(
     }
 
     fun disconnect() {
+        // Chamável da main thread: só invalida a sessão e fecha o socket
+        // (fechar fora do lock; nenhuma escrita acontece aqui).
         synchronized(lock) { sessionId++ }
         pairingCodeLatch?.countDown()
         closeSocket()
@@ -1928,17 +1977,26 @@ class TvRemoteClient(
 
     // ---- internos ----------------------------------------------------------
 
-    private fun beginSession(): Int = synchronized(lock) {
-        sessionId++
-        closeSocketLocked()
-        ready = false
-        isConnected = false
-        pendingWrites.clear()
-        imeCounterFromKeyInject = null
-        fieldCounterFromKeyInject = null
-        imeCounterFromBatchEdit = 0
-        fieldCounterFromBatchEdit = 0
-        sessionId
+    private fun beginSession(): Int {
+        val session: Int
+        val oldSocket: javax.net.ssl.SSLSocket?
+        synchronized(lock) {
+            sessionId++
+            session = sessionId
+            oldSocket = socket
+            socket = null
+            output = null
+            ready = false
+            isConnected = false
+            pendingWrites.clear()
+            leftoverFrames.clear()
+            imeCounterFromKeyInject = null
+            fieldCounterFromKeyInject = null
+            imeCounterFromBatchEdit = 0
+            fieldCounterFromBatchEdit = 0
+        }
+        try { oldSocket?.close() } catch (_: Exception) { }
+        return session
     }
 
     private fun openTlsSocket(
@@ -1980,47 +2038,56 @@ class TvRemoteClient(
 
     private val leftoverFrames = ArrayDeque<ByteArray>()
 
-    private fun enqueueOrWrite(payload: ByteArray): Boolean = synchronized(lock) {
-        // Durante CONNECTING (inclusive antes de o socket existir) a
-        // mensagem fica em fila e sai quando a sessão abre; se a
-        // conexão falhar, a fila é descartada no fechamento.
-        if (state != TvConnectionState.CONNECTING && state != TvConnectionState.CONNECTED) {
-            return false
+    private fun enqueueOrWrite(payload: ByteArray): Boolean {
+        // Só enfileira (nunca escreve): seguro chamar da main thread.
+        val item: TvWrite?
+        synchronized(lock) {
+            if (state != TvConnectionState.CONNECTING && state != TvConnectionState.CONNECTED) {
+                return false
+            }
+            val out = output
+            item = if (ready && out != null) {
+                TvWrite(sessionId, out, payload)
+            } else if (state == TvConnectionState.CONNECTED && out == null) {
+                return false
+            } else {
+                if (pendingWrites.size < 64) pendingWrites += payload
+                null
+            }
         }
-        if (ready && output != null) {
-            writeFramedLocked(payload)
-        } else if (state == TvConnectionState.CONNECTED && output == null) {
-            return false
-        } else {
-            pendingWrites += payload
+        if (item != null) {
+            ensureWriter()
+            writeQueue.offer(item)
         }
-        true
+        return true
     }
 
-    private fun writeFramed(payload: ByteArray) = synchronized(lock) {
-        writeFramedLocked(payload)
-    }
-
-    private fun writeFramedLocked(payload: ByteArray) {
-        val out = output ?: throw IllegalStateException("sem conexão com a TV")
-        out.write(TvRemoteProtocol.frame(payload))
-        out.flush()
-    }
-
-    private fun closeSocket() = synchronized(lock) { closeSocketLocked() }
-
-    private fun closeSocketLocked() {
-        try {
-            socket?.close()
-        } catch (_: Exception) {
+    /** Handshake/ping: também só enfileira, preservando a ordem. */
+    private fun writeFramed(payload: ByteArray) {
+        val item = synchronized(lock) {
+            val out = output ?: throw IllegalStateException("sem conexão com a TV")
+            TvWrite(sessionId, out, payload)
         }
-        socket = null
-        output = null
-        ready = false
-        isConnected = false
-        pendingWrites.clear()
-        leftoverFrames.clear()
+        ensureWriter()
+        writeQueue.offer(item)
     }
+
+    private fun closeSocket() {
+        val oldSocket: javax.net.ssl.SSLSocket?
+        synchronized(lock) {
+            oldSocket = socket
+            socket = null
+            output = null
+            ready = false
+            isConnected = false
+            pendingWrites.clear()
+            leftoverFrames.clear()
+        }
+        // Fechar fora do lock: a thread escritora/leitora pode estar
+        // bloqueada no socket e o close é o que a acorda.
+        try { oldSocket?.close() } catch (_: Exception) { }
+    }
+
 }
 
 /**
@@ -2050,7 +2117,7 @@ class TvDiscovery(
 
         override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {
             discovering = false
-            onError("descoberta NSD falhou ao iniciar (código $errorCode)")
+            try { onError("descoberta NSD falhou ao iniciar (código $errorCode)") } catch (_: Exception) { }
         }
 
         override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
@@ -2092,7 +2159,7 @@ class TvDiscovery(
                     resolveNextLocked()
                 }
                 val host = serviceInfo?.host?.hostAddress ?: return
-                onFound(serviceInfo.serviceName ?: host, host, serviceInfo.port)
+                try { onFound(serviceInfo.serviceName ?: host, host, serviceInfo.port) } catch (_: Exception) { }
             }
         })
     }
@@ -2100,7 +2167,7 @@ class TvDiscovery(
     fun start() {
         val manager = nsdManager
         if (manager == null) {
-            onError("NSD não disponível neste aparelho")
+            try { onError("NSD não disponível neste aparelho") } catch (_: Exception) { }
             return
         }
         if (discovering) return
@@ -2122,7 +2189,7 @@ class TvDiscovery(
             )
         } catch (e: Exception) {
             discovering = false
-            onError(e.message ?: "descoberta NSD falhou")
+            try { onError(e.message ?: "descoberta NSD falhou") } catch (_: Exception) { }
         }
     }
 
