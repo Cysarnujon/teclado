@@ -2235,6 +2235,8 @@ class SuperKeyboardService : InputMethodService() {
                 "Phosphor" -> "fonts/Fonte Phosphor.ttf"
                 "Heroicons outline" -> "fonts/Fonte Heroicons Outline.ttf"
                 "Heroicons solid" -> "fonts/Fonte Heroicons Solid.ttf"
+                "Fluent" -> "fonts/Fonte Fluent.ttf"
+                "Material" -> "fonts/Fonte Material.ttf"
                 else -> "fonts/Fonte Bootstrap Icons.ttf"
             }
             cachedIconTypefaces[library] = runCatching {

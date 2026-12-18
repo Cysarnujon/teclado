@@ -148,7 +148,8 @@ def glyph_for_svg(path,upm=1024):
         tag=el.tag.split('}')[-1]
         d=el.attrib.get('d') if tag=='path' else shape_path(el)
         if d:
-            draw_path(pen,d,scale,upm)
+            # viewBox pode não começar em 0 0 (Material: 0 -960 960 960).
+            draw_path(pen,d,scale,upm+miny*scale)
     return tt_pen.glyph()
 
 def main():
