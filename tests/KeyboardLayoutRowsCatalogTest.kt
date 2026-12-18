@@ -254,6 +254,30 @@ class KeyboardLayoutRowsCatalogTest {
         assertEquals(false, RibbonCommandCatalog.wordTabs.any { it.label in listOf("Desenhar", "Layout", "Exibir") })
     }
 
+    @Test
+    fun fluentCommandIconsHaveRegularAndFilledInFluentRange() {
+        // Negrito/Itálico/Copiar: regular e filled distintos, na faixa
+        // PUA-B da Fluent (a partir de U+100000, antes da Material).
+        for (kind in listOf("bold", "italic", "copy", "paste", "undo", "left", "list")) {
+            val regular = RibbonCommandCatalog.fluentIconCode(kind)
+            val filled = RibbonCommandCatalog.fluentIconCode(kind, active = true)
+            assertTrue(kind, regular != null && filled != null)
+            assertTrue(kind, regular != filled)
+            assertTrue(kind, regular!! in 0x100000 until 0x106000)
+            assertTrue(kind, filled!! in 0x100000 until 0x106000)
+        }
+        // Rótulo -> kind -> ícone, como as telas fazem.
+        assertEquals(
+            RibbonCommandCatalog.fluentIconCode("bold"),
+            RibbonCommandCatalog.fluentIconCode(RibbonCommandCatalog.iconKind("Negrito"))
+        )
+        // Sem ícone mapeado: null, e a tela mantém o visual atual.
+        assertEquals(null, RibbonCommandCatalog.fluentIconCode("unknown"))
+        assertEquals(null, RibbonCommandCatalog.fluentIconCode("kind-que-nao-existe"))
+        // Cobertura: todos os kinds de iconKind menos "unknown" (102).
+        assertEquals(102, RibbonCommandCatalog.fluentIconKindCount)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnknownKeyboardLayer() {
         defaults(layer = 5)

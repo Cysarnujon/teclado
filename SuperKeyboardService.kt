@@ -594,6 +594,7 @@ class SuperKeyboardService : InputMethodService() {
         ribbonCloseButton = closeRibbonButton
         // Desfazer/refazer do topo da Faixa expandida (mesmos atalhos atuais).
         ribbonRedoButton = makeBarBtn("↷", if (keyboardTheme == "CinzaEscuro") "#2E3238" else "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Y) }.apply {
+            applyFluentGlyphOnly(this, "Refazer", "↷")
             contentDescription = "Refazer"
             visibility = View.GONE
             textSize = 17f
@@ -604,6 +605,7 @@ class SuperKeyboardService : InputMethodService() {
             dp(40), dp(38), Gravity.RIGHT or Gravity.CENTER_VERTICAL
         ).apply { rightMargin = dp(44) })
         ribbonUndoButton = makeBarBtn("↶", if (keyboardTheme == "CinzaEscuro") "#2E3238" else "#292C33") { sendEditorShortcut(KeyEvent.KEYCODE_Z) }.apply {
+            applyFluentGlyphOnly(this, "Desfazer", "↶")
             contentDescription = "Desfazer"
             visibility = View.GONE
             textSize = 17f
@@ -1168,9 +1170,15 @@ class SuperKeyboardService : InputMethodService() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            mainRow.addView(makeBarBtn("Copiar", "#334155") { copySelectedText() })
-            mainRow.addView(makeBarBtn("Recortar", "#334155") { cutSelectedText() })
-            mainRow.addView(makeBarBtn("Colar", "#1D4ED8") { pasteClipboardText() })
+            mainRow.addView(makeBarBtn("Copiar", "#334155") { copySelectedText() }.apply {
+                applyFluentCommandIcon(this, "Copiar", Color.WHITE)
+            })
+            mainRow.addView(makeBarBtn("Recortar", "#334155") { cutSelectedText() }.apply {
+                applyFluentCommandIcon(this, "Recortar", Color.WHITE)
+            })
+            mainRow.addView(makeBarBtn("Colar", "#1D4ED8") { pasteClipboardText() }.apply {
+                applyFluentCommandIcon(this, "Colar", Color.WHITE)
+            })
             mainRow.addView(makeBarBtn("Mais ▾", "#475569") {
                 floatingSelectionExpanded = !floatingSelectionExpanded
                 floatingSelectionMorePanel?.visibility = if (floatingSelectionExpanded) View.VISIBLE else View.GONE
@@ -1201,6 +1209,7 @@ class SuperKeyboardService : InputMethodService() {
                         hideFloatingSelectionToolbar()
                         entry.second()
                     }.apply {
+                        applyFluentCommandIcon(this, entry.first, Color.WHITE, 16)
                         textSize = 10f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                         layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
                             setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -9047,8 +9056,124 @@ class SuperKeyboardService : InputMethodService() {
     private fun hasUniqueRibbonIcon(label: String, uniqueKeys: Set<String>): Boolean =
         hasSpecificRibbonIcon(label) && commandDedupKey(label) in uniqueKeys
 
+
+    // ----- Ícones Fluent nos comandos: só identificação visual, em tudo
+    // onde o comando já aparece (barra trocada, faixa e atalhos ao segurar).
+    // Regular no normal, filled com o comando ativo; sem ícone mapeado ou
+    // sem a fonte, cada tela mantém o visual atual.
+
+    /** Span de fonte próprio: TypefaceSpan(Typeface) só existe na API 28 e o minSdk é 24. */
+    private class FluentTypefaceSpan(private val face: Typeface) :
+        android.text.style.MetricAffectingSpan() {
+        override fun updateDrawState(textPaint: android.text.TextPaint) {
+            textPaint.typeface = face
+        }
+
+        override fun updateMeasureState(textPaint: android.text.TextPaint) {
+            textPaint.typeface = face
+        }
+    }
+
+    /** Estilo inline ligado agora (Negrito/Itálico/Sublinhado/Tachado), se o kind for um deles. */
+    private fun commandIconActive(kind: String): Boolean {
+        val style = when (kind) {
+            "bold" -> "Negrito"
+            "italic" -> "Itálico"
+            "underline" -> "Sublinhado"
+            "strike" -> "Riscado"
+            else -> return false
+        }
+        return activeInlineStyles.contains(style)
+    }
+
+    private fun isInlineStyleCommand(label: String): Boolean =
+        ribbonIconKind(label) in setOf("bold", "italic", "underline", "strike")
+
+    /** Caractere do ícone Fluent do comando; null = manter o visual atual. */
+    private fun fluentCommandGlyph(label: String): String? {
+        if (iconTypeface("Fluent") == null) return null
+        val kind = ribbonIconKind(label)
+        val code = RibbonCommandCatalog.fluentIconCode(kind, commandIconActive(kind))
+            ?: return null
+        return String(Character.toChars(code))
+    }
+
+    /** Ícone Fluent + texto (nome do comando), com a fonte só no ícone. */
+    private fun fluentIconText(glyph: String, rest: String): CharSequence {
+        val face = iconTypeface("Fluent") ?: return rest
+        return SpannableString(glyph + rest).apply {
+            setSpan(
+                FluentTypefaceSpan(face), 0, glyph.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+    }
+
+    /** Drawable do glifo Fluent (compound drawable / ImageView); null sem ícone. */
+    private fun fluentIconDrawable(label: String, color: Int, size: Int): Drawable? {
+        val glyph = fluentCommandGlyph(label) ?: return null
+        val face = iconTypeface("Fluent") ?: return null
+        return object : Drawable() {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                typeface = face
+                textAlign = Paint.Align.CENTER
+                textSize = size.toFloat()
+            }
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                if (b.width() <= 0 || b.height() <= 0) return
+                paint.textSize = minOf(b.width(), b.height()).toFloat()
+                val metrics = paint.fontMetrics
+                canvas.drawText(
+                    glyph,
+                    b.exactCenterX(),
+                    b.exactCenterY() - (metrics.ascent + metrics.descent) / 2f,
+                    paint
+                )
+            }
+
+            override fun getIntrinsicWidth(): Int = size
+            override fun getIntrinsicHeight(): Int = size
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+                paint.colorFilter = colorFilter
+            }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        }
+    }
+
+    /** Botão só de ícone (desfazer/refazer): glifo Fluent ou o símbolo atual. */
+    private fun applyFluentGlyphOnly(button: Button, label: String, fallback: String) {
+        val glyph = fluentCommandGlyph(label)
+        val face = if (glyph != null) iconTypeface("Fluent") else null
+        if (glyph == null || face == null) {
+            button.text = fallback
+            return
+        }
+        button.text = glyph
+        button.typeface = face
+        if (button.contentDescription.isNullOrBlank()) {
+            button.contentDescription = label
+        }
+    }
+
+    /** Ícone Fluent à esquerda do botão, mantendo texto e clique como estão. */
+    private fun applyFluentCommandIcon(button: Button, label: String, color: Int, sizeDp: Int = 18) {
+        val drawable = fluentIconDrawable(label, color, dp(sizeDp)) ?: return
+        button.setCompoundDrawablesWithIntrinsicBounds(drawable, null, null, null)
+        button.compoundDrawablePadding = dp(4)
+        if (button.contentDescription.isNullOrBlank()) {
+            button.contentDescription = label
+        }
+    }
+
     private fun ribbonIconDrawable(label: String, color: Int, size: Int = dp(22)): Drawable {
         val kind = ribbonIconKind(label)
+        // Fluent primeiro; o desenho vetorial abaixo é o fallback.
+        fluentIconDrawable(label, color, size)?.let { return it }
         return object : Drawable() {
             private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.color = color
@@ -9784,11 +9909,15 @@ class SuperKeyboardService : InputMethodService() {
                         }
                         val active = activeInlineStyles.contains(style)
                         val cellLabel = if (style == "Riscado") "Tachado" else style
+                        // Ícone Fluent: regular desligado, filled ligado
+                        // (fallback: letra N/I/S/S como antes).
+                        val fluentGlyph = fluentCommandGlyph(cellLabel)
+                        val fluentFace = if (fluentGlyph != null) iconTypeface("Fluent") else null
                         formatRow.addView(TextView(this@SuperKeyboardService).apply {
-                            text = glyph
+                            text = fluentGlyph ?: glyph
                             textSize = 20f
-                            typeface = Typeface.create(Typeface.DEFAULT, faceStyle)
-                            if (extraFlags != 0) paintFlags = paintFlags or extraFlags
+                            typeface = fluentFace ?: Typeface.create(Typeface.DEFAULT, faceStyle)
+                            if (fluentGlyph == null && extraFlags != 0) paintFlags = paintFlags or extraFlags
                             gravity = Gravity.CENTER
                             setTextColor(if (active) ribbonAccentTextColor() else ink)
                             contentDescription = if (active) "$cellLabel ligado" else "$cellLabel desligado"
@@ -10669,6 +10798,8 @@ class SuperKeyboardService : InputMethodService() {
                 itemKey = item.key
             ) {
                 item.action()
+                // Negrito/Itálico/etc.: redesenha p/ o ícone virar filled/regular.
+                if (isInlineStyleCommand(item.label)) renderToolsRow()
             }
         }
 
@@ -10922,11 +11053,16 @@ class SuperKeyboardService : InputMethodService() {
                 val itemDimensions = extraToolbarObject("toolbar_item_dimensions_v1").optJSONObject(key)
                 val widthScale = WorkshopToolbarItemSizePolicy.widthPercent(itemDimensions?.optInt("width", 100) ?: 100)
                 val heightScale = WorkshopToolbarItemSizePolicy.heightPercent(itemDimensions?.optInt("height", 100) ?: 100)
-                val baseWidth = (display.length * scale * 0.62f + 28f).toInt().coerceIn(64, 160)
+                val hasFluentIcon = fluentCommandGlyph(action.label) != null
+                val baseWidth = (display.length * scale * 0.62f + 28f + if (hasFluentIcon) 24f else 0f)
+                    .toInt().coerceIn(64, 184)
                 val baseHeight = (34f * scale / 11.5f).toInt().coerceIn(28, 52)
                 val buttonWidth = (baseWidth * widthScale / 100f).toInt().coerceIn(32, 240)
                 val buttonHeight = (baseHeight * heightScale / 100f).toInt().coerceIn(24, 80)
                 val button = makeBarBtn(display, idle, ink) { action.action(); renderExtraToolbarRows() }.apply {
+                    // Ícone do comando (rótulo original), texto exibido intacto.
+                    applyFluentCommandIcon(this, action.label, ink)
+                    contentDescription = display
                     textSize = scale
                     minHeight = dp(buttonHeight)
                     layoutParams = LinearLayout.LayoutParams(dp(buttonWidth), dp(buttonHeight)).apply {
@@ -11005,6 +11141,7 @@ class SuperKeyboardService : InputMethodService() {
                         fn()
                     }
                 }.apply {
+                    applyFluentCommandIcon(this, lbl, ink)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
                     ).apply { setMargins(0, dp(3), 0, dp(3)) }
@@ -11029,6 +11166,7 @@ class SuperKeyboardService : InputMethodService() {
                     fn()
                 }
             }.apply {
+                applyFluentCommandIcon(this, lbl, Color.WHITE, 16)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     setMargins(0, 0, dp(4), 0)
                 }
@@ -12164,6 +12302,8 @@ class SuperKeyboardService : InputMethodService() {
         var accentColor: Int = Color.BLUE
         var accentTextColor: Int = Color.WHITE
         var separatorColor: Int = Color.GRAY
+        // Fonte Fluent p/ desenhar os ícones dos comandos nas fatias.
+        var iconTypeface: Typeface? = null
 
         private val wheelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
@@ -12247,9 +12387,16 @@ class SuperKeyboardService : InputMethodService() {
                     val display = displays.getOrNull(slot) ?: continue
                     val selected = selectedIndex == base + slot
                     wheelPaint.color = if (selected) accentTextColor else inkColor
+                    // Ícone Fluent (PUA-B, antes da faixa da Material):
+                    // desenha com a fonte de ícones, um pouco maior.
+                    val fluentFace = iconTypeface
+                    val isFluentIcon = fluentFace != null && display.length == 2 &&
+                        display.codePointAt(0) in 0x100000 until 0x106000
+                    wheelPaint.typeface = if (isFluentIcon) fluentFace else VisualType.medium()
                     wheelPaint.textSize = TypedValue.applyDimension(
                         TypedValue.COMPLEX_UNIT_SP,
                         when {
+                            isFluentIcon -> 16f
                             display.length <= 2 -> 13f
                             display.length <= 4 -> 11f
                             else -> 9f
@@ -12265,6 +12412,7 @@ class SuperKeyboardService : InputMethodService() {
                 labelInner = ringRadii[ringIndex]
             }
             if (editAtCenter) {
+                wheelPaint.typeface = VisualType.medium()
                 wheelPaint.color = if (selectedIndex == -2) accentTextColor else inkColor
                 wheelPaint.textSize = TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics
@@ -12355,15 +12503,22 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         }
-        val outerDisplays = outerValues.map { value ->
-            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
+        // Comando da Faixa vira ícone Fluent na fatia; texto do dono e
+        // teclas especiais continuam como estão.
+        val labelsById = commands.associate { it.id to it.label }
+        fun wheelDisplay(value: String?): String? {
+            if (value == null) return null
+            val resolved = RibbonCommandCatalog.resolveShortcutValue(value)
+            if (resolved is RibbonCommandCatalog.ShortcutValue.Comando) {
+                labelsById[resolved.id]?.let { label ->
+                    fluentCommandGlyph(label)?.let { return it }
+                }
+            }
+            return RibbonCommandCatalog.displayGlyphForValue(value, glyphsById)
         }
-        val middleDisplays = middleValues.map { value ->
-            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
-        }
-        val innerDisplays = innerValues.map { value ->
-            value?.let { RibbonCommandCatalog.displayGlyphForValue(it, glyphsById) }
-        }
+        val outerDisplays = outerValues.map { wheelDisplay(it) }
+        val middleDisplays = middleValues.map { wheelDisplay(it) }
+        val innerDisplays = innerValues.map { wheelDisplay(it) }
         val deadRadius = placement.radius * 0.18f
         val ringSplit = placement.radius * 0.60f
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
@@ -12389,6 +12544,7 @@ class SuperKeyboardService : InputMethodService() {
             }
             accentColor = ribbonAccentColor()
             accentTextColor = ribbonAccentTextColor()
+            iconTypeface = iconTypeface("Fluent")
             separatorColor = when {
                 keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
                 light -> Color.parseColor("#DADCE0")
@@ -12594,19 +12750,31 @@ class SuperKeyboardService : InputMethodService() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (colIndex in 0 until 10) {
                 val value = cells[rowIndex * 10 + colIndex]
-                val display = value?.let { item ->
+                // Comando: ícone Fluent + nome (fallback glifo curto + nome);
+                // texto do dono/casa editada continua exatamente como está.
+                var gridContentDescription: String? = null
+                val display: CharSequence? = value?.let { item ->
                     val resolved = RibbonCommandCatalog.resolveShortcutValue(item)
                     if (resolved is RibbonCommandCatalog.ShortcutValue.Comando) {
-                        val label = labelsById[resolved.id]
-                            ?.dropWhile { !it.isLetterOrDigit() }?.trim().orEmpty()
-                        val glyph = glyphsById[resolved.id] ?: "•"
-                        if (label.isBlank()) glyph else "$glyph\n$label"
+                        val rawLabel = labelsById[resolved.id].orEmpty()
+                        val label = rawLabel
+                            .dropWhile { !it.isLetterOrDigit() }.trim()
+                        gridContentDescription = rawLabel.ifBlank { label }
+                        val fluentGlyph = if (rawLabel.isBlank()) null
+                            else fluentCommandGlyph(rawLabel)
+                        when {
+                            fluentGlyph != null && label.isNotBlank() ->
+                                fluentIconText(fluentGlyph, "\n" + label)
+                            fluentGlyph != null -> fluentIconText(fluentGlyph, "")
+                            label.isBlank() -> glyphsById[resolved.id] ?: "•"
+                            else -> "${glyphsById[resolved.id] ?: "•"}\n$label"
+                        }
                     } else {
                         RibbonCommandCatalog.displayGlyphForValue(item, glyphsById)
                     }
                 }
                 row.addView(Button(this).apply {
-                    text = display.orEmpty()
+                    text = display ?: ""
                     isAllCaps = false
                     textSize = if ((display?.length ?: 0) > 4) 8f else 13f
                     maxLines = 2
@@ -12617,7 +12785,7 @@ class SuperKeyboardService : InputMethodService() {
                     setTextColor(ink)
                     isEnabled = value != null
                     alpha = if (value == null) 0.35f else 1f
-                    contentDescription = display
+                    contentDescription = gridContentDescription ?: display?.toString()
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor(cellBg))
                         cornerRadius = dp(8).toFloat()
@@ -12698,15 +12866,26 @@ class SuperKeyboardService : InputMethodService() {
             val isEditItem = UnexpectedGestureEngine.isEditPopupIndex(index, displayAlternatives.size)
             val resolvedItem = RibbonCommandCatalog.resolveShortcutValue(value)
             TextView(this).apply {
+                // Comando: ícone Fluent + nome (fallback glifo curto + nome);
+                // texto do dono continua exatamente como está.
                 text = when {
                     isEditItem -> value
                     resolvedItem is RibbonCommandCatalog.ShortcutValue.Key &&
                         resolvedItem.keyCode == android.view.KeyEvent.KEYCODE_TAB -> "→| Tab"
                     resolvedItem is RibbonCommandCatalog.ShortcutValue.Comando -> {
-                        val commandLabel = assignableLabels[resolvedItem.id]
-                            ?.dropWhile { !it.isLetterOrDigit() }?.trim().orEmpty()
-                        val commandGlyph = assignableGlyphs[resolvedItem.id] ?: "•"
-                        if (commandLabel.isBlank()) commandGlyph else "$commandGlyph $commandLabel"
+                        val rawLabel = assignableLabels[resolvedItem.id].orEmpty()
+                        val commandLabel = rawLabel
+                            .dropWhile { !it.isLetterOrDigit() }.trim()
+                        contentDescription = rawLabel.ifBlank { commandLabel }
+                        val fluentGlyph = if (rawLabel.isBlank()) null
+                            else fluentCommandGlyph(rawLabel)
+                        when {
+                            fluentGlyph != null && commandLabel.isNotBlank() ->
+                                fluentIconText(fluentGlyph, " " + commandLabel)
+                            fluentGlyph != null -> fluentIconText(fluentGlyph, "")
+                            commandLabel.isBlank() -> assignableGlyphs[resolvedItem.id] ?: "•"
+                            else -> "${assignableGlyphs[resolvedItem.id] ?: "•"} $commandLabel"
+                        }
                     }
                     else -> RibbonCommandCatalog.displayGlyphForValue(value, assignableGlyphs)
                 }
