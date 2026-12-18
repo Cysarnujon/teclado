@@ -7,12 +7,14 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
@@ -45,6 +47,17 @@ class ConverterActivity : AppCompatActivity() {
     private lateinit var convertButton: Button
     private lateinit var urlInput: EditText
 
+    // Paleta estilo Gboard (mesma de showKeyboardSettings no serviço),
+    // resolvida do tema salvo em teclado_config na abertura da tela.
+    private var lightTheme = false
+    private var inkColor = Color.WHITE
+    private var mutedColor = Color.parseColor("#9AA0A6")
+    private var surfaceColor = Color.parseColor("#141418")
+    private var cellColor = Color.parseColor("#292C33")
+    private var borderColor = Color.parseColor("#41444D")
+    private var accentColor = Color.parseColor("#8AB4F8")
+    private var fluentTypeface: Typeface? = null
+
     private val categories = linkedMapOf(
         "Documentos" to listOf("TXT", "HTML", "MD", "PDF", "DOCX", "ODT", "RTF", "EPUB"),
         "Planilhas" to listOf("CSV", "TSV", "XLSX", "ODS", "NUMBERS"),
@@ -60,64 +73,237 @@ class ConverterActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(15, 17, 23)
-        window.navigationBarColor = Color.rgb(15, 17, 23)
+        // Mesmo tema do teclado/editor: fundo conforme tema escuro/claro,
+        // em vez do fundo escuro fixo anterior.
+        val theme = getSharedPreferences("teclado_config", MODE_PRIVATE)
+            .getString("theme", "CinzaEscuro") ?: "CinzaEscuro"
+        lightTheme = theme == "Claro" || theme == "Google"
+        inkColor = when {
+            theme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+            lightTheme -> Color.parseColor("#202124")
+            else -> Color.WHITE
+        }
+        mutedColor = when {
+            theme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+            lightTheme -> Color.parseColor("#5F6368")
+            else -> Color.parseColor("#9AA0A6")
+        }
+        surfaceColor = when {
+            theme == "CinzaEscuro" -> Color.parseColor("#24272E")
+            lightTheme -> Color.WHITE
+            else -> Color.parseColor("#141418")
+        }
+        cellColor = when (theme) {
+            "Claro", "Google" -> Color.parseColor("#F1F3F4")
+            "CinzaEscuro" -> Color.parseColor("#2E3238")
+            "Azul" -> Color.parseColor("#1E40AF")
+            "Roxo" -> Color.parseColor("#4C1D95")
+            else -> Color.parseColor("#292C33")
+        }
+        borderColor = Color.parseColor(
+            when {
+                theme == "CinzaEscuro" -> "#363C44"
+                lightTheme -> "#DADCE0"
+                else -> "#41444D"
+            }
+        )
+        accentColor = Color.parseColor(if (lightTheme) "#2563EB" else "#8AB4F8")
+        // Ícones Fluent da mesma fonte em assets usada pelo serviço; se a
+        // fonte não carregar, os ícones caem para um glifo simples.
+        fluentTypeface = runCatching {
+            Typeface.createFromAsset(assets, "fonts/Fonte Fluent.ttf")
+        }.getOrNull()
+        window.statusBarColor = surfaceColor
+        window.navigationBarColor = surfaceColor
+        if (lightTheme && Build.VERSION.SDK_INT >= 23) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        }
         buildScreen()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /** Ícone Fluent 24sp numa coluna de 40dp, como nas Configurações. */
+    private fun iconView(code: Int, fallback: String, color: Int = inkColor) = TextView(this).apply {
+        text = if (fluentTypeface != null) String(Character.toChars(code)) else fallback
+        fluentTypeface?.let { typeface = it }
+        setTextColor(color)
+        textSize = 24f
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun subtitleView(value: String) = TextView(this).apply {
+        text = value
+        setTextColor(mutedColor)
+        textSize = 13f
+        setPadding(0, dp(2), 0, 0)
+    }
+
+    /**
+     * Linha estilo Gboard: ícone Fluent à esquerda, título e subtítulo
+     * cinza, sem caixa. [subtitle] pode ser a própria view de status/fonte,
+     * que continua sendo atualizada pelo restante do código.
+     */
+    private fun settingsRow(
+        iconCode: Int,
+        fallback: String,
+        title: String,
+        subtitle: TextView?,
+        onTap: (() -> Unit)? = null
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            if (onTap != null) {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onTap() }
+            }
+        }
+        row.addView(iconView(iconCode, fallback))
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(20)
+            }
+        }
+        texts.addView(TextView(this).apply {
+            text = title
+            setTextColor(inkColor)
+            textSize = 17f
+        })
+        if (subtitle != null) texts.addView(subtitle)
+        row.addView(texts)
+        return row
+    }
+
+    private fun sectionRow(iconCode: Int, fallback: String, title: String, subtitle: String) =
+        settingsRow(iconCode, fallback, title, if (subtitle.isBlank()) null else subtitleView(subtitle))
+
+    private fun actionRow(iconCode: Int, fallback: String, title: String, subtitle: String, action: () -> Unit) =
+        settingsRow(iconCode, fallback, title, if (subtitle.isBlank()) null else subtitleView(subtitle), action)
+
+    /** Controles da seção alinhados sob o título (recuo de 76dp, como nas Configurações). */
+    private fun controlParams(height: Int, topMarginDp: Int = 4) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply {
+            leftMargin = dp(76)
+            rightMargin = dp(16)
+            topMargin = dp(topMarginDp)
+            bottomMargin = dp(8)
+        }
+
+    private fun fieldBackground() = GradientDrawable().apply {
+        setColor(cellColor)
+        cornerRadius = dp(12).toFloat()
+        setStroke(dp(1), borderColor)
+    }
+
+    /** Spinner sem a caixa clara padrão: fundo do tema, texto do tema e seta discreta. */
+    private fun spinnerRow(spinner: Spinner): FrameLayout {
+        spinner.background = fieldBackground()
+        spinner.setPadding(dp(4), 0, dp(36), 0)
+        val wrapper = FrameLayout(this)
+        wrapper.addView(
+            spinner,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        wrapper.addView(TextView(this).apply {
+            text = "⌄"
+            setTextColor(mutedColor)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            isClickable = false
+            isFocusable = false
+            layoutParams = FrameLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+        })
+        return wrapper
+    }
+
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(15, 17, 23))
-            setPadding(dp(16), dp(12), dp(16), dp(18))
+            setBackgroundColor(surfaceColor)
         }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // Cabeçalho: voltar consistente (seta Fluent) + título grande e subtítulo.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(12), dp(16), dp(8))
+        }
         header.addView(Button(this).apply {
-            text = "‹"; textSize = 28f; setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT)
+            text = if (fluentTypeface != null) String(Character.toChars(0x100495)) else "‹" // arrow_left_24_regular
+            fluentTypeface?.let { typeface = it }
+            textSize = 24f
+            setTextColor(inkColor)
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Voltar"
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(48), dp(52)))
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         heading.addView(TextView(this).apply {
-            text = "Conversor Universal"; textSize = 21f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+            text = "Conversor Universal"; textSize = 20f; setTextColor(inkColor); setTypeface(null, Typeface.BOLD)
         })
         heading.addView(TextView(this).apply {
-            text = "Arquivos, links e formatos"; textSize = 12f; setTextColor(Color.rgb(160, 166, 180))
+            text = "Arquivos, links e formatos"; textSize = 13f; setTextColor(mutedColor)
+            setPadding(0, dp(2), 0, 0)
         })
         header.addView(heading)
         root.addView(header)
 
         val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, dp(12)) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(10), dp(8), dp(24))
+        }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        content.addView(sectionTitle("1. Escolher arquivo"))
-        content.addView(actionButton("＋  Selecionar arquivo do celular") { chooseFile() })
-        sourceLabel = infoText("Nenhum arquivo selecionado")
-        content.addView(sourceLabel)
+        sourceLabel = subtitleView("Nenhum arquivo selecionado")
+        content.addView(
+            settingsRow(0x1023C2, "•", "Escolher arquivo", sourceLabel) // folder_open_24_regular
+        )
+        content.addView(
+            actionRow(0x100052, "+", "Selecionar arquivo do celular", "") { chooseFile() } // add_circle_24_regular
+        )
 
-        content.addView(sectionTitle("Ou importar por link"))
+        content.addView(
+            sectionRow(0x102D54, "•", "Ou importar por link", "Arquivo direto, YouTube ou Spotify") // link_24_regular
+        )
         urlInput = EditText(this).apply {
-            hint = "https://site.com/arquivo"; setHintTextColor(Color.rgb(115, 122, 137))
-            setTextColor(Color.WHITE); textSize = 14f; setSingleLine(true)
-            setPadding(dp(12), dp(12), dp(12), dp(12)); setBackgroundColor(Color.rgb(34, 38, 48))
+            hint = "https://site.com/arquivo"; setHintTextColor(mutedColor)
+            setTextColor(inkColor); textSize = 16f; setSingleLine(true)
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = fieldBackground()
         }
-        content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(50)))
-        content.addView(actionButton("↓  Importar link direto ou reconhecer YouTube/Spotify") { importUrl() })
-        platformOpenButton = actionButton("Abrir link no aplicativo") { openPlatformLink() }
+        content.addView(urlInput, controlParams(dp(52)))
+        content.addView(
+            actionRow(
+                0x1003A9, "↓", "Importar link",
+                "Link direto ou reconhecer YouTube/Spotify"
+            ) { importUrl() } // arrow_download_24_regular
+        )
+        platformOpenButton = actionButton("Abrir link no aplicativo", filled = false) { openPlatformLink() }
         platformOpenButton.visibility = View.GONE
-        content.addView(platformOpenButton)
+        content.addView(platformOpenButton, controlParams(dp(52)))
 
-        content.addView(sectionTitle("2. Categoria"))
+        content.addView(
+            sectionRow(0x10406C, "•", "Categoria", "Documentos, imagens, áudios e mais") // shapes_24_regular
+        )
         categorySpinner = Spinner(this)
         categorySpinner.adapter = spinnerAdapter(categories.keys.toList())
-        content.addView(categorySpinner, LinearLayout.LayoutParams(-1, dp(48)))
+        content.addView(spinnerRow(categorySpinner), controlParams(dp(52)))
 
-        content.addView(sectionTitle("3. Formato de destino"))
+        content.addView(
+            sectionRow(0x101B8C, "•", "Formato de destino", "Formato do arquivo convertido") // document_24_regular
+        )
         formatSpinner = Spinner(this)
-        content.addView(formatSpinner, LinearLayout.LayoutParams(-1, dp(48)))
+        content.addView(spinnerRow(formatSpinner), controlParams(dp(52)))
 
         categorySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
@@ -132,12 +318,15 @@ class ConverterActivity : AppCompatActivity() {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshSupport() }
         }
 
-        content.addView(sectionTitle("4. Conversão"))
-        statusLabel = infoText("Selecione um arquivo e um formato.")
-        content.addView(statusLabel)
-        convertButton = actionButton("Converter arquivo") { startConversion() }
-        content.addView(convertButton)
-        content.addView(sectionTitle("Recursos desta versão"))
+        statusLabel = subtitleView("Selecione um arquivo e um formato.")
+        content.addView(
+            settingsRow(0x10060F, "•", "Conversão", statusLabel) // arrow_sync_24_regular
+        )
+        convertButton = actionButton("Converter arquivo", filled = true) { startConversion() }
+        content.addView(convertButton, controlParams(dp(52), topMarginDp = 12))
+        content.addView(
+            sectionRow(0x102985, "•", "Recursos desta versão", "") // info_24_regular
+        )
         content.addView(infoText("Conversão offline ativa: imagens JPG/PNG/WEBP/BMP; documentos TXT/HTML/MD/PDF (com conversão estruturada HTML ↔ MD); planilhas CSV/TSV (incluindo ↔ JSON/YAML); formatação e conversão JSON/XML/YAML; compactação ZIP de qualquer arquivo."))
         content.addView(infoText("DOCX, XLSX/ODS, áudio, vídeo, descompactação avançada e modelos 3D ainda precisam de motores próprios. O app não simula conversões indisponíveis."))
         content.addView(infoText("Links aceitos: arquivos diretos, vídeos do YouTube, Shorts, playlists e vídeos; Spotify: músicas, álbuns, artistas, playlists e podcasts. Links de streaming são reconhecidos e abertos no serviço, não convertidos ou baixados."))
@@ -145,24 +334,57 @@ class ConverterActivity : AppCompatActivity() {
         refreshSupport()
     }
 
-    private fun sectionTitle(value: String) = TextView(this).apply {
-        text = value; setTextColor(Color.WHITE); textSize = 15f; setTypeface(null, Typeface.BOLD)
-        setPadding(0, dp(20), 0, dp(8))
-    }
-
     private fun infoText(value: String) = TextView(this).apply {
-        text = value; setTextColor(Color.rgb(174, 181, 195)); textSize = 13f
-        setPadding(dp(4), dp(8), dp(4), dp(8))
+        text = value; setTextColor(mutedColor); textSize = 13f
+        setLineSpacing(dp(3).toFloat(), 1f)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            leftMargin = dp(76)
+            rightMargin = dp(16)
+            bottomMargin = dp(10)
+        }
     }
 
-    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; textSize = 14f; setTextColor(Color.WHITE)
-        setBackgroundColor(Color.rgb(48, 91, 160)); setOnClickListener { action() }
-        layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) }
+    /**
+     * Botão sem caixa clara: ação principal em pílula de destaque; ação
+     * secundária como texto simples alinhado à esquerda, como nas listas.
+     */
+    private fun actionButton(label: String, filled: Boolean, action: () -> Unit) = Button(this).apply {
+        text = label; isAllCaps = false; textSize = 16f
+        if (filled) {
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2563EB"))
+                cornerRadius = dp(26).toFloat()
+            }
+        } else {
+            setTextColor(accentColor)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+        }
+        setOnClickListener { action() }
     }
 
-    private fun spinnerAdapter(values: List<String>) = ArrayAdapter(this, android.R.layout.simple_spinner_item, values).also {
-        it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+    private fun spinnerAdapter(values: List<String>): ArrayAdapter<String> =
+        object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, values) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                styleSpinnerItem(super.getView(position, convertView, parent), dropdown = false)
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                styleSpinnerItem(super.getDropDownView(position, convertView, parent), dropdown = true)
+        }
+
+    private fun styleSpinnerItem(view: View, dropdown: Boolean): View {
+        (view as? TextView)?.apply {
+            setTextColor(inkColor)
+            textSize = 16f
+            setPadding(dp(12), dp(14), dp(12), dp(14))
+            if (dropdown) setBackgroundColor(surfaceColor)
+        }
+        return view
     }
 
     private fun chooseFile() {
@@ -189,7 +411,7 @@ class ConverterActivity : AppCompatActivity() {
             sourceBytes = null
             sourceName = if (platform == "YouTube") "link_youtube" else "link_spotify"
             sourceLabel.text = "Link reconhecido: $platform\n$link"
-            platformOpenButton.text = "▶  Abrir no $platform"
+            platformOpenButton.text = "Abrir no $platform"
             platformOpenButton.visibility = View.VISIBLE
             statusLabel.text = if (platform == "YouTube") "Link do YouTube reconhecido. Você pode abrir o vídeo, Short ou playlist no aplicativo ou navegador. O streaming não será baixado pelo conversor."
             else "Link do Spotify reconhecido. Você pode abrir música, álbum, artista, playlist ou podcast no aplicativo ou navegador. O áudio protegido não será extraído."

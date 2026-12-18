@@ -574,7 +574,7 @@ class SuperKeyboardService : InputMethodService() {
         dpHead.addView(dropdownTitle, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(38), Gravity.CENTER_VERTICAL
         ))
-        val closeRibbonButton = makeBarBtn("✕", "#7F1D1D") {
+        val closeRibbonButton = makeBarBtn("✕", "#00000000", pageMutedColor()) {
             if (ribbonExpanded) {
                 toggleRibbonExpanded()
             } else {
@@ -706,7 +706,7 @@ class SuperKeyboardService : InputMethodService() {
                 cornerRadius = dp(VisualRadius.PANEL).toFloat()
             }
         }
-        ribbonFontSelector = makeBarBtn("Aa  Fontes ▾", "#F1F3F4") {
+        ribbonFontSelector = makeBarBtn("Fontes ▾", "#00000000", pageInkColor()) {
             toggleRibbonPicker("fontes")
         }.apply {
             textSize = 10f
@@ -715,7 +715,7 @@ class SuperKeyboardService : InputMethodService() {
                 rightMargin = dp(3)
             }
         }
-        ribbonSizeSelector = makeBarBtn("↕  Tamanho ▾", "#F1F3F4") {
+        ribbonSizeSelector = makeBarBtn("Tamanho ▾", "#00000000", pageInkColor()) {
             toggleRibbonPicker("tamanho")
         }.apply {
             textSize = 9f
@@ -833,19 +833,19 @@ class SuperKeyboardService : InputMethodService() {
     private fun refreshDropdownHeaderTheme() {
         if (!::dpHead.isInitialized) return
         val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
+        // Cabeçalho no mesmo fundo da página (estilo Gboard): sem caixa
+        // clara, sem contorno e com título grande, como em Configurações.
         dpHead.background = GradientDrawable().apply {
             setColor(
                 when {
-                    keyboardTheme == "CinzaEscuro" -> Color.parseColor("#202226")
-                    light -> Color.parseColor("#F7F8FA")
-                    else -> Color.parseColor("#202127")
+                    keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+                    light -> Color.WHITE
+                    else -> Color.parseColor("#141418")
                 }
             )
-            setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#383B43"))
-            cornerRadius = dp(VisualRadius.PANEL).toFloat()
         }
         dropdownTitle.setTextColor(if (light) Color.parseColor("#202124") else Color.WHITE)
-        dropdownTitle.textSize = 16f
+        dropdownTitle.textSize = 20f
         dropdownTitle.typeface = VisualType.semibold()
         dropdownPanel.setBackgroundColor(
             when {
@@ -896,12 +896,11 @@ class SuperKeyboardService : InputMethodService() {
                 ribbonCategorySelector.textSize = 16f
                 ribbonCategorySelector.typeface = VisualType.semibold()
                 ribbonCategorySelector.setTextColor(
-                    Color.parseColor(
-                        when (keyboardTheme) {
-                            "Claro", "Google" -> "#2563EB"
-                            else -> "#7DD3FC"
-                        }
-                    )
+                    if (keyboardTheme == "Claro" || keyboardTheme == "Google") {
+                        Color.parseColor("#202124")
+                    } else {
+                        Color.WHITE
+                    }
                 )
             } else {
                 ribbonCategorySelector.textSize = 13f
@@ -1163,28 +1162,31 @@ class SuperKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#20242D"))
+                setColor(pageCardColor())
                 cornerRadius = dp(13).toFloat()
-                setStroke(dp(1), Color.parseColor("#52627A"))
+                setStroke(dp(1), pageLineColor())
             }
             val mainRow = LinearLayout(this@SuperKeyboardService).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            mainRow.addView(makeBarBtn("Copiar", "#334155") { copySelectedText() }.apply {
-                applyFluentCommandIcon(this, "Copiar", Color.WHITE)
+            mainRow.addView(stylePageButton(makeBarBtn("Copiar", "#00000000", pageInkColor()) { copySelectedText() }).apply {
+                applyFluentCommandIcon(this, "Copiar", pageInkColor())
+                gravity = Gravity.CENTER
             })
-            mainRow.addView(makeBarBtn("Recortar", "#334155") { cutSelectedText() }.apply {
-                applyFluentCommandIcon(this, "Recortar", Color.WHITE)
+            mainRow.addView(stylePageButton(makeBarBtn("Recortar", "#00000000", pageInkColor()) { cutSelectedText() }).apply {
+                applyFluentCommandIcon(this, "Recortar", pageInkColor())
+                gravity = Gravity.CENTER
             })
-            mainRow.addView(makeBarBtn("Colar", "#1D4ED8") { pasteClipboardText() }.apply {
-                applyFluentCommandIcon(this, "Colar", Color.WHITE)
+            mainRow.addView(stylePageButton(makeBarBtn("Colar", "#00000000", pageInkColor()) { pasteClipboardText() }).apply {
+                applyFluentCommandIcon(this, "Colar", pageInkColor())
+                gravity = Gravity.CENTER
             })
-            mainRow.addView(makeBarBtn("Mais ▾", "#475569") {
+            mainRow.addView(stylePageButton(makeBarBtn("Mais ▾", "#00000000", pageInkColor()) {
                 floatingSelectionExpanded = !floatingSelectionExpanded
                 floatingSelectionMorePanel?.visibility = if (floatingSelectionExpanded) View.VISIBLE else View.GONE
                 inputRootView?.post { showFloatingSelectionToolbar(latestCursorAnchor) }
-            })
+            }).apply { gravity = Gravity.CENTER })
             addView(mainRow)
             val scroll = ScrollView(this@SuperKeyboardService).apply {
                 visibility = if (floatingSelectionExpanded) View.VISIBLE else View.GONE
@@ -1196,8 +1198,8 @@ class SuperKeyboardService : InputMethodService() {
             }
             fun section(title: String, actions: List<Pair<String, () -> Unit>>) {
                 tools.addView(TextView(this@SuperKeyboardService).apply {
-                    text = title; setTextColor(Color.parseColor("#93C5FD"))
-                    textSize = 10.5f; setTypeface(null, Typeface.BOLD)
+                    text = title; setTextColor(pageMutedColor())
+                    textSize = 12f; typeface = VisualType.semibold()
                     setPadding(dp(5), dp(7), dp(5), dp(3))
                 })
                 var row: LinearLayout? = null
@@ -1206,11 +1208,12 @@ class SuperKeyboardService : InputMethodService() {
                         row = LinearLayout(this@SuperKeyboardService).apply { orientation = LinearLayout.HORIZONTAL }
                         tools.addView(row)
                     }
-                    row?.addView(makeBarBtn(entry.first, "#303846") {
+                    row?.addView(stylePageButton(makeBarBtn(entry.first, "#00000000", pageInkColor()) {
                         hideFloatingSelectionToolbar()
                         entry.second()
-                    }.apply {
-                        applyFluentCommandIcon(this, entry.first, Color.WHITE, 16)
+                    }).apply {
+                        applyFluentCommandIcon(this, entry.first, pageInkColor(), 16)
+                        setPadding(dp(8), dp(6), dp(8), dp(6))
                         textSize = 10f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                         layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
                             setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -1219,7 +1222,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 if (actions.size % 2 != 0) row?.addView(View(this@SuperKeyboardService), LinearLayout.LayoutParams(0, dp(36), 1f))
             }
-            section("SELEÇÃO E EDIÇÃO", listOf(
+            section("Seleção e edição", listOf(
                 "Selecionar tudo" to { currentInputConnection?.performContextMenuAction(android.R.id.selectAll) },
                 "Duplicar" to { transformSel { it + it } },
                 "Apagar seleção" to { currentInputConnection?.commitText("", 1) },
@@ -1227,7 +1230,7 @@ class SuperKeyboardService : InputMethodService() {
                 "Refazer" to { sendEditorShortcut(KeyEvent.KEYCODE_Y) },
                 "Localizar / trocar" to { showFindReplaceDialog() }
             ))
-            section("FORMATAÇÃO", listOf(
+            section("Formatação", listOf(
                 "Negrito" to { transformSel { toUnicodeBold(it) } },
                 "Itálico" to { transformSel { toUnicodeItalic(it) } },
                 "Sublinhado" to { transformSel { addCombining(it, '\u0332') } },
@@ -1237,13 +1240,13 @@ class SuperKeyboardService : InputMethodService() {
                 "🟦 Marcar azul" to { transformSel { "🟦$it🟦" } },
                 "Limpar estilos" to { transformSel { stripUnicodeStyles(it) } }
             ))
-            section("ORGANIZAÇÃO", listOf(
+            section("Organização", listOf(
                 "Lista com marcadores" to { transformSel { it.lines().joinToString("\n") { line -> "• $line" } } },
                 "Lista numerada" to { transformSel { it.lines().mapIndexed { i, line -> "${i + 1}. $line" }.joinToString("\n") } },
                 "Transformar em citação" to { transformSel { it.lines().joinToString("\n") { line -> "> $line" } } },
                 "Remover marcadores" to { transformSel { it.lines().joinToString("\n") { line -> line.removePrefix("• ").removePrefix("* ").removePrefix("- ").replaceFirst(Regex("^\\d+[.)]\\s*"), "") } } }
             ))
-            section("TRANSFORMAÇÃO E UTILIDADES", listOf(
+            section("Transformação e utilidades", listOf(
                 "MAIÚSCULAS" to { transformSel { it.uppercase(Locale("pt", "BR")) } },
                 "minúsculas" to { transformSel { it.lowercase(Locale("pt", "BR")) } },
                 "Primeira maiúscula" to { transformSel { it.lowercase().split(" ").joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } } } },
@@ -1252,7 +1255,7 @@ class SuperKeyboardService : InputMethodService() {
                 "Salvar trecho" to { saveSelectedSnippet() },
                 "Compartilhar" to { shareSelectedText() }
             ))
-            section("REVISÃO E INTELIGÊNCIA", listOf(
+            section("Revisão e inteligência", listOf(
                 "Corrigir texto" to { runAiAction("Corrigir", "Corrija ortografia, gramática e pontuação. Preserve o sentido e o estilo. Retorne somente o texto corrigido.") },
                 "Melhorar escrita" to { runAiAction("Melhorar", "Reescreva para ficar mais claro, natural e fluido. Preserve o significado. Retorne somente o texto.") },
                 "Tom profissional" to { runAiAction("Profissional", "Reescreva em tom profissional, educado e objetivo. Preserve os fatos. Retorne somente o texto.") },
@@ -3383,19 +3386,24 @@ class SuperKeyboardService : InputMethodService() {
         prepareDropdownHeader(true)
         openDropdownTitle = "Volume dos sons"
         dropdownTitle.text = "Volume dos sons"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
 
         val initialVolume = keySoundVolume
         val label = TextView(this).apply {
             text = "Volume: ${initialVolume}%"
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setPadding(dp(8), dp(6), dp(8), dp(2))
+            setTextColor(pageInkColor())
+            textSize = 15f
+            setPadding(dp(76), dp(10), dp(16), dp(2))
         }
         val bar = SeekBar(this).apply {
             max = 100
             progress = initialVolume
             contentDescription = "Volume dos sons do teclado"
+            val accentList = android.content.res.ColorStateList.valueOf(pageAccentColor())
+            progressTintList = accentList
+            thumbTintList = accentList
+            setPadding(dp(76), 0, dp(16), 0)
         }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -3414,16 +3422,16 @@ class SuperKeyboardService : InputMethodService() {
             gravity = Gravity.END
             setPadding(0, dp(4), 0, 0)
         }
-        actions.addView(makeBarBtn("Cancelar", "#3F3F46") {
+        actions.addView(stylePageButton(makeBarBtn("Cancelar", "#00000000", pageMutedColor()) {
             keySoundVolume = initialVolume
             showKeyboardSettings()
-        })
-        actions.addView(makeBarBtn("Salvar", "#1D4ED8") {
+        }))
+        actions.addView(stylePageButton(makeBarBtn("Salvar", "#00000000", pageInkColor()) {
             keySoundVolume = bar.progress.coerceIn(0, 100)
             saveKeyboardSetting("key_sound_volume", keySoundVolume)
             if (keySoundEnabled) playKeyboardSound()
             showKeyboardSettings()
-        })
+        }, primary = true))
         dropdownGrid.addView(actions)
         dropdownPanel.visibility = View.VISIBLE
         renderToolsRow()
@@ -4325,25 +4333,20 @@ class SuperKeyboardService : InputMethodService() {
         prepareDropdownHeader(true)
         openDropdownTitle = "Localizar / substituir"
         dropdownTitle.text = "Localizar e substituir"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        val hint = TextView(this).apply {
-            text = "Substitui todas as ocorrências encontradas no trecho de texto disponibilizado pelo aplicativo"
-            setTextColor(Color.LTGRAY)
-            textSize = 11f
-            setPadding(dp(8), dp(4), dp(8), dp(8))
-        }
-        dropdownGrid.addView(hint)
-        val findInput = EditText(this).apply {
+        dropdownGrid.addView(gboardNote("Substitui todas as ocorrências encontradas no trecho de texto disponibilizado pelo aplicativo", indentDp = 16))
+        val findInput = stylePageField(EditText(this).apply {
             this.hint = "Texto para localizar"
             setSingleLine(true)
-        }
-        val replaceInput = EditText(this).apply {
+        })
+        val replaceInput = stylePageField(EditText(this).apply {
             this.hint = "Substituir por"
             setSingleLine(true)
-        }
+        })
         dropdownGrid.addView(findInput)
         dropdownGrid.addView(replaceInput)
-        dropdownGrid.addView(makeBarBtn("Substituir tudo", "#263449") {
+        dropdownGrid.addView(gboardPageRow(0x103F63, "Substituir tudo") { // search_24_regular
             val needle = findInput.text.toString()
             val replacement = replaceInput.text.toString()
             val ic = currentInputConnection
@@ -4364,7 +4367,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
         })
-        dropdownGrid.addView(makeBarBtn("Fechar", "#343A46") {
+        dropdownGrid.addView(gboardPageRow(0x101B23, "Fechar") { // dismiss_24_regular
             if (ribbonExpanded) openWordRibbonCategory(activeRibbonCategory) else closeDropdown()
         })
         dropdownPanel.visibility = View.VISIBLE
@@ -4743,32 +4746,34 @@ class SuperKeyboardService : InputMethodService() {
         prepareDropdownHeader(true)
         openDropdownTitle = "Central de conteúdo"
         dropdownTitle.text = "Central de conteúdo · $section"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
         fun heading(value: String) {
-            dropdownGrid.addView(TextView(this).apply {
-                text = value; setTextColor(Color.WHITE); textSize = 12f
-                setTypeface(null, Typeface.BOLD); setPadding(dp(7), dp(8), dp(7), dp(4))
-            })
+            // Título de seção sem emoji decorativo, no padrão das páginas.
+            val clean = value.replace(Regex("^[\\p{So}\\p{Sk}️\\s]+"), "").trim()
+            dropdownGrid.addView(gboardSectionHeader(clean.ifBlank { value }, indentDp = 16))
         }
         fun note(value: String) {
-            dropdownGrid.addView(TextView(this).apply {
-                text = value; setTextColor(Color.LTGRAY); textSize = 10.5f
-                setPadding(dp(7), 0, dp(7), dp(6))
-            })
+            dropdownGrid.addView(gboardNote(value, indentDp = 16))
         }
-        fun action(label: String, color: String = "#27272A", fn: () -> Unit) {
-            dropdownGrid.addView(makeBarBtn(label, color, fn).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(dp(4), dp(2), dp(4), dp(2))
-                }
+        fun action(label: String, color: String = "#00000000", fn: () -> Unit) {
+            // Linha simples estilo Gboard; o rótulo é o conteúdo a inserir,
+            // por isso nenhum ícone é acrescentado aqui.
+            dropdownGrid.addView(stylePageButton(makeBarBtn(label, "#00000000", pageInkColor(), fn)).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             })
         }
         val sections = KeyboardCharacterCatalog.mediaSections
         val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         sections.forEach { item ->
-            navRow.addView(makeBarBtn(if (item == section) "✓ $item" else item, if (item == section) "#1D4ED8" else "#27272A") {
+            navRow.addView(stylePageButton(makeBarBtn(
+                if (item == section) "✓ $item" else item, "#00000000", pageInkColor()
+            ) {
                 showMediaHub(item)
+            }, selected = item == section).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(8), dp(14), dp(8))
             })
         }
         navScroll.addView(navRow)
@@ -4780,26 +4785,25 @@ class SuperKeyboardService : InputMethodService() {
                 note("A busca abre o catálogo externo. Escolha um GIF e use Compartilhar no aplicativo desejado.")
                 val query = EditText(this).apply {
                     hint = "Pesquisar GIF: feliz, amor, reação..."
-                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
-                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    setTextColor(pageInkColor()); setHintTextColor(pageMutedColor()); textSize = 15f; isSingleLine = true
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
-                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                        setColor(pageCardColor()); cornerRadius = dp(12).toFloat()
                     }
                 }
                 dropdownGrid.addView(query)
                 val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                buttons.addView(makeBarBtn("Buscar no Tenor", "#2563EB") {
+                buttons.addView(stylePageButton(makeBarBtn("Buscar no Tenor", "#00000000", pageInkColor()) {
                     openMediaUrl("https://tenor.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "reactions" }) + "-gifs")
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                buttons.addView(makeBarBtn("Buscar no GIPHY", "#7C3AED") {
+                }), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                buttons.addView(stylePageButton(makeBarBtn("Buscar no GIPHY", "#00000000", pageInkColor()) {
                     openMediaUrl("https://giphy.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "reactions" }))
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 dropdownGrid.addView(buttons)
                 heading("Pesquisas rápidas")
                 val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 listOf("Bom dia", "Obrigado", "Rindo", "Amor", "Parabéns", "Surpreso").forEach { value ->
-                    quick.addView(makeBarBtn(value, "#27272A") { query.setText(value) })
+                    quick.addView(stylePageButton(makeBarBtn(value, "#00000000", pageInkColor()) { query.setText(value) }).apply { gravity = Gravity.CENTER })
                 }
                 dropdownGrid.addView(quick)
             }
@@ -4808,18 +4812,17 @@ class SuperKeyboardService : InputMethodService() {
                 note("Pesquise coleções externas. O envio de imagem depende do suporte do aplicativo de destino.")
                 val query = EditText(this).apply {
                     hint = "Pesquisar figurinha: amor, engraçada..."
-                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
-                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    setTextColor(pageInkColor()); setHintTextColor(pageMutedColor()); textSize = 15f; isSingleLine = true
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
-                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                        setColor(pageCardColor()); cornerRadius = dp(12).toFloat()
                     }
                 }
                 dropdownGrid.addView(query)
-                action("🔎 Buscar stickers no Tenor", "#2563EB") {
+                action("Buscar stickers no Tenor") {
                     openMediaUrl("https://tenor.com/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "funny" }) + "-stickers")
                 }
-                action("🔎 Buscar stickers no GIPHY", "#7C3AED") {
+                action("Buscar stickers no GIPHY") {
                     openMediaUrl("https://giphy.com/stickers/search/" + android.net.Uri.encode(query.text.toString().ifBlank { "funny" }))
                 }
                 heading("Figurinhas de texto para inserir")
@@ -4842,7 +4845,8 @@ class SuperKeyboardService : InputMethodService() {
                     values.split(" ").chunked(6).forEach { group ->
                         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                         group.forEach { emoji ->
-                            row.addView(makeBarBtn(emoji, "#27272A") { commitText(emoji) }.apply {
+                            row.addView(makeBarBtn(emoji, "#00000000", pageInkColor()) { commitText(emoji) }.apply {
+                                background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
                                 textSize = 20f; setPadding(dp(5), dp(5), dp(5), dp(5))
                                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                                     setMargins(dp(1), dp(1), dp(1), dp(1))
@@ -4875,15 +4879,9 @@ class SuperKeyboardService : InputMethodService() {
                     "Fiquei muito feliz com a notícia! ❤️", "Desculpe pela demora em responder.",
                     "Estou a caminho! 🚗", "Até mais! Tenha um ótimo dia!"
                 ).forEach { phrase -> action(phrase) { commitText(phrase) } }
-                val custom = EditText(this).apply {
+                val custom = stylePageField(EditText(this).apply {
                     hint = "Escreva uma frase personalizada..."
-                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f
-                    setPadding(dp(10), dp(7), dp(10), dp(7))
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
-                        setStroke(dp(1), Color.parseColor("#3F3F46"))
-                    }
-                }
+                })
                 dropdownGrid.addView(custom)
                 action("Inserir meu texto") { if (custom.text.isNotBlank()) commitText(custom.text.toString()) }
                 val snippetPrefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
@@ -4897,14 +4895,12 @@ class SuperKeyboardService : InputMethodService() {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                         }
-                        row.addView(makeBarBtn(snippet.replace("\n", " ").take(46), "#27272A") {
+                        row.addView(stylePageButton(makeBarBtn(snippet.replace("\n", " ").take(46), "#00000000", pageInkColor()) {
                             commitText(snippet)
                         }.apply {
                             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                setMargins(dp(4), dp(2), dp(2), dp(2))
-                            }
-                        })
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }))
                         row.addView(makeBarBtn("Remover", "#00000000") {
                             val updated = snippetPrefs.getStringSet("floating_saved_snippets_v1", emptySet()).orEmpty().toMutableSet()
                             updated.remove(snippet)
@@ -4924,11 +4920,11 @@ class SuperKeyboardService : InputMethodService() {
                 heading("Histórico local de textos")
                 note("Pesquise, fixe itens importantes ou toque para colar no campo ativo.")
                 val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
-                action("＋ Salvar texto selecionado", "#2563EB") {
+                action("Salvar texto selecionado") {
                     if (selected.isBlank()) Toast.makeText(this, "Selecione um texto primeiro.", Toast.LENGTH_SHORT).show()
                     else { saveMediaHistory(selected); showMediaHub("Copiados") }
                 }
-                action("📥 Importar área de transferência", "#374151") {
+                action("Importar área de transferência") {
                     val manager = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     val isSensitive = if (android.os.Build.VERSION.SDK_INT >= 33) {
                         runCatching { manager.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) }.getOrDefault(false) ?: false
@@ -4948,11 +4944,10 @@ class SuperKeyboardService : InputMethodService() {
                 val orderedHistory = (rawHistory.filter { it in pinnedSet } + rawHistory.filter { it !in pinnedSet }).distinct()
                 val searchInput = EditText(this).apply {
                     hint = "Filtrar copiados..."
-                    setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 12f; isSingleLine = true
-                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    setTextColor(pageInkColor()); setHintTextColor(pageMutedColor()); textSize = 15f; isSingleLine = true
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#18181B")); cornerRadius = dp(7).toFloat()
-                        setStroke(dp(1), Color.parseColor("#3F3F46"))
+                        setColor(pageCardColor()); cornerRadius = dp(12).toFloat()
                     }
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         setMargins(dp(4), dp(4), dp(4), dp(4))
@@ -4968,34 +4963,35 @@ class SuperKeyboardService : InputMethodService() {
                     if (filtered.isEmpty()) {
                         listContainer.addView(TextView(this).apply {
                             text = if (orderedHistory.isEmpty()) "Ainda não há textos salvos." else "Nenhum item encontrado para \"$needle\"."
-                            setTextColor(Color.LTGRAY); textSize = 10.5f; setPadding(dp(7), dp(4), dp(7), dp(6))
+                            setTextColor(pageMutedColor()); textSize = 13f; setPadding(dp(76), dp(10), dp(16), dp(10))
                         })
                         return
                     }
-                    filtered.forEachIndexed { index, value ->
+                    filtered.forEach { value ->
                         val isPinned = value in pinnedSet
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                         }
-                        val prefix = if (isPinned) "📌 " else "${index + 1}. "
-                        row.addView(makeBarBtn(prefix + value.replace("\n", " ").take(48), if (isPinned) "#1E3A5F" else "#27272A") {
+                        val prefix = if (isPinned) "Fixado · " else ""
+                        row.addView(stylePageButton(makeBarBtn(prefix + value.replace("\n", " ").take(48), "#00000000", pageInkColor()) {
                             commitText(value)
                         }.apply {
                             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                                setMargins(dp(4), dp(2), dp(2), dp(2))
-                            }
-                        })
-                        row.addView(makeBarBtn(if (isPinned) "★" else "☆", if (isPinned) "#1D4ED8" else "#374151") {
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }))
+                        row.addView(stylePageButton(makeBarBtn(
+                            String(Character.toChars(0x104571)), "#00000000", // star_24_regular
+                            if (isPinned) pageAccentColor() else pageMutedColor()
+                        ) {
                             val nextPinned = prefs.getStringSet("pinned_clips", emptySet()).orEmpty().toMutableSet()
                             if (isPinned) nextPinned.remove(value) else nextPinned.add(value)
                             prefs.edit().putStringSet("pinned_clips", nextPinned).apply()
                             showMediaHub("Copiados")
-                        }.apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                                setMargins(dp(1), dp(2), dp(1), dp(2))
-                            }
+                        }, selected = isPinned).apply {
+                            iconTypeface("Fluent")?.let { typeface = it }
+                            gravity = Gravity.CENTER
+                            layoutParams = LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT)
                         })
                         row.addView(makeBarBtn("Remover", "#00000000") {
                             val remaining = (0 until 20).mapNotNull { prefs.getString("clip_$it", null) }
@@ -5025,7 +5021,7 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     override fun afterTextChanged(s: android.text.Editable?) {}
                 })
-                if (orderedHistory.isNotEmpty()) action("🗑 Limpar histórico (não fixados)", "#7F1D1D") {
+                if (orderedHistory.isNotEmpty()) action("Limpar histórico (não fixados)") {
                     val kept = orderedHistory.filter { it in pinnedSet }
                     val edit = prefs.edit()
                     (0 until 20).forEach { edit.remove("clip_$it") }
@@ -5069,36 +5065,19 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showWebBookmarkPanel() {
         prepareDropdownHeader(true)
-        dropdownTitle.text = "🔖 Marcador da web"
+        dropdownTitle.text = "Marcador da web"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        fun field(hintText: String): EditText = EditText(this).apply {
+        fun field(hintText: String): EditText = stylePageField(EditText(this).apply {
             hint = hintText
-            textSize = 13f
             setSingleLine(true)
-            setTextColor(if (light) Color.BLACK else Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = GradientDrawable().apply {
-                setColor(if (light) Color.WHITE else Color.parseColor("#202127"))
-                cornerRadius = dp(7).toFloat()
-                setStroke(dp(1), if (light) Color.LTGRAY else Color.DKGRAY)
-            }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
-                setMargins(dp(4), dp(3), dp(4), dp(3))
-            }
-        }
-        dropdownGrid.addView(TextView(this).apply {
-            text = "Adicione um link como cartão, no estilo Notion."
-            setTextColor(if (light) Color.DKGRAY else Color.LTGRAY)
-            textSize = 12f
-            setPadding(dp(6), dp(4), dp(6), dp(6))
         })
+        dropdownGrid.addView(gboardNote("Adicione um link como cartão, no estilo Notion.", indentDp = 16))
         val titleField = field("Título do marcador")
         val urlField = field("https://")
         dropdownGrid.addView(titleField)
         dropdownGrid.addView(urlField)
-        dropdownGrid.addView(makeBarBtn("Inserir marcador", if (light) "#DCE8FC" else "#29466F", if (light) Color.BLACK else Color.WHITE) {
+        dropdownGrid.addView(gboardPageRow(0x100987, "Inserir marcador") { // bookmark_24_regular
             val rawUrl = urlField.text.toString().trim()
             val title = titleField.text.toString().trim().ifBlank { rawUrl }
             val normalized = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl else "https://$rawUrl"
@@ -5108,10 +5087,6 @@ class SuperKeyboardService : InputMethodService() {
             } else {
                 commitText("[🔖 $title]($normalized)\n")
                 openWordRibbonCategory("inserir")
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                setMargins(dp(4), dp(4), dp(4), dp(4))
             }
         })
         dropdownPanel.visibility = View.VISIBLE
@@ -5137,6 +5112,253 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun saveKeyboardSetting(key: String, value: Int) {
         getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putInt(key, value).apply()
+    }
+
+
+    // ==================== ESTILO GBOARD DAS PÁGINAS ====================
+    // Mesmo visual de showKeyboardSettings() para todas as superfícies que
+    // abrem outra página (Modo Oficina, Temas/paleta, seletores, histórico
+    // etc.): fundo conforme o tema, lista simples com ícone Fluent à
+    // esquerda, título + subtítulo cinza, sem caixas claras nem texto azul
+    // em maiúsculas. Só apresentação: nenhum comportamento muda.
+
+    private fun pageLightTheme(): Boolean = keyboardTheme == "Claro" || keyboardTheme == "Google"
+
+    private fun pageInkColor(): Int = when {
+        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
+        pageLightTheme() -> Color.parseColor("#202124")
+        else -> Color.WHITE
+    }
+
+    private fun pageMutedColor(): Int = when {
+        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
+        pageLightTheme() -> Color.parseColor("#5F6368")
+        else -> Color.parseColor("#9AA0A6")
+    }
+
+    /** Fundo da página, igual ao painel das Configurações. */
+    private fun pageSurfaceColor(): Int = when {
+        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#24272E")
+        pageLightTheme() -> Color.WHITE
+        else -> Color.parseColor("#141418")
+    }
+
+    /** Superfície discreta para campos e áreas de prévia (não é caixa clara). */
+    private fun pageCardColor(): Int = when {
+        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#2E3238")
+        pageLightTheme() -> Color.parseColor("#F1F3F4")
+        else -> Color.parseColor("#202127")
+    }
+
+    private fun pageLineColor(): Int =
+        if (pageLightTheme()) Color.parseColor("#DADCE0") else Color.parseColor("#3F3F46")
+
+    /** Destaque discreto do item selecionado (sem bloco azul sólido). */
+    private fun pageAccentColor(): Int =
+        if (pageLightTheme()) Color.parseColor("#1A73E8") else Color.parseColor("#8AB4F8")
+
+    private fun pageAccentSoftColor(): Int = when {
+        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#3A4048")
+        pageLightTheme() -> Color.parseColor("#E8F0FE")
+        else -> Color.parseColor("#263449")
+    }
+
+    /** Ícone Fluent (código da fonte, ver fluent-mapa.tsv) na coluna de 40dp. */
+    private fun fluentPageIcon(iconCode: Int, color: Int = pageInkColor()): TextView =
+        TextView(this).apply {
+            text = String(Character.toChars(iconCode))
+            iconTypeface("Fluent")?.let { typeface = it }
+            setTextColor(color)
+            textSize = 24f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+    /**
+     * Linha de lista estilo Gboard: ícone Fluent à esquerda (quando houver),
+     * título e subtítulo cinza, fundo transparente e pressionado discreto.
+     * O título leva a tag "gboard_row_title" para quem precisa atualizá-lo.
+     */
+    private fun gboardPageRow(
+        iconCode: Int?,
+        title: String,
+        subtitle: String = "",
+        selected: Boolean = false,
+        chevron: Boolean = false,
+        action: (() -> Unit)? = null
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(if (subtitle.isBlank()) 56 else 68)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = action != null
+            isFocusable = action != null
+            if (action != null) {
+                background = stateListBg(
+                    normal = if (selected) pageAccentSoftColor() else Color.TRANSPARENT,
+                    pressed = ribbonPressedSoftColor(),
+                    radiusDp = 12
+                )
+                setOnClickListener { action() }
+            } else if (selected) {
+                background = GradientDrawable().apply {
+                    setColor(pageAccentSoftColor())
+                    cornerRadius = dp(12).toFloat()
+                }
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        if (iconCode != null) {
+            row.addView(fluentPageIcon(iconCode, if (selected) pageAccentColor() else pageInkColor()))
+        }
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = if (iconCode != null) dp(20) else 0
+            }
+        }
+        texts.addView(TextView(this).apply {
+            tag = "gboard_row_title"
+            text = title
+            setTextColor(if (selected) pageAccentColor() else pageInkColor())
+            textSize = 17f
+        })
+        if (subtitle.isNotBlank()) {
+            texts.addView(TextView(this).apply {
+                text = subtitle
+                setTextColor(pageMutedColor())
+                textSize = 13f
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        row.addView(texts)
+        if (chevron) {
+            row.addView(TextView(this).apply {
+                text = "›"
+                textSize = 20f
+                setTextColor(pageMutedColor())
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+        }
+        return row
+    }
+
+    /** Cabeçalho de seção dentro da página: texto simples, sem azul/maiúsculas. */
+    private fun gboardSectionHeader(title: String, subtitle: String = "", indentDp: Int = 76): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(indentDp), dp(18), dp(16), dp(4))
+            addView(TextView(this@SuperKeyboardService).apply {
+                text = title
+                textSize = 14f
+                typeface = VisualType.semibold()
+                setTextColor(pageMutedColor())
+            })
+            if (subtitle.isNotBlank()) {
+                addView(TextView(this@SuperKeyboardService).apply {
+                    text = subtitle
+                    textSize = 12f
+                    setTextColor(pageMutedColor())
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+        }
+
+    /** Texto explicativo cinza alinhado à coluna de texto das linhas. */
+    private fun gboardNote(value: String, indentDp: Int = 76): TextView = TextView(this).apply {
+        text = value
+        textSize = 13f
+        setTextColor(pageMutedColor())
+        setLineSpacing(dp(3).toFloat(), 1f)
+        setPadding(dp(indentDp), dp(6), dp(16), dp(10))
+    }
+
+    /** Campo de texto no fundo do tema, sem caixa clara. */
+    private fun stylePageField(field: EditText): EditText = field.apply {
+        setTextColor(pageInkColor())
+        setHintTextColor(pageMutedColor())
+        textSize = 15f
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        background = GradientDrawable().apply {
+            setColor(pageCardColor())
+            cornerRadius = dp(12).toFloat()
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(dp(8), dp(6), dp(8), dp(6)) }
+    }
+
+    /** Seletor (Spinner) sobre a superfície discreta do tema. */
+    private fun stylePageSpinner(spinner: Spinner): Spinner = spinner.apply {
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = GradientDrawable().apply {
+            setColor(pageCardColor())
+            cornerRadius = dp(12).toFloat()
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(dp(8), dp(4), dp(8), dp(8)) }
+    }
+
+    /**
+     * Botão de página como linha simples: transparente, texto na cor do tema
+     * (destaque discreto só na ação principal/selecionada), sem caixa colorida.
+     */
+    private fun stylePageButton(button: Button, primary: Boolean = false, selected: Boolean = false): Button =
+        button.apply {
+            isAllCaps = false
+            textSize = 15f
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setTextColor(if (primary || selected) pageAccentColor() else pageInkColor())
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            minHeight = dp(48)
+            background = stateListBg(
+                normal = if (selected) pageAccentSoftColor() else Color.TRANSPARENT,
+                pressed = ribbonPressedSoftColor(),
+                radiusDp = 12
+            )
+        }
+
+    /** Ícone Fluent derivado do rótulo, para linhas sem ícone explícito. */
+    private fun pageIconForLabel(label: String): Int {
+        val text = label.lowercase(Locale.ROOT)
+        return when {
+            text.startsWith("voltar") -> 0x100495 // arrow_left_24_regular
+            "pendente" in text || "atenção" in text -> 0x1052AC // warning_24_regular
+            text.startsWith("adicionar") || text.startsWith("criar") || text.startsWith("novo") ||
+                text.startsWith("nova") -> 0x100040 // add_24_regular
+            "restaurar" in text || "redefinir" in text -> 0x100697 // arrow_undo_24_regular
+            "excluir" in text || "remover" in text || "apagar" in text || "limpar" in text -> 0x101999 // delete_24_regular
+            "salvar" in text -> 0x103E80 // save_24_regular
+            "exportar" in text -> 0x1006DE // arrow_upload_24_regular
+            "importar" in text -> 0x1003A9 // arrow_download_24_regular
+            "copiar" in text -> 0x101774 // copy_24_regular
+            "compartilhar" in text -> 0x104078 // share_24_regular
+            "pesquisar" in text || "buscar" in text || "localizar" in text -> 0x103F63 // search_24_regular
+            "editar" in text || "renomear" in text -> 0x101FA3 // edit_24_regular
+            "dicionário" in text || "palavra" in text -> 0x1008D0 // book_24_regular
+            "gestos" in text || "atalho" in text -> 0x1026D9 // hand_right_24_regular
+            "tamanho" in text || "dimens" in text -> 0x103D8E // resize_24_regular
+            "fonte" in text -> 0x104C6D // text_font_24_regular
+            "cor" in text || "paleta" in text || "tema" in text || "aparência" in text -> 0x103459 // paint_brush_24_regular
+            "ícone" in text -> 0x1046C2 // symbols_24_regular
+            "categoria" in text || "catálogo" in text || "comando" in text -> 0x102D9B // list_24_regular
+            "macro" in text || "automação" in text -> 0x1022AD // flash_24_regular
+            "perfil" in text -> 0x103735 // person_24_regular
+            "backup" in text -> 0x101939 // database_24_regular
+            "diagnóstico" in text -> 0x10460B // stethoscope_24_regular
+            "histórico" in text -> 0x102801 // history_24_regular
+            "favorit" in text -> 0x104571 // star_24_regular
+            "aplicar" in text || "confirmar" in text -> 0x101120 // checkmark_24_regular
+            "cancelar" in text || "fechar" in text -> 0x101B23 // dismiss_24_regular
+            "barra" in text || "ferramenta" in text -> 0x104F4D // toolbox_24_regular
+            "teclado" in text || "disposição" in text || "layout" in text -> 0x102650 // grid_24_regular
+            else -> 0x1033EA // options_24_regular
+        }
     }
 
     private fun showKeyboardSettings() {
@@ -5269,7 +5491,7 @@ class SuperKeyboardService : InputMethodService() {
         }
         fun setting(label: String, action: () -> Unit) {
             val selected = label.contains("✓") || label.endsWith(": Ligada") || label.endsWith(": Ligado") || label.endsWith(": Visível") || label.endsWith(": Claro")
-            val button = makeBarBtn(label, settingsSurface, if (selected) Color.parseColor("#8AB4F8") else settingsInk) { action() }
+            val button = makeBarBtn(label, settingsSurface, if (selected) pageAccentColor() else settingsInk) { action() }
             button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
             button.textSize = 15f
             button.background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
@@ -5356,12 +5578,7 @@ class SuperKeyboardService : InputMethodService() {
                     setTextColor(settingsMuted)
                     textSize = 13f
                     setLineSpacing(dp(3).toFloat(), 1f)
-                    setPadding(dp(14), dp(10), dp(14), dp(12))
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor(settingsSurface))
-                        cornerRadius = dp(8).toFloat()
-                        setStroke(dp(1), Color.parseColor("#CBD5E1"))
-                    }
+                    setPadding(dp(4), dp(8), dp(4), dp(12))
                 }
                 container.addView(details)
                 dictionaryDetailsView = details
@@ -5408,7 +5625,7 @@ class SuperKeyboardService : InputMethodService() {
 
         section(0x104F4D, "Modo Oficina", "Painel completo de personalização")
         setting("Abrir painel completo de personalização") { openWorkshop() }
-        directItem(0x105489, "Conversor", "Converter áudios, vídeos e imagens") {
+        directItem(0x101762, "Conversor", "Converter áudios, vídeos e imagens") {
             startActivity(Intent(this@SuperKeyboardService, ConverterActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
@@ -5432,150 +5649,83 @@ class SuperKeyboardService : InputMethodService() {
         }
     }
 
-    private fun workshopButton(label: String, detail: String = "", action: (() -> Unit)? = null): View {
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val muted = when {
-            keyboardTheme == "CinzaEscuro" -> Color.parseColor("#A7AEBA")
-            light -> Color.parseColor("#5F6368")
-            else -> Color.parseColor("#B8BBC3")
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(VisualSpacing.S4), dp(VisualSpacing.S3), dp(VisualSpacing.S4), dp(VisualSpacing.S3))
-            background = GradientDrawable().apply {
-                setColor(ribbonCellColor())
-                cornerRadius = dp(VisualRadius.PANEL).toFloat()
-                setStroke(
-                    dp(1),
-                    when {
-                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#363C44")
-                        light -> Color.parseColor("#DADCE0")
-                        else -> Color.parseColor("#41444D")
-                    }
-                )
-            }
-            addView(TextView(this@SuperKeyboardService).apply {
-                text = label; textSize = 15f; typeface = VisualType.semibold()
-                setTextColor(
-                    when {
-                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
-                        light -> Color.parseColor("#202124")
-                        else -> Color.WHITE
-                    }
-                )
-            })
-            if (detail.isNotBlank()) addView(TextView(this@SuperKeyboardService).apply {
-                text = detail; textSize = 12f
-                setTextColor(muted)
-                setPadding(0, dp(3), 0, 0)
-            })
-            val actionable = WorkshopActionPolicy.isActionable(action)
-            isClickable = actionable
-            isFocusable = actionable
-            action?.let { callback -> setOnClickListener { runWorkshopAction(label, callback) } }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { setMargins(dp(VisualSpacing.S1), dp(VisualSpacing.S1), dp(VisualSpacing.S1), dp(VisualSpacing.S1)) }
-        }
+    /**
+     * Item do Modo Oficina como linha estilo Gboard (mesmo visual das
+     * Configurações): ícone Fluent à esquerda, título + subtítulo cinza,
+     * sem caixa. Prefixos decorativos antigos (‹, ＋, ⚠, › final) saem do
+     * texto porque o ícone/chevron já cumprem esse papel.
+     */
+    private fun workshopButton(
+        label: String,
+        detail: String = "",
+        iconCode: Int? = null,
+        chevron: Boolean = false,
+        action: (() -> Unit)? = null
+    ): View {
+        val title = label
+            .removePrefix("‹ ").removePrefix("＋ ").removePrefix("⚠ ")
+            .removeSuffix(" ›").trim()
+        val row = gboardPageRow(
+            iconCode = iconCode ?: pageIconForLabel(title),
+            title = title,
+            subtitle = detail,
+            chevron = chevron,
+            action = action?.let { callback -> { runWorkshopAction(title, callback) } }
+        )
+        return row
     }
 
     private fun workshopPage(title: String, back: Boolean = true): LinearLayout {
         showKeyboardSettings()
         dropdownTitle.text = title
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(18)) }
-        if (back) page.addView(workshopButton("‹ Voltar ao Modo Oficina") { openWorkshop() })
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(10), dp(8), dp(24))
+        }
+        if (back) page.addView(workshopButton("Voltar ao Modo Oficina") { openWorkshop() })
         dropdownGrid.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return page
     }
 
     private fun openWorkshop() {
         val page = workshopPage("Modo Oficina", false)
-        page.addView(workshopButton("‹ Voltar às configurações", "Retornar ao painel principal do teclado") {
+        page.addView(workshopButton("Voltar às configurações", "Retornar ao painel principal do teclado") {
             showKeyboardSettings()
         })
         if (layoutEditorHasPendingChanges) {
-            page.addView(workshopButton("⚠ Alterações pendentes", "Retomar o editor para aplicar ou cancelar") {
+            page.addView(workshopButton("Alterações pendentes", "Retomar o editor para aplicar ou cancelar") {
                 openKeyLayoutEditor()
             })
         }
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#64748B") else Color.parseColor("#B8C0CC")
+        page.addView(gboardNote("Personalize, organize e administre seu teclado em um espaço separado da digitação."))
 
-        val intro = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = GradientDrawable().apply {
-                setColor(if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#20242D"))
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), if (light) Color.parseColor("#D8DEE8") else Color.parseColor("#454B57"))
-            }
-        }
-        intro.addView(TextView(this).apply {
-            text = "Modo Oficina"
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ink)
-        })
-        intro.addView(TextView(this).apply {
-            text = "Personalização do Teclado Pro"
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#93C5FD"))
-            setPadding(0, dp(3), 0, dp(5))
-        })
-        intro.addView(TextView(this).apply {
-            text = "Personalize, organize e administre seu teclado em um espaço separado da digitação."
-            textSize = 12f
-            setTextColor(muted)
-        })
-        page.addView(intro)
-
-        fun section(title: String, description: String) {
-            val header = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(14), dp(8), dp(4))
-            }
-            header.addView(TextView(this).apply {
-                text = title.uppercase(Locale.ROOT)
-                textSize = 11f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(if (light) Color.parseColor("#2563EB") else Color.parseColor("#93C5FD"))
-            })
-            header.addView(TextView(this).apply {
-                text = description
-                textSize = 10f
-                setTextColor(muted)
-                setPadding(0, dp(2), 0, dp(2))
-            })
-            page.addView(header)
+        fun tool(iconCode: Int, title: String, description: String, action: () -> Unit) {
+            page.addView(workshopButton(title, description, iconCode = iconCode, chevron = true, action = action))
         }
 
-        fun tool(title: String, description: String, action: () -> Unit) {
-            page.addView(workshopButton(title, description, action))
-        }
+        page.addView(gboardSectionHeader("Personalização", "Ajuste o visual e a estrutura das teclas"))
+        tool(0x102650, "Editor do teclado", "Mover, trocar, redimensionar e salvar layouts") { openKeyLayoutEditor() } // grid_24_regular
+        tool(0x101872, "Aparência e temas", "Temas, tipografia, escala e altura das teclas") { showKeyboardSettings() } // dark_theme_24_regular
+        tool(0x103459, "Paleta Universal", "Cores gerais e individuais, favoritos e prévia") { openUniversalColorPalette() } // paint_brush_24_regular
+        tool(0x104C6D, "Fontes", "Explorar e aplicar as 100 famílias tipográficas") { showFontLibrary() } // text_font_24_regular
+        tool(0x1008D0, "Dicionário pessoal", "Adicionar, editar, excluir e importar palavras") { openWorkshopDictionary() } // book_24_regular
+        tool(0x103E64, "Dimensões", "Largura e altura da barra, sugestões, abas e teclado") { openWorkshopSizes() } // ruler_24_regular
+        tool(0x1026D9, "Gestos e interação", "Configurar pressão longa, digitação por deslize e cursor") { openWorkshopGestures() } // hand_right_24_regular
 
-        section("Personalização", "Ajuste o visual e a estrutura das teclas")
-        tool("⌨️ Editor do teclado ›", "Mover, trocar, redimensionar e salvar layouts") { openKeyLayoutEditor() }
-        tool("🎨 Aparência e temas ›", "Temas, tipografia, escala e altura das teclas") { showKeyboardSettings() }
-        tool("🖌️ Paleta Universal ›", "Cores gerais e individuais, favoritos e prévia") { openUniversalColorPalette() }
-        tool("🔤 Fontes ›", "Explorar e aplicar as 100 famílias tipográficas") { showFontLibrary() }
-        tool("📖 Dicionário pessoal ›", "Adicionar, editar, excluir e importar palavras") { openWorkshopDictionary() }
-        tool("📐 Dimensões ›", "Largura e altura da barra, sugestões, abas e teclado") { openWorkshopSizes() }
-        tool("🖐 Gestos e interação ›", "Configurar pressão longa, digitação por deslize e cursor") { openWorkshopGestures() }
+        page.addView(gboardSectionHeader("Organização", "Gerencie ferramentas, categorias e acesso rápido"))
+        tool(0x102D9B, "Categorias e comandos", "Pesquisar, executar, organizar e renomear comandos") { openWorkshopCatalog() } // list_24_regular
+        tool(0x104F4D, "Barra horizontal", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() } // toolbox_24_regular
+        tool(0x1046C2, "Ícones internos", "Escolher símbolos leves ou restaurar ícones automáticos") { openWorkshopIcons() } // symbols_24_regular
 
-        section("Organização", "Gerencie ferramentas, categorias e acesso rápido")
-        tool("🗂️ Categorias e comandos ›", "Pesquisar, executar, organizar e renomear comandos") { openWorkshopCatalog() }
-        tool("🧰 Barra horizontal ›", "Adicionar e organizar ferramentas existentes") { showToolbarAddPanel() }
-        tool("🔣 Ícones internos ›", "Escolher símbolos leves ou restaurar ícones automáticos") { openWorkshopIcons() }
+        page.addView(gboardSectionHeader("Automação", "Monte sequências reutilizando comandos disponíveis"))
+        tool(0x1022AD, "Criador de macros", "Criar, editar, executar e acompanhar sequências") { openWorkshopMacros() } // flash_24_regular
 
-        section("Automação", "Monte sequências reutilizando comandos disponíveis")
-        tool("⚙️ Criador de macros ›", "Criar, editar, executar e acompanhar sequências") { openWorkshopMacros() }
-
-        section("Administração", "Salve, restaure e verifique suas configurações")
-        tool("👤 Perfis ›", "Salvar, aplicar, renomear e duplicar configurações") { openWorkshopProfiles() }
-        tool("💾 Backup e restauração ›", "Exportar e importar personalizações com validação") { openWorkshopBackup() }
-        tool("🩺 Central de diagnóstico ›", "Verificar comandos, atalhos e integridade") { openWorkshopDiagnostics() }
+        page.addView(gboardSectionHeader("Administração", "Salve, restaure e verifique suas configurações"))
+        tool(0x103735, "Perfis", "Salvar, aplicar, renomear e duplicar configurações") { openWorkshopProfiles() } // person_24_regular
+        tool(0x101939, "Backup e restauração", "Exportar e importar personalizações com validação") { openWorkshopBackup() } // database_24_regular
+        tool(0x10460B, "Central de diagnóstico", "Verificar comandos, atalhos e integridade") { openWorkshopDiagnostics() } // stethoscope_24_regular
     }
 
     // ==================== AJUSTE VISUAL DO MODO OFICINA ====================
@@ -5599,15 +5749,14 @@ class SuperKeyboardService : InputMethodService() {
     private fun openWorkshopDictionary() {
         val page = workshopPage("Dicionário pessoal")
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        val search = EditText(this).apply {
+        val search = stylePageField(EditText(this).apply {
             hint = "Pesquisar palavras..."
             setSingleLine(true)
-            textSize = 14f
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-        }
+        })
         val summary = TextView(this).apply {
-            textSize = 12f
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            textSize = 13f
+            setTextColor(pageMutedColor())
+            setPadding(dp(76), dp(10), dp(16), dp(6))
         }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun persist() {
@@ -5650,33 +5799,40 @@ class SuperKeyboardService : InputMethodService() {
             if (matches.isEmpty()) {
                 list.addView(TextView(this).apply {
                     text = if (personalWords.isEmpty()) "Seu dicionário pessoal está vazio." else "Nenhuma palavra corresponde à pesquisa."
-                    textSize = 12f
-                    setPadding(dp(10), dp(14), dp(10), dp(14))
+                    textSize = 13f
+                    setTextColor(pageMutedColor())
+                    setPadding(dp(76), dp(14), dp(16), dp(14))
                 })
             }
             matches.forEach { word ->
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                    setPadding(dp(16), dp(2), dp(8), dp(2))
                 }
+                row.addView(fluentPageIcon(0x1008D0)) // book_24_regular
                 row.addView(TextView(this).apply {
                     text = word
-                    textSize = 14f
-                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                    textSize = 16f
+                    setTextColor(pageInkColor())
+                    setPadding(dp(20), dp(12), dp(8), dp(12))
                     setOnClickListener { editWord(word) }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 row.addView(TextView(this).apply {
-                    text = "✎"
-                    textSize = 18f
+                    text = String(Character.toChars(0x101FA3)) // edit_24_regular
+                    iconTypeface("Fluent")?.let { typeface = it }
+                    setTextColor(pageMutedColor())
+                    textSize = 20f
                     gravity = Gravity.CENTER
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                     contentDescription = "Editar $word"
                     setOnClickListener { editWord(word) }
                 })
                 row.addView(TextView(this).apply {
-                    text = "✕"
-                    textSize = 18f
+                    text = String(Character.toChars(0x101999)) // delete_24_regular
+                    iconTypeface("Fluent")?.let { typeface = it }
+                    setTextColor(pageMutedColor())
+                    textSize = 20f
                     gravity = Gravity.CENTER
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                     contentDescription = "Excluir $word"
@@ -5737,19 +5893,17 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshopGestures() {
         val page = workshopPage("Gestos e interação")
-        page.addView(TextView(this).apply {
-            text = "Ajuste a resposta dos gestos sem alterar a disposição das teclas. As mudanças são salvas automaticamente."
-            textSize = 12f
-            setPadding(dp(8), dp(8), dp(8), dp(12))
-        })
+        page.addView(gboardNote("Ajuste a resposta dos gestos sem alterar a disposição das teclas. As mudanças são salvas automaticamente."))
         page.addView(TextView(this).apply {
             val shortcutMap = ('a'..'z').joinToString("  ·  ") { letter ->
                 "$letter → ${UnexpectedGestureEngine.alternativesFor(letter.toString()).joinToString(" ")}"
             }
             text = "Atalhos por gesto direcional ou pressão longa na tecla (mova o dedo para o lado do caractere desejado):\n$shortcutMap\n" +
                 "Pontuação: pressione . , ? ! ou 0 para alternativas. Deslize contínuo sobre as letras digita por deslize; deslize no espaço move o cursor."
-            textSize = 12f
-            setPadding(dp(8), dp(4), dp(8), dp(12))
+            textSize = 13f
+            setTextColor(pageMutedColor())
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(76), dp(4), dp(16), dp(12))
         })
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
 
@@ -5766,9 +5920,9 @@ class SuperKeyboardService : InputMethodService() {
             val current = workshopGestureValue(key)
             val label = TextView(this).apply {
                 text = "$title · $current $unit"
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(8), dp(12), dp(8), dp(2))
+                textSize = 15f
+                setTextColor(pageInkColor())
+                setPadding(dp(76), dp(14), dp(16), dp(2))
             }
             val seek = SeekBar(this).apply {
                 this.max = ((max - min) / step).coerceAtLeast(1)
@@ -5776,7 +5930,7 @@ class SuperKeyboardService : InputMethodService() {
                 val accentList = android.content.res.ColorStateList.valueOf(ribbonAccentColor())
                 progressTintList = accentList
                 thumbTintList = accentList
-                setPadding(dp(8), 0, dp(8), 0)
+                setPadding(dp(76), 0, dp(16), 0)
             }
             seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -5805,22 +5959,17 @@ class SuperKeyboardService : InputMethodService() {
         )
 
         // Estilo do popup ao segurar (barra atual ou roda circular).
-        page.addView(TextView(this).apply {
-            text = "Mostrar atalhos ao segurar"
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(16), dp(8), dp(8))
-        })
+        page.addView(gboardSectionHeader("Mostrar atalhos ao segurar"))
         val popupStyleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(8), 0, dp(8), dp(8))
+            setPadding(dp(76), dp(6), dp(16), dp(8))
         }
         listOf("barra" to "Barra", "roda" to "Roda 12/24/36", "grade" to "Grade tela inteira").forEach { (value, label) ->
             val selected = gesturePopupStyle == value
-            popupStyleRow.addView(makeBarBtn(
+            popupStyleRow.addView(stylePageButton(makeBarBtn(
                 (if (selected) "✓ " else "") + label,
-                if (selected) "#2563EB" else "#292C33",
-                if (selected) Color.WHITE else Color.WHITE
+                "#00000000",
+                pageInkColor()
             ) {
                 if (gesturePopupStyle != value) {
                     gesturePopupStyle = value
@@ -5836,8 +5985,9 @@ class SuperKeyboardService : InputMethodService() {
                     ).show()
                     openWorkshopGestures()
                 }
-            }.apply {
-                textSize = 13f
+            }, selected = selected).apply {
+                gravity = Gravity.CENTER
+                textSize = 14f
                 minHeight = dp(48)
                 layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                     setMargins(dp(3), 0, dp(3), 0)
@@ -5847,17 +5997,13 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(popupStyleRow)
 
         // ----- Atalhos das teclas: texto livre nas 8 direções de cada letra.
-        page.addView(TextView(this).apply {
-            text = "Atalhos das teclas"
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(16), dp(8), dp(2))
-        })
+        page.addView(gboardSectionHeader("Atalhos das teclas"))
         page.addView(TextView(this).apply {
             text = "Escolha uma tecla (letra, dígito ou símbolo) e toque em Editar atalhos para escrever o texto de cada direção (vazio mantém o símbolo padrão, mostrado como dica no campo). " +
                 "Vale para o gesto na direção, para a pressão longa e para o desenho na tecla."
-            textSize = 12f
-            setPadding(dp(8), dp(2), dp(8), dp(8))
+            textSize = 13f
+            setTextColor(pageMutedColor())
+            setPadding(dp(76), dp(2), dp(16), dp(8))
         })
         var selectedShortcutKey = "a"
         val directionLabels = listOf(
@@ -5872,11 +6018,12 @@ class SuperKeyboardService : InputMethodService() {
         // ----- Tipo 1: lista do long-press (popup por cima), editável por letra.
         val longPressListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), 0, dp(8), dp(4))
+            setPadding(dp(76), 0, dp(16), dp(4))
         }
         val longPressModeLabel = TextView(this).apply {
-            textSize = 12f
-            setPadding(dp(8), 0, dp(8), dp(4))
+            textSize = 13f
+            setTextColor(pageMutedColor())
+            setPadding(dp(76), 0, dp(16), dp(4))
         }
         fun currentLongPressList(): MutableList<String> =
             longPressShortcutOverrides[selectedShortcutKey]?.toMutableList()
@@ -5912,7 +6059,8 @@ class SuperKeyboardService : InputMethodService() {
             if (items.isEmpty()) {
                 longPressListContainer.addView(TextView(this@SuperKeyboardService).apply {
                     text = "Nenhum item."
-                    textSize = 12f
+                    textSize = 13f
+                    setTextColor(pageMutedColor())
                 })
             }
             items.forEachIndexed { index, item ->
@@ -5924,6 +6072,7 @@ class SuperKeyboardService : InputMethodService() {
                 row.addView(TextView(this@SuperKeyboardService).apply {
                     text = item
                     textSize = 16f
+                    setTextColor(pageInkColor())
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 row.addView(makeBarBtn("Remover", "#00000000") {
@@ -5945,24 +6094,17 @@ class SuperKeyboardService : InputMethodService() {
             letterButtons.forEach { (letter, button) ->
                 val selected = letter == selectedShortcutKey
                 button.background = GradientDrawable().apply {
-                    setColor(if (selected) ribbonAccentColor() else ribbonCellColor())
+                    setColor(if (selected) pageAccentSoftColor() else Color.TRANSPARENT)
                     cornerRadius = dp(VisualRadius.CHIP).toFloat()
                 }
-                button.setTextColor(
-                    if (selected) ribbonAccentTextColor()
-                    else when {
-                        keyboardTheme == "CinzaEscuro" -> Color.parseColor("#F1F3F5")
-                        keyboardTheme == "Claro" || keyboardTheme == "Google" -> Color.parseColor("#202124")
-                        else -> Color.WHITE
-                    }
-                )
+                button.setTextColor(if (selected) pageAccentColor() else pageInkColor())
             }
         }
         val editShortcutsButton = workshopButton("Editar atalhos de 'A'", "8 direções e novo item ao segurar") {
             openShortcutEditorActivity(selectedShortcutKey)
         }
         fun refreshEditButtonLabel() {
-            ((editShortcutsButton as? ViewGroup)?.getChildAt(0) as? TextView)?.text =
+            (editShortcutsButton.findViewWithTag<TextView>("gboard_row_title"))?.text =
                 "Editar atalhos de '${selectedShortcutKey.uppercase()}'"
         }
         val letterRow = LinearLayout(this).apply {
@@ -5992,7 +6134,7 @@ class SuperKeyboardService : InputMethodService() {
             .filter { it.length == 1 && it !in KeyboardKeyCatalog.accessKeys }
             .forEach { selectorKeys.add(it) }
         selectorKeys.forEach { key ->
-            val chip = makeBarBtn(key.uppercase(), "#292C33") {
+            val chip = makeBarBtn(key.uppercase(), "#00000000", pageInkColor()) {
                 selectedShortcutKey = key
                 refreshLetterButtons()
                 refreshEditButtonLabel()
@@ -6053,23 +6195,20 @@ class SuperKeyboardService : InputMethodService() {
                 }
                 .show()
         })
-        page.addView(TextView(this).apply {
-            text = "Ao segurar a tecla"
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(16), dp(8), dp(2))
-        })
+        page.addView(gboardSectionHeader("Ao segurar a tecla"))
         page.addView(TextView(this).apply {
             text = "Esta é a lista que abre por cima da tecla ao pressionar e segurar. Edite os itens da sua lista; esvaziar por completo volta ao padrão do mapa."
-            textSize = 12f
-            setPadding(dp(8), dp(2), dp(8), dp(8))
+            textSize = 13f
+            setTextColor(pageMutedColor())
+            setPadding(dp(76), dp(2), dp(16), dp(8))
         })
         page.addView(longPressModeLabel)
         page.addView(longPressListContainer)
         page.addView(TextView(this).apply {
             text = "Para adicionar um item, toque em Editar atalhos da tecla acima e use o campo “Novo item ao segurar”."
-            textSize = 12f
-            setPadding(dp(8), dp(2), dp(8), dp(8))
+            textSize = 13f
+            setTextColor(pageMutedColor())
+            setPadding(dp(76), dp(2), dp(16), dp(8))
         })
         page.addView(workshopButton("Restaurar acentos desta tecla", "Voltar a lista padrão do mapa") {
             val previous = longPressShortcutOverrides[selectedShortcutKey]?.toList()
@@ -6144,21 +6283,17 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshopSizes() {
         val page = workshopPage("Tamanhos")
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val surface = if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#20242D")
-        val tile = if (light) Color.WHITE else Color.parseColor("#343A46")
-        page.addView(TextView(this).apply {
-            text = "Prévia nativa baseada na barra, nas teclas e nos atalhos atuais. Toque em uma área para ajustar."
-            textSize = 12f; setTextColor(ink); setPadding(dp(8), dp(5), dp(8), dp(10))
-        })
+        val ink = pageInkColor()
+        val surface = pageCardColor()
+        val tile = pageCardColor()
+        page.addView(gboardNote("Prévia nativa baseada na barra, nas teclas e nos atalhos atuais. Toque em uma área para ajustar."))
 
         val previewContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(5), dp(5), dp(5))
             background = GradientDrawable().apply {
                 setColor(surface); cornerRadius = dp(9).toFloat()
-                setStroke(dp(1), if (light) Color.LTGRAY else Color.DKGRAY)
+                setStroke(dp(1), pageLineColor())
             }
         }
         val previewFrame = FrameLayout(this)
@@ -6190,13 +6325,13 @@ class SuperKeyboardService : InputMethodService() {
         val components = WorkshopCatalog.sizeComponents
         var selected = "toolbar"
         val selectedLabel = TextView(this).apply {
-            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(ink)
-            setPadding(dp(8), dp(12), dp(8), dp(6))
+            textSize = 15f; setTextColor(ink)
+            setPadding(dp(76), dp(14), dp(16), dp(6))
         }
         page.addView(selectedLabel)
-        val widthLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
+        val widthLabel = TextView(this).apply { setTextColor(ink); textSize = 14f; setPadding(dp(76), dp(6), dp(16), 0) }
         val widthSeek = SeekBar(this).apply { max = 130 }
-        val heightLabel = TextView(this).apply { setTextColor(ink); textSize = 12f }
+        val heightLabel = TextView(this).apply { setTextColor(ink); textSize = 14f; setPadding(dp(76), dp(6), dp(16), 0) }
         val heightSeek = SeekBar(this).apply { max = 130 }
         page.addView(widthLabel); page.addView(widthSeek)
         page.addView(heightLabel); page.addView(heightSeek)
@@ -6204,13 +6339,13 @@ class SuperKeyboardService : InputMethodService() {
         var refreshPreview: (() -> Unit)? = null
         var refreshControls: (() -> Unit)? = null
         fun chip(parent: LinearLayout, label: String, component: String, weight: Float = 1f) {
-            val selectedColor = if (selected == component) Color.parseColor("#BFDBFE") else tile
+            val selectedColor = if (selected == component) pageAccentSoftColor() else tile
             val button = TextView(this).apply {
                 text = label; gravity = Gravity.CENTER; textSize = 10f; setTextColor(ink)
                 setPadding(dp(3), dp(5), dp(3), dp(5))
                 background = GradientDrawable().apply {
                     setColor(selectedColor); cornerRadius = dp(4).toFloat()
-                    setStroke(dp(1), if (selected == component) Color.parseColor("#2563EB") else Color.GRAY)
+                    setStroke(dp(1), if (selected == component) pageAccentColor() else pageLineColor())
                 }
                 isClickable = true
                 setOnClickListener { selected = component; refreshControls?.invoke(); refreshPreview?.invoke() }
@@ -6225,7 +6360,7 @@ class SuperKeyboardService : InputMethodService() {
         fun renderPreview() {
             previewContent.removeAllViews()
             val header = TextView(this).apply {
-                text = "PRÉVIA REAL · camada ${keyLayer}"; textSize = 9f
+                text = "Prévia real · camada ${keyLayer}"; textSize = 11f
                 setTextColor(ink); setTypeface(null, Typeface.BOLD)
             }
             previewContent.addView(header)
@@ -6236,8 +6371,8 @@ class SuperKeyboardService : InputMethodService() {
                 setTextColor(ink)
                 setPadding(dp(10), dp(4), dp(10), dp(4))
                 background = GradientDrawable().apply {
-                    setColor(if (light) Color.WHITE else Color.parseColor("#202127"))
-                    setStroke(dp(1), if (light) Color.parseColor("#CBD5E1") else Color.parseColor("#475569"))
+                    setColor(pageSurfaceColor())
+                    setStroke(dp(1), pageLineColor())
                     cornerRadius = dp(6).toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -6326,7 +6461,7 @@ class SuperKeyboardService : InputMethodService() {
             // Copia todas as linhas e teclas reais do teclado já montado pelo IME.
             val keyboardPanel = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(if (light) Color.parseColor("#DDE2E8") else Color.parseColor("#0D0D10"))
+                setBackgroundColor(pageSurfaceColor())
             }
             if (::keysContainer.isInitialized && keysContainer.childCount > 0) {
                 for (rowIndex in 0 until keysContainer.childCount) {
@@ -6401,7 +6536,7 @@ class SuperKeyboardService : InputMethodService() {
         val marksButton = TextView(this).apply {
             text = "Marcações: desativadas"; textSize = 14f; gravity = Gravity.CENTER
             setTextColor(ink); setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = GradientDrawable().apply { setColor(tile); cornerRadius = dp(8).toFloat(); setStroke(dp(1), Color.GRAY) }
+            background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = dp(12).toFloat() }
             setOnClickListener {
                 marksEnabled = !marksEnabled
                 text = if (marksEnabled) "Marcações: ativadas" else "Marcações: desativadas"
@@ -6409,9 +6544,9 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         page.addView(marksButton)
-        val markHorizontalLabel = TextView(this).apply { text = "Posição da linha vertical: 50%"; textSize = 11f; setTextColor(ink) }
+        val markHorizontalLabel = TextView(this).apply { text = "Posição da linha vertical: 50%"; textSize = 13f; setTextColor(pageMutedColor()); setPadding(dp(76), dp(8), dp(16), 0) }
         val markHorizontalSeek = SeekBar(this).apply { max = 100; progress = horizontalMark }
-        val markVerticalLabel = TextView(this).apply { text = "Posição da linha horizontal: 50%"; textSize = 11f; setTextColor(ink) }
+        val markVerticalLabel = TextView(this).apply { text = "Posição da linha horizontal: 50%"; textSize = 13f; setTextColor(pageMutedColor()); setPadding(dp(76), dp(8), dp(16), 0) }
         val markVerticalSeek = SeekBar(this).apply { max = 100; progress = verticalMark }
         page.addView(markHorizontalLabel); page.addView(markHorizontalSeek)
         page.addView(markVerticalLabel); page.addView(markVerticalSeek)
@@ -6531,12 +6666,9 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshopCatalog(query: String = "") {
         val page = workshopPage("Catálogo de comandos")
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val search = EditText(this).apply {
-            hint = "Pesquisar comandos..."; setSingleLine(true); setText(query); textSize = 14f
-            setTextColor(if (light) Color.BLACK else Color.WHITE)
-            setHintTextColor(Color.GRAY); setPadding(dp(10), dp(8), dp(10), dp(8))
-        }
+        val search = stylePageField(EditText(this).apply {
+            hint = "Pesquisar comandos..."; setSingleLine(true); setText(query)
+        })
         page.addView(search)
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(results)
@@ -6545,11 +6677,7 @@ class SuperKeyboardService : InputMethodService() {
             toolbarCatalogCategories().forEach { pair ->
                 val matches = pair.second.filter { it.label.contains(filter, true) || pair.first.contains(filter, true) }
                 if (matches.isEmpty() && filter.isNotBlank()) return@forEach
-                results.addView(TextView(this).apply {
-                    text = pair.first + " · " + pair.second.size
-                    textSize = 12f; setTypeface(null, Typeface.BOLD)
-                    setTextColor(Color.parseColor("#2563EB")); setPadding(dp(8), dp(10), dp(8), dp(4))
-                })
+                results.addView(gboardSectionHeader(pair.first, pair.second.size.toString() + " comandos"))
                 matches.forEach { item ->
                     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                     val command = workshopButton(item.label, "Toque para executar · mantenha pressionado para organizar") { item.action() }
@@ -6596,13 +6724,16 @@ class SuperKeyboardService : InputMethodService() {
                     }
                     row.addView(command)
                     row.addView(TextView(this).apply {
-                        text = "✎"; textSize = 18f; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
+                        text = String(Character.toChars(0x101FA3)) // edit_24_regular
+                        iconTypeface("Fluent")?.let { typeface = it }
+                        setTextColor(pageMutedColor())
+                        textSize = 20f; gravity = Gravity.CENTER; setPadding(dp(8), dp(8), dp(8), dp(8))
                         setOnClickListener { openWorkshopIconFor(item.label) }
                     }, LinearLayout.LayoutParams(dp(42), dp(48)))
                     results.addView(row)
                 }
             }
-            if (results.childCount == 0) results.addView(TextView(this).apply { text = "Nenhum comando encontrado."; setPadding(dp(8), dp(16), dp(8), dp(16)) })
+            if (results.childCount == 0) results.addView(gboardNote("Nenhum comando encontrado."))
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -6687,10 +6818,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshopMacros() {
         val page = workshopPage("Criador de ações e macros")
-        page.addView(TextView(this).apply {
-            text = "Monte uma sequência usando comandos já existentes. As etapas são executadas na ordem escolhida. Macros não criam funções novas nem executam código externo."
-            textSize = 12f; setPadding(dp(8), dp(8), dp(8), dp(8))
-        })
+        page.addView(gboardNote("Monte uma sequência usando comandos já existentes. As etapas são executadas na ordem escolhida. Macros não criam funções novas nem executam código externo."))
         page.addView(workshopButton("＋ Criar nova macro") {
             val nameField = EditText(this).apply { hint = "Nome da macro"; setSingleLine(true) }
             android.app.AlertDialog.Builder(this).setTitle("Nome da nova macro").setView(nameField)
@@ -6792,10 +6920,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshopIcons() {
         val page = workshopPage("Biblioteca de ícones")
-        page.addView(TextView(this).apply {
-            text = "No catálogo, toque no lápis ao lado de um comando para escolher um símbolo interno leve. A cor acompanha o tema; nenhuma biblioteca vetorial externa é necessária."
-            textSize = 12f; setPadding(dp(8), dp(8), dp(8), dp(8))
-        })
+        page.addView(gboardNote("No catálogo, toque no lápis ao lado de um comando para escolher um símbolo interno leve. A cor acompanha o tema; nenhuma biblioteca vetorial externa é necessária."))
         page.addView(workshopButton("Abrir catálogo de comandos") { openWorkshopCatalog() })
         page.addView(workshopButton("Restaurar ícones automáticos") {
             getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().remove("workshop_icon_overrides_v1").apply()
@@ -7017,11 +7142,7 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun openWorkshopBackup() {
         val page = workshopPage("Backup e restauração")
-        page.addView(TextView(this).apply {
-            text = "Exporte um arquivo JSON para guardar suas personalizações. A importação valida a versão e a integridade, exclui dados sensíveis e cria um backup automático antes de restaurar."
-            textSize = 12f
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        })
+        page.addView(gboardNote("Exporte um arquivo JSON para guardar suas personalizações. A importação valida a versão e a integridade, exclui dados sensíveis e cria um backup automático antes de restaurar."))
         page.addView(workshopButton("Exportar backup para arquivo", "Salvar um arquivo JSON no dispositivo") {
             startActivity(Intent(this, WorkshopBackupActivity::class.java)
                 .putExtra(WorkshopBackupActivity.EXTRA_MODE, "export")
@@ -7118,10 +7239,10 @@ class SuperKeyboardService : InputMethodService() {
 
         findings.forEach { finding ->
             val statusLabel = when (finding.status) {
-                WorkshopDiagnosticStatus.FUNCTIONING -> "FUNCIONANDO"
-                WorkshopDiagnosticStatus.ATTENTION -> "ATENÇÃO"
-                WorkshopDiagnosticStatus.ERROR -> "ERRO"
-                WorkshopDiagnosticStatus.FIXABLE -> "CORRIGÍVEL"
+                WorkshopDiagnosticStatus.FUNCTIONING -> "Funcionando"
+                WorkshopDiagnosticStatus.ATTENTION -> "Atenção"
+                WorkshopDiagnosticStatus.ERROR -> "Erro"
+                WorkshopDiagnosticStatus.FIXABLE -> "Corrigível"
             }
             val action: (() -> Unit)? = when (finding.code) {
                 "orphan_shortcuts" -> {
@@ -7170,7 +7291,20 @@ class SuperKeyboardService : InputMethodService() {
                 "duplicate_keys", "duplicate_labels", "missing_actions" -> ({ openWorkshopCatalog() })
                 else -> null
             }
-            page.addView(workshopButton("$statusLabel · ${finding.title}", finding.description, action))
+            page.addView(
+                workshopButton(
+                    "${finding.title} · $statusLabel",
+                    finding.description,
+                    iconCode = when (finding.status) {
+                        WorkshopDiagnosticStatus.FUNCTIONING -> 0x101120 // checkmark_24_regular
+                        WorkshopDiagnosticStatus.ATTENTION -> 0x1052AC // warning_24_regular
+                        WorkshopDiagnosticStatus.ERROR -> 0x101B23 // dismiss_24_regular
+                        WorkshopDiagnosticStatus.FIXABLE -> 0x105489 // wrench_24_regular
+                    },
+                    chevron = action != null,
+                    action = action
+                )
+            )
         }
     }
 
@@ -7307,22 +7441,24 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun renderKeyLayoutEditor() {
         dropdownGrid.removeAllViews()
-        dropdownTitle.text = "↔ Personalizar disposição"
+        dropdownTitle.text = "Personalizar disposição"
+        dropdownTitle.textSize = 20f
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(12))
+            setPadding(dp(8), dp(10), dp(8), dp(24))
         }
         val intro = TextView(this).apply {
             text = (if (layoutEditorHasPendingChanges) "⚠ Alterações pendentes. " else "") + "Mantenha uma tecla pressionada para arrastar. Toque em duas teclas para trocar suas posições. Tudo aqui é uma prévia: nada muda no teclado até confirmar Aplicar."
-            setTextColor(Color.parseColor("#475569"))
-            textSize = 12f
-            setPadding(dp(8), dp(8), dp(8), dp(12))
+            setTextColor(pageMutedColor())
+            textSize = 13f
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(76), dp(8), dp(16), dp(12))
         }
         page.addView(intro)
 
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(0 to "Letras", 1 to "Números e símbolos", 2 to "Acentos", 3 to "Símbolos extras", 4 to "Numérico dedicado").forEach { (layer, label) ->
-            val b = makeBarBtn(label, if (layoutEditorLayer == layer) "#2563EB" else "#334155") { }
+            val b = stylePageButton(makeBarBtn(label, "#00000000", pageInkColor()) { }, selected = layoutEditorLayer == layer)
             b.layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2), 0, dp(2), dp(6)) }
             b.setOnClickListener {
                 pendingKeyLayouts[layoutEditorLayer] = layoutEditorRows.map { it.toMutableList() }.toMutableList()
@@ -7338,11 +7474,11 @@ class SuperKeyboardService : InputMethodService() {
         page.addView(modes)
 
         val previewTitle = TextView(this).apply {
-            text = "PRÉVIA DO TECLADO — ${listOf("Letras", "Números e símbolos", "Acentos", "Símbolos extras", "Numérico dedicado")[layoutEditorLayer]}"
-            setTextColor(Color.parseColor("#1D4ED8"))
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(4))
+            text = "Prévia do teclado — ${listOf("Letras", "Números e símbolos", "Acentos", "Símbolos extras", "Numérico dedicado")[layoutEditorLayer]}"
+            setTextColor(pageMutedColor())
+            textSize = 13f
+            typeface = VisualType.semibold()
+            setPadding(dp(76), dp(10), dp(16), dp(4))
         }
         page.addView(previewTitle)
 
@@ -7352,7 +7488,7 @@ class SuperKeyboardService : InputMethodService() {
                 gravity = Gravity.CENTER
                 setPadding(dp(2), dp(3), dp(2), dp(3))
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#E2E8F0"))
+                    setColor(pageCardColor())
                     cornerRadius = dp(8).toFloat()
                 }
                 setOnDragListener { _, event ->
@@ -7378,10 +7514,10 @@ class SuperKeyboardService : InputMethodService() {
                     selected -> "$key  [${WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorWidths, 100)}%w × ${WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorHeights, defaultLayerHeight)}%h]"
                     else -> key
                 }
-                val chipLabelColor = if (isCustom) "#DC2626" else if (selected) "#FFFFFF" else "#1F2937"
+                val chipLabelColor = if (isCustom) "#DC2626" else if (selected) if (pageLightTheme()) "#1A73E8" else "#8AB4F8" else if (pageLightTheme()) "#202124" else "#FFFFFF"
                 val chip = makeBarBtn(
                     chipLabel,
-                    if (selected) "#2563EB" else "#FFFFFF",
+                    if (selected) if (pageLightTheme()) "#E8F0FE" else "#263449" else if (pageLightTheme()) "#FFFFFF" else "#202127",
                     Color.parseColor(chipLabelColor)
                 ) { }
                 val width = WorkshopKeySizePolicy.resolve(layoutEditorLayer, key, layoutEditorWidths, 100)
@@ -7433,20 +7569,14 @@ class SuperKeyboardService : InputMethodService() {
         val selectedLabel = TextView(this).apply {
             text = selectedKey?.let { "Selecionada: ${if (it == "ESPAÇO") "Espaço" else it}" }
                 ?: "Selecione uma tecla para ajustar tamanho ou mover de fileira."
-            setTextColor(Color.parseColor("#334155"))
-            textSize = 12f
-            setPadding(dp(8), dp(8), dp(8), dp(4))
+            setTextColor(pageMutedColor())
+            textSize = 13f
+            setPadding(dp(76), dp(10), dp(16), dp(4))
         }
         page.addView(selectedLabel)
 
         fun control(label: String, action: () -> Unit) {
-            val button = makeBarBtn(label, "#334155") {
-                runWorkshopAction(label, action)
-            }
-            button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            }
-            page.addView(button)
+            page.addView(workshopButton(label) { runWorkshopAction(label, action) })
         }
         control("Desfazer última alteração") { undoLayoutEditorChange() }
         control("Refazer alteração") { redoLayoutEditorChange() }
@@ -8220,24 +8350,16 @@ class SuperKeyboardService : InputMethodService() {
         var gradientDirection = prefs.getString("palette_gradient_direction", "Horizontal")
             ?.takeIf { it in directions } ?: "Horizontal"
 
-        dropdownTitle.text = "🎨 Paleta universal completa"
+        dropdownTitle.text = "Paleta universal"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
         dropdownGrid.orientation = LinearLayout.VERTICAL
         fun label(value: String) {
-            dropdownGrid.addView(TextView(this).apply {
-                text = value; setTextColor(Color.WHITE); textSize = 12f
-                setTypeface(null, Typeface.BOLD); setPadding(dp(6), dp(9), dp(6), dp(4))
-            })
+            dropdownGrid.addView(gboardSectionHeader(value))
         }
-        fun field(value: String = "") = EditText(this).apply {
-            setSingleLine(true); setText(value); textSize = 13f; setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#27272A")); cornerRadius = dp(7).toFloat()
-                setStroke(dp(1), Color.parseColor("#52525B"))
-            }
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-        }
+        fun field(value: String = "") = stylePageField(EditText(this).apply {
+            setSingleLine(true); setText(value)
+        })
         fun hsv(hex: String): FloatArray {
             val c = Color.parseColor(hex)
             return FloatArray(3).also { Color.colorToHSV(c, it) }
@@ -8290,15 +8412,15 @@ class SuperKeyboardService : InputMethodService() {
                 else -> hex
             }
         }
-        val targetSpinner = Spinner(this)
+        val targetSpinner = stylePageSpinner(Spinner(this))
         targetSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, targets)
         label("Aplicar em")
         dropdownGrid.addView(targetSpinner)
-        val familySpinner = Spinner(this)
+        val familySpinner = stylePageSpinner(Spinner(this))
         familySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, families)
         label("Biblioteca de cores · famílias e tonalidades")
         dropdownGrid.addView(familySpinner)
-        val formatSpinner = Spinner(this)
+        val formatSpinner = stylePageSpinner(Spinner(this))
         formatSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("HEX","RGB","HSL","HSV"))
         label("Formato de edição")
         dropdownGrid.addView(formatSpinner)
@@ -8311,7 +8433,7 @@ class SuperKeyboardService : InputMethodService() {
         dropdownGrid.addView(preview)
         val alphaLabel = TextView(this).apply {
             text = "Opacidade: ${(alphaValue * 100 / 255)}%"
-            setTextColor(Color.LTGRAY); textSize = 11f
+            setTextColor(pageMutedColor()); textSize = 13f; setPadding(dp(76), dp(8), dp(16), dp(2))
         }
         dropdownGrid.addView(alphaLabel)
         val alphaSeek = SeekBar(this).apply { max = 100; progress = alphaValue * 100 / 255 }
@@ -8359,7 +8481,7 @@ class SuperKeyboardService : InputMethodService() {
                 }
             }
             chip.addView(swatch)
-            if(caption.isNotBlank()) chip.addView(TextView(this).apply { text=caption; textSize=8f; setTextColor(Color.LTGRAY) })
+            if(caption.isNotBlank()) chip.addView(TextView(this).apply { text=caption; textSize=9f; setTextColor(pageMutedColor()) })
             parent.addView(chip)
         }
         fun renderSwatches(family: String) {
@@ -8433,7 +8555,7 @@ class SuperKeyboardService : InputMethodService() {
             if (colors.isEmpty()) {
                 rows.addView(TextView(this).apply {
                     text = "Nenhuma cor nesta coleção ainda. Toque longo em uma cor para favoritar."
-                    setTextColor(Color.LTGRAY); textSize = 11f
+                    setTextColor(pageMutedColor()); textSize = 13f; setPadding(dp(76), dp(8), dp(16), dp(2))
                 })
             } else {
                 val availableWidth = (resources.displayMetrics.widthPixels - dp(32)).coerceAtLeast(dp(156))
@@ -8447,7 +8569,7 @@ class SuperKeyboardService : InputMethodService() {
             swatchArea.addView(rows)
         }
         familySpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, collectionNames)
-        val alphaText=TextView(this).apply { text="O gradiente aceita uma segunda cor; direção e harmonia podem ser escolhidas abaixo."; setTextColor(Color.LTGRAY); textSize=10f; setPadding(0,dp(4),0,dp(4)) }
+        val alphaText=gboardNote("O gradiente aceita uma segunda cor; direção e harmonia podem ser escolhidas abaixo.")
         dropdownGrid.addView(alphaText)
         alphaSeek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar:SeekBar?, progress:Int, fromUser:Boolean) {
@@ -8502,11 +8624,11 @@ class SuperKeyboardService : InputMethodService() {
         familySpinner.setSelection(collectionNames.indexOf(selectedFamily).coerceAtLeast(0))
         label("Gradiente e harmonias")
         val endInput=field(paletteGradientEnd); dropdownGrid.addView(endInput)
-        val gradientCheck=CheckBox(this).apply { text="Ativar gradiente nas teclas"; setTextColor(Color.WHITE); isChecked=paletteGradientEnabled }
+        val gradientCheck=CheckBox(this).apply { text="Ativar gradiente nas teclas"; setTextColor(pageInkColor()); textSize=15f; setPadding(dp(60), dp(10), dp(16), dp(10)); isChecked=paletteGradientEnabled }
         dropdownGrid.addView(gradientCheck)
-        val harmonySpinner = Spinner(this).apply {
+        val harmonySpinner = stylePageSpinner(Spinner(this).apply {
             adapter = ArrayAdapter(this@SuperKeyboardService, android.R.layout.simple_spinner_dropdown_item, harmonies)
-        }
+        })
         dropdownGrid.addView(harmonySpinner)
         val harmonyRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         dropdownGrid.addView(harmonyRow)
@@ -8537,9 +8659,9 @@ class SuperKeyboardService : InputMethodService() {
             }
         }
         harmonySpinner.setSelection(harmonies.indexOf(selectedHarmony).coerceAtLeast(0))
-        val directionSpinner = Spinner(this).apply {
+        val directionSpinner = stylePageSpinner(Spinner(this).apply {
             adapter = ArrayAdapter(this@SuperKeyboardService, android.R.layout.simple_spinner_dropdown_item, directions)
-        }
+        })
         dropdownGrid.addView(directionSpinner)
         directionSpinner.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
@@ -8554,7 +8676,7 @@ class SuperKeyboardService : InputMethodService() {
             gravity = Gravity.END
             setPadding(0, dp(8), 0, dp(4))
         }
-        actions.addView(makeBarBtn("Restaurar", "#52525B") {
+        actions.addView(stylePageButton(makeBarBtn("Restaurar", "#00000000", pageInkColor()) {
             when (selectedTarget) {
                 "Fundo do teclado" -> customKeyboardBackground = ""
                 "Texto das teclas" -> customKeyboardTextColor = ""
@@ -8588,8 +8710,8 @@ class SuperKeyboardService : InputMethodService() {
             renderToolsRow()
             updateSuggestions()
             openUniversalColorPalette()
-        })
-        actions.addView(makeBarBtn("Aplicar e salvar", "#1D4ED8") {
+        }))
+        actions.addView(stylePageButton(makeBarBtn("Aplicar e salvar", "#00000000", pageInkColor()) {
             val parsed = parseColorValue(colorInput.text.toString(), selectedFormat) ?: run {
                 colorInput.error = "Informe uma cor válida."
                 Toast.makeText(this@SuperKeyboardService, "Confira o formato e os valores da cor.", Toast.LENGTH_SHORT).show()
@@ -8637,15 +8759,15 @@ class SuperKeyboardService : InputMethodService() {
             updateSuggestions()
             Toast.makeText(this@SuperKeyboardService, "Paleta aplicada e salva!", Toast.LENGTH_SHORT).show()
             openUniversalColorPalette()
-        })
+        }, primary = true))
         dropdownGrid.addView(actions)
         val utilityRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END }
-        utilityRow.addView(makeBarBtn("Copiar HEX","#374151") {
+        utilityRow.addView(stylePageButton(makeBarBtn("Copiar HEX","#00000000", pageInkColor()) {
             val clip=android.content.ClipData.newPlainText("Paleta",selectedColor)
             (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
             Toast.makeText(this@SuperKeyboardService,"HEX copiado",Toast.LENGTH_SHORT).show()
-        })
-        utilityRow.addView(makeBarBtn("Exportar","#374151") {
+        }))
+        utilityRow.addView(stylePageButton(makeBarBtn("Exportar","#00000000", pageInkColor()) {
             val export = buildString {
                 appendLine("NEXUS_PALETTE_V2")
                 appendLine("target=$selectedTarget")
@@ -8661,13 +8783,13 @@ class SuperKeyboardService : InputMethodService() {
             }
             (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Paleta exportada",export))
             Toast.makeText(this@SuperKeyboardService,"Paleta copiada para compartilhar",Toast.LENGTH_SHORT).show()
-        })
-        utilityRow.addView(makeBarBtn("Favoritar cor","#7C3AED") {
+        }))
+        utilityRow.addView(stylePageButton(makeBarBtn("Favoritar cor","#00000000", pageInkColor()) {
             if(favorites.contains(selectedColor)) favorites.remove(selectedColor) else favorites.add(selectedColor)
             prefs.edit().putStringSet("palette_favorites",favorites).apply()
             Toast.makeText(this@SuperKeyboardService,"Favoritos atualizados",Toast.LENGTH_SHORT).show()
             renderSwatches(selectedFamily)
-        })
+        }))
         dropdownGrid.addView(utilityRow)
         renderSwatches(selectedFamily)
         selectHex(selectedColor)
@@ -8694,13 +8816,9 @@ class SuperKeyboardService : InputMethodService() {
     private fun showAiPanel() {
         prepareDropdownHeader(true)
         dropdownTitle.text = "Assistente de IA"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        val hint = TextView(this).apply {
-            text = "Selecione um texto ou use o texto próximo ao cursor. A IA online só é chamada quando você escolhe uma ação."
-            setTextColor(Color.LTGRAY); textSize = 11f
-            setPadding(dp(8), dp(4), dp(8), dp(8))
-        }
-        dropdownGrid.addView(hint)
+        dropdownGrid.addView(gboardNote("Selecione um texto ou use o texto próximo ao cursor. A IA online só é chamada quando você escolhe uma ação."))
         val actions = listOf(
             "Corrigir" to "Corrija ortografia, gramática e pontuação. Preserve o sentido e o estilo do texto. Retorne somente o texto corrigido.",
             "Melhorar" to "Reescreva para ficar mais claro, natural e fluido. Preserve o significado. Retorne somente o texto.",
@@ -8710,26 +8828,15 @@ class SuperKeyboardService : InputMethodService() {
             "Espanhol" to "Traduza o texto para espanhol natural. Preserve o tom e o significado. Retorne somente a tradução.",
             "Português" to "Traduza o texto para português brasileiro natural. Retorne somente a tradução."
         )
-        var row: LinearLayout? = null
-        actions.forEachIndexed { index, pair ->
-            if (index % 3 == 0) {
-                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                dropdownGrid.addView(row)
-            }
-            row?.addView(makeBarBtn(pair.first, "#312E81") {
+        actions.forEach { pair ->
+            dropdownGrid.addView(gboardPageRow(0x10439C, pair.first) { // sparkle_24_regular
                 closeDropdown()
                 runAiAction(pair.first, pair.second)
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                    setMargins(dp(3), dp(3), dp(3), dp(3))
-                }
             })
         }
-        val config = makeBarBtn("⚙ Configurar provedor de IA", "#334155") { showAiSettings() }
-        config.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
-        ).apply { setMargins(dp(3), dp(5), dp(3), dp(3)) }
-        dropdownGrid.addView(config)
+        dropdownGrid.addView(gboardPageRow(
+            0x10402C, "Configurar provedor de IA", chevron = true // settings_24_regular
+        ) { showAiSettings() })
         dropdownPanel.visibility = View.VISIBLE
     }
 
@@ -8753,7 +8860,7 @@ class SuperKeyboardService : InputMethodService() {
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         container.addView(TextView(this).apply {
             text = "Compatível com APIs no formato OpenAI Chat Completions. Use somente HTTPS. A chave é guardada cifrada pelo Android Keystore. O texto selecionado será enviado ao provedor quando você executar uma ação."
-            setTextColor(Color.LTGRAY); textSize = 11f
+            textSize = 13f
         })
         listOf(endpoint, model, key).forEach { edit ->
             container.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
@@ -10267,14 +10374,13 @@ class SuperKeyboardService : InputMethodService() {
             (if (ribbonExpanded) "Selecionar aba: " else "Selecionar categoria: ") +
                 (if (ribbonExpanded) RibbonCommandCatalog.wordTabLabel(activeRibbonCategory)
                 else ribbonCategoryLabel(activeRibbonCategory))
-        ribbonFontSelector.text = "Aa  Fontes ▾"
-        ribbonSizeSelector.text = "↕  Tamanho ▾"
+        ribbonFontSelector.text = "Fontes ▾"
+        ribbonSizeSelector.text = "Tamanho ▾"
         listOf(ribbonFontSelector, ribbonSizeSelector).forEach { selector ->
             selector.setTextColor(ink)
             selector.background = GradientDrawable().apply {
-                setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
-                cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), line)
+                setColor(Color.TRANSPARENT)
+                cornerRadius = dp(12).toFloat()
             }
         }
         ribbonCategoryScroll.visibility = if (ribbonCategoriesExpanded) View.VISIBLE else View.GONE
@@ -10287,9 +10393,8 @@ class SuperKeyboardService : InputMethodService() {
             if (ribbonExpanded) ribbonCategorySelector.currentTextColor else ink
         )
         ribbonCategorySelector.background = GradientDrawable().apply {
-            setColor(if (light) Color.parseColor("#F1F3F4") else Color.parseColor("#292C33"))
-            cornerRadius = dp(5).toFloat()
-            setStroke(dp(1), line)
+            setColor(Color.TRANSPARENT)
+            cornerRadius = dp(12).toFloat()
         }
         ribbonCategoryRail.removeAllViews()
         // Expandido: menu vertical das abas estilo Word (ids internos intactos).
@@ -10889,44 +10994,35 @@ class SuperKeyboardService : InputMethodService() {
     // Atalho "/" abre todos os comandos diretamente, agrupados por assunto.
     private fun showAllToolbarCommands() {
         val categories = toolbarCatalogCategories()
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val ink = pageInkColor()
         prepareDropdownHeader(true)
         dropdownTitle.text = "Todos os comandos"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        dropdownGrid.setPadding(dp(6), dp(6), dp(6), dp(8))
+        dropdownGrid.setPadding(dp(8), dp(6), dp(8), dp(24))
 
         val uniqueAllIconKeys = uniqueRibbonIconKeys(categories.flatMap { it.second }.map { it.label })
         categories.forEach { (category, items) ->
             if (items.isEmpty()) return@forEach
-            dropdownGrid.addView(TextView(this).apply {
-                text = category
-                setTextColor(if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8C0CC"))
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(7), dp(12), dp(7), dp(5))
-            })
+            dropdownGrid.addView(gboardSectionHeader(category))
             items.forEach { item ->
                 val showIcon = hasUniqueRibbonIcon(item.label, uniqueAllIconKeys)
-                val button = makeBarBtn(item.label, if (light) "#F1F3F4" else "#292C33", ink) {
+                val button = stylePageButton(makeBarBtn(item.label, "#00000000", ink) {
                     item.action()
-                }.apply {
+                }).apply {
                     if (showIcon) {
-                        setCompoundDrawablesWithIntrinsicBounds(null, ribbonIconDrawable(item.label, ink, dp(20)), null, null)
-                        compoundDrawablePadding = dp(3)
+                        setCompoundDrawablesWithIntrinsicBounds(ribbonIconDrawable(item.label, ink, dp(24)), null, null, null)
+                        compoundDrawablePadding = dp(20)
                     } else {
                         setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
                         compoundDrawablePadding = 0
                     }
-                    gravity = Gravity.CENTER
-                    textAlignment = View.TEXT_ALIGNMENT_CENTER
-                    textSize = 12f
-                    maxLines = if (showIcon) 1 else 2
-                    includeFontPadding = false
-                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    textSize = 16f
+                    maxLines = 2
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
                     layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
-                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
                 }
                 dropdownGrid.addView(button)
             }
@@ -10941,50 +11037,31 @@ class SuperKeyboardService : InputMethodService() {
     private fun showToolbarAddPanel(categoryIndex: Int? = null) {
         val categories = toolbarCatalogCategories()
         prepareDropdownHeader(true)
-        dropdownTitle.text = if (categoryIndex == null) "＋ Adicionar ferramentas" else categories.getOrNull(categoryIndex)?.first ?: "Adicionar ferramentas"
+        dropdownTitle.text = if (categoryIndex == null) "Adicionar ferramentas" else categories.getOrNull(categoryIndex)?.first ?: "Adicionar ferramentas"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        dropdownGrid.setPadding(dp(6), dp(6), dp(6), dp(8))
+        dropdownGrid.setPadding(dp(8), dp(6), dp(8), dp(24))
 
         if (categoryIndex == null) {
-            val hint = TextView(this).apply {
-                text = "Escolha uma categoria para ver os comandos disponíveis"
-                setTextColor(if (keyboardTheme == "Claro" || keyboardTheme == "Google") Color.DKGRAY else Color.LTGRAY)
-                textSize = 12f
-                setPadding(dp(8), dp(4), dp(8), dp(8))
-            }
-            dropdownGrid.addView(hint)
+            dropdownGrid.addView(gboardNote("Escolha uma categoria para ver os comandos disponíveis"))
             categories.forEachIndexed { index, entry ->
                 val count = entry.second.count { item -> item.key !in loadExtraToolbarRows().flatten().toSet() }
-                val button = makeBarBtn("${entry.first}  ·  $count", "#263449") {
+                dropdownGrid.addView(gboardPageRow(
+                    0x102D9B, entry.first, "$count comandos disponíveis", chevron = true // list_24_regular
+                ) {
                     showToolbarAddPanel(index)
-                }.apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                        setMargins(dp(3), dp(2), dp(3), dp(2))
-                    }
-                }
-                dropdownGrid.addView(button)
+                })
             }
         } else {
-            val back = makeBarBtn("‹  Categorias", "#343A46") { showToolbarAddPanel() }.apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                    setMargins(dp(3), dp(2), dp(3), dp(6))
-                }
-            }
-            dropdownGrid.addView(back)
+            dropdownGrid.addView(gboardPageRow(0x100495, "Categorias") { showToolbarAddPanel() }) // arrow_left_24_regular
             val items = categories.getOrNull(categoryIndex)?.second.orEmpty()
             val existing = loadExtraToolbarRows().flatten().toSet()
             val available = items.filter { it.key !in existing }
             if (available.isEmpty()) {
-                dropdownGrid.addView(TextView(this).apply {
-                    text = "Todos os comandos desta categoria já estão na barra."
-                    setTextColor(Color.LTGRAY)
-                    textSize = 12f
-                    setPadding(dp(8), dp(12), dp(8), dp(12))
-                })
+                dropdownGrid.addView(gboardNote("Todos os comandos desta categoria já estão na barra."))
             } else {
                 available.forEach { item ->
-                    val button = makeBarBtn("＋  ${item.label}", "#263449") {
+                    val button = gboardPageRow(0x100040, item.label) { // add_24_regular
                         val rows = loadExtraToolbarRows()
                         if (rows.isEmpty()) rows.add(mutableListOf())
                         if (rows.flatten().none { it == item.key }) {
@@ -10992,11 +11069,6 @@ class SuperKeyboardService : InputMethodService() {
                             saveExtraToolbarRows(rows)
                             Toast.makeText(this, "Comando adicionado: ${item.label}", Toast.LENGTH_SHORT).show()
                             showToolbarAddPanel(categoryIndex)
-                        }
-                    }.apply {
-                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
-                            setMargins(dp(3), dp(2), dp(3), dp(2))
                         }
                     }
                     dropdownGrid.addView(button)
@@ -11156,30 +11228,32 @@ class SuperKeyboardService : InputMethodService() {
         prepareDropdownHeader(true)
         openDropdownTitle = grp.title
         dropdownTitle.text = grp.title.replace(" ▾", "")
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
         activeRibbonPicker = ""
         ribbonOptionScroll.visibility = View.GONE
 
         if (grp.title.startsWith("Estilos do texto")) {
-            val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-            val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-            val buttonBg = if (light) "#F1F3F4" else "#292C33"
+            val ink = pageInkColor()
+            val buttonBg = "#00000000"
             val selectorRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 0, 0, dp(5))
             }
-            selectorRow.addView(makeBarBtn("Aa  Fontes ▾", buttonBg, ink) {
+            selectorRow.addView(stylePageButton(makeBarBtn("Fontes ▾", buttonBg, ink) {
                 toggleRibbonPicker("fontes")
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+            }).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                     rightMargin = dp(4)
                 }
             })
-            selectorRow.addView(makeBarBtn("↕  Tamanho ▾", buttonBg, ink) {
+            selectorRow.addView(stylePageButton(makeBarBtn("Tamanho ▾", buttonBg, ink) {
                 toggleRibbonPicker("tamanho")
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            }).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             })
             dropdownGrid.addView(selectorRow)
             (ribbonOptionScroll.parent as? ViewGroup)?.removeView(ribbonOptionScroll)
@@ -11187,7 +11261,7 @@ class SuperKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(150)
             ))
             grp.items.forEach { (lbl, fn) ->
-                dropdownGrid.addView(makeBarBtn(lbl, buttonBg, ink) {
+                dropdownGrid.addView(stylePageButton(makeBarBtn(lbl, buttonBg, ink) {
                     if (ribbonExpanded) {
                         fn()
                         openDropdown(grp)
@@ -11195,11 +11269,12 @@ class SuperKeyboardService : InputMethodService() {
                         closeDropdown()
                         fn()
                     }
-                }.apply {
-                    applyFluentCommandIcon(this, lbl, ink)
+                }).apply {
+                    applyFluentCommandIcon(this, lbl, ink, 24)
+                    compoundDrawablePadding = dp(20)
                     layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
-                    ).apply { setMargins(0, dp(3), 0, dp(3)) }
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
                 })
             }
         } else {
@@ -11212,7 +11287,7 @@ class SuperKeyboardService : InputMethodService() {
                 row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(4)) }
                 dropdownGrid.addView(row)
             }
-            val b = makeBarBtn(lbl, "#27272A") {
+            val b = stylePageButton(makeBarBtn(lbl, "#00000000", pageInkColor()) {
                 if (ribbonExpanded) {
                     fn()
                     openDropdown(grp)
@@ -11220,8 +11295,10 @@ class SuperKeyboardService : InputMethodService() {
                     closeDropdown()
                     fn()
                 }
-            }.apply {
-                applyFluentCommandIcon(this, lbl, Color.WHITE, 16)
+            }).apply {
+                applyFluentCommandIcon(this, lbl, pageInkColor(), 20)
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(10), dp(8), dp(10))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     setMargins(0, 0, dp(4), 0)
                 }
@@ -11641,13 +11718,12 @@ class SuperKeyboardService : InputMethodService() {
     private fun showTextColorPicker(type: String) {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
         val isBackground = type == "background_color"
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
-        val card = if (light) "#F1F3F4" else "#292C33"
+        val ink = pageInkColor()
+        val muted = pageMutedColor()
         val title = if (isBackground) "Cor de fundo do texto" else "Cor da letra"
         prepareDropdownHeader(true)
         dropdownTitle.text = title
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
 
         val paletteGroups = linkedMapOf(
@@ -11669,13 +11745,7 @@ class SuperKeyboardService : InputMethodService() {
         )
 
         fun addSection(label: String) {
-            dropdownGrid.addView(TextView(this).apply {
-                text = label
-                setTextColor(muted)
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(dp(8), dp(10), dp(8), dp(4))
-            })
+            dropdownGrid.addView(gboardSectionHeader(label))
         }
 
         fun addColorList(label: String, colors: List<String>) {
@@ -11685,14 +11755,17 @@ class SuperKeyboardService : InputMethodService() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor(card))
-                        cornerRadius = dp(8).toFloat()
-                    }
+                    minimumHeight = dp(56)
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    background = stateListBg(
+                        normal = Color.TRANSPARENT,
+                        pressed = ribbonPressedSoftColor(),
+                        radiusDp = 12
+                    )
+                    isClickable = true
                     layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(42)
-                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
                 }
                 val swatch = View(this).apply {
                     background = GradientDrawable().apply {
@@ -11700,21 +11773,22 @@ class SuperKeyboardService : InputMethodService() {
                         cornerRadius = dp(6).toFloat()
                         setStroke(dp(1), Color.parseColor("#777777"))
                     }
-                    layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply {
-                        rightMargin = dp(10)
+                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                        rightMargin = dp(20)
                     }
                 }
                 val labelView = TextView(this).apply {
                     text = hex
                     setTextColor(ink)
-                    textSize = 13f
+                    textSize = 16f
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 val favorite = prefs.getStringSet("text_color_favorites_v1", emptySet()).orEmpty().contains(hex)
                 val star = TextView(this).apply {
-                    text = if (favorite) "★" else "☆"
+                    text = String(Character.toChars(0x104571)) // star_24_regular
+                    iconTypeface("Fluent")?.let { typeface = it }
                     setTextColor(if (favorite) Color.parseColor("#F59E0B") else muted)
-                    textSize = 19f
+                    textSize = 22f
                     gravity = Gravity.CENTER
                     setPadding(dp(8), 0, dp(4), 0)
                     setOnClickListener {
@@ -11756,34 +11830,20 @@ class SuperKeyboardService : InputMethodService() {
 
         if (isBackground) {
             addSection("Fundo transparente")
-            dropdownGrid.addView(makeBarBtn("Sem cor de fundo", card, ink) {
+            dropdownGrid.addView(gboardPageRow(0x101F1D, "Sem cor de fundo") { // drop_24_regular
                 applyTextColor(type, "transparent")
                 dismissPanelOrReturnToExpandedRibbon()
                 renderToolsRow()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
             })
         }
 
         addSection("Cor personalizada")
-        val hexInput = EditText(this).apply {
+        val hexInput = stylePageField(EditText(this).apply {
             hint = "#RRGGBB"
-            setHintTextColor(muted)
-            setTextColor(ink)
-            textSize = 14f
             setSingleLine(true)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(card))
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), if (light) Color.parseColor("#DADCE0") else Color.parseColor("#52525B"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-            ).apply { setMargins(dp(2), dp(3), dp(2), dp(4)) }
-        }
+        })
         dropdownGrid.addView(hexInput)
-        dropdownGrid.addView(makeBarBtn("Aplicar cor personalizada", if (light) "#DCE8FC" else "#29466F", ink) {
+        dropdownGrid.addView(gboardPageRow(0x101120, "Aplicar cor personalizada") { // checkmark_24_regular
             val raw = hexInput.text?.toString()?.trim().orEmpty().uppercase()
             val hex = if (raw.startsWith("#")) raw else "#$raw"
             if (!hex.matches(Regex("#[0-9A-F]{6}"))) {
@@ -11796,10 +11856,8 @@ class SuperKeyboardService : InputMethodService() {
                 dismissPanelOrReturnToExpandedRibbon()
                 renderToolsRow()
             }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
         })
-        dropdownGrid.addView(makeBarBtn("Fechar", card, ink) {
+        dropdownGrid.addView(gboardPageRow(0x101B23, "Fechar") { // dismiss_24_regular
             dismissPanelOrReturnToExpandedRibbon()
         })
         dropdownPanel.visibility = View.VISIBLE
@@ -11809,26 +11867,18 @@ class SuperKeyboardService : InputMethodService() {
 
     // Menus verticais acessíveis tanto pela barra horizontal quanto pela Faixa.
     private fun showRibbonPickerPanel(type: String) {
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
-        val card = if (light) "#F1F3F4" else "#292C33"
+        val ink = pageInkColor()
         prepareDropdownHeader(true)
         dropdownTitle.text = if (type == "fontes") "Fontes" else "Tamanho da fonte"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        dropdownGrid.addView(TextView(this).apply {
-            text = if (type == "fontes") "Escolha uma fonte" else "Escolha o tamanho"
-            setTextColor(muted)
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        })
+        dropdownGrid.addView(gboardNote(if (type == "fontes") "Escolha uma fonte" else "Escolha o tamanho", indentDp = 16))
         if (type == "fontes") {
             fontStyles.forEach { style ->
                 val selected = activeFontStyleName == style.name
-                val button = makeBarBtn(
+                val button = stylePageButton(makeBarBtn(
                     (if (selected) "✓ " else "") + style.name + " · " + style.transform("Aa"),
-                    if (selected) (if (light) "#DCE8FC" else "#29466F") else card,
+                    "#00000000",
                     ink
                 ) {
                     activeFontStyleName = style.name
@@ -11841,13 +11891,12 @@ class SuperKeyboardService : InputMethodService() {
                     if (selectedText.isNotEmpty()) transformSel(style.transform)
                     dismissPanelOrReturnToExpandedRibbon()
                     renderToolsRow()
-                }.apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    textSize = 12f
+                }, selected = selected).apply {
+                    textSize = 15f
                     maxLines = 1
                     layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
-                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
                 }
                 button.setOnLongClickListener {
                     if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name)
@@ -11861,18 +11910,13 @@ class SuperKeyboardService : InputMethodService() {
             }
         } else {
             listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36).forEach { size ->
-                dropdownGrid.addView(makeBarBtn("$size pt", card, ink) {
+                dropdownGrid.addView(gboardPageRow(0x10240E, "$size pt") { // font_increase_24_regular
                     applyRichTextSize(size)
                     dismissPanelOrReturnToExpandedRibbon()
-                }.apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
-                    ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
                 })
             }
         }
-        dropdownGrid.addView(makeBarBtn("Fechar", card, ink) {
+        dropdownGrid.addView(gboardPageRow(0x101B23, "Fechar") { // dismiss_24_regular
             dismissPanelOrReturnToExpandedRibbon()
         })
         dropdownPanel.visibility = View.VISIBLE
@@ -11883,20 +11927,17 @@ class SuperKeyboardService : InputMethodService() {
     private fun showFontSizePanel(returnToLibrary: Boolean = false) {
         prepareDropdownHeader(true)
         dropdownTitle.text = "Tamanho da letra"
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
-        dropdownGrid.addView(TextView(this).apply {
-            text = "Escolha o tamanho em pontos. A alteração nativa depende do aplicativo aceitar comandos de texto rico."
-            setTextColor(Color.LTGRAY)
-            textSize = 11f
-            setPadding(dp(8), dp(6), dp(8), dp(8))
-        })
+        dropdownGrid.addView(gboardNote("Escolha o tamanho em pontos. A alteração nativa depende do aplicativo aceitar comandos de texto rico.", indentDp = 16))
         listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36).chunked(3).forEach { values ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             values.forEach { size ->
-                row.addView(makeBarBtn("$size pt", "#27272A") { applyRichTextSize(size) }.apply {
+                row.addView(stylePageButton(makeBarBtn("$size pt", "#00000000", pageInkColor()) { applyRichTextSize(size) }).apply {
+                    gravity = Gravity.CENTER
                     layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
                         setMargins(dp(3), dp(2), dp(3), dp(2))
                     }
@@ -11905,7 +11946,7 @@ class SuperKeyboardService : InputMethodService() {
             repeat(3 - values.size) { row.addView(View(this), LinearLayout.LayoutParams(0, dp(42), 1f)) }
             dropdownGrid.addView(row)
         }
-        dropdownGrid.addView(makeBarBtn("Voltar", "#343A46") {
+        dropdownGrid.addView(gboardPageRow(0x100495, "Voltar") { // arrow_left_24_regular
             if (returnToLibrary) showFontLibrary(activeFontCategory) else openWordRibbonCategory("texto")
         })
         dropdownPanel.visibility = View.VISIBLE
@@ -11928,30 +11969,25 @@ class SuperKeyboardService : InputMethodService() {
     }
 
     private fun renderRibbonPicker() {
-        val light = keyboardTheme == "Claro" || keyboardTheme == "Google"
-        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
-        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#B8BBC3")
-        val line = if (light) Color.parseColor("#DADCE0") else Color.parseColor("#41444D")
+        val ink = pageInkColor()
+        val muted = pageMutedColor()
         ribbonOptionRail.removeAllViews()
-        ribbonOptionScroll.setBackgroundColor(if (light) Color.WHITE else Color.parseColor("#202127"))
+        ribbonOptionScroll.setBackgroundColor(pageSurfaceColor())
         ribbonOptionRail.addView(TextView(this).apply {
-            text = if (activeRibbonPicker == "fontes") "FONTES" else "TAMANHO DA LETRA"
+            text = if (activeRibbonPicker == "fontes") "Fontes" else "Tamanho da letra"
             setTextColor(muted); textSize = 11f; setTypeface(null, Typeface.BOLD)
             setPadding(dp(8), dp(8), dp(6), dp(6))
         })
 
         fun addOption(label: String, selected: Boolean = false, action: () -> Unit) {
-            ribbonOptionRail.addView(makeBarBtn(
+            ribbonOptionRail.addView(stylePageButton(makeBarBtn(
                 (if (selected) "✓ " else "") + label,
-                if (selected) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
+                "#00000000",
                 ink
-            ) { action() }.apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                textSize = 12f; maxLines = 1; minHeight = dp(36)
-                setPadding(dp(9), dp(2), dp(5), dp(2))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                    setMargins(dp(1), dp(1), dp(1), dp(1))
-                }
+            ) { action() }, selected = selected).apply {
+                textSize = 14f; maxLines = 1
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             })
         }
 
@@ -11959,9 +11995,9 @@ class SuperKeyboardService : InputMethodService() {
             // Lista única: sem categorias, abas ou subdivisões de fontes.
             fontStyles.forEach { style ->
                     val isActive = activeFontStyleName == style.name
-                    val button = makeBarBtn(
+                    val button = stylePageButton(makeBarBtn(
                         (if (isActive) "✓ " else "") + style.name + " · " + style.transform("Aa"),
-                        if (isActive) (if (light) "#DCE8FC" else "#29466F") else (if (light) "#F3F4F6" else "#292C33"),
+                        "#00000000",
                         ink
                     ) {
                         activeFontStyleName = style.name
@@ -11972,12 +12008,10 @@ class SuperKeyboardService : InputMethodService() {
                             .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
                         activeRibbonPicker = ""
                         ribbonOptionScroll.visibility = View.GONE
-                    }.apply {
-                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                        textSize = 11f; maxLines = 1
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply {
-                            setMargins(dp(1), dp(1), dp(1), dp(1))
-                        }
+                    }, selected = isActive).apply {
+                        textSize = 14f; maxLines = 1
+                        setPadding(dp(12), dp(8), dp(8), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     }
                     button.setOnLongClickListener {
                         if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name)
@@ -12007,24 +12041,31 @@ class SuperKeyboardService : InputMethodService() {
         activeFontCategory = category
         prepareDropdownHeader(true)
         dropdownTitle.text = "Biblioteca de fontes · " + category
+        dropdownTitle.textSize = 20f
         dropdownGrid.removeAllViews()
         val fontNav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
         val categoryScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; layoutParams = LinearLayout.LayoutParams(0, dp(118), 1f) }
         val categoryColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fontCategories.forEach { item ->
-            val categoryButton = makeBarBtn(if (item == category) "✓ " + item else item, if (item == category) "#1D4ED8" else "#27272A") {
+            val categoryButton = stylePageButton(makeBarBtn(
+                if (item == category) "✓ " + item else item, "#00000000", pageInkColor()
+            ) {
                 showFontLibrary(item)
-            }.apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
+            }, selected = item == category).apply {
+                textSize = 14f
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             categoryColumn.addView(categoryButton)
         }
         categoryScroll.addView(categoryColumn)
         fontNav.addView(categoryScroll)
-        fontNav.addView(makeBarBtn("Aa\nTamanho", "#374151") { showFontSizePanel(returnToLibrary = true) }.apply {
+        fontNav.addView(stylePageButton(makeBarBtn("Tamanho", "#00000000", pageInkColor()) {
+            showFontSizePanel(returnToLibrary = true)
+        }).apply {
+            gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(dp(88), dp(118)).apply { setMargins(dp(5), 0, dp(3), 0) }
-            textSize = 12f
+            textSize = 14f
         })
         dropdownGrid.addView(fontNav)
 
@@ -12036,13 +12077,8 @@ class SuperKeyboardService : InputMethodService() {
         }
 
         val activeLabel = if (activeFontStyleName.isBlank()) "Digitação: Normal" else "Digitação: $activeFontStyleName"
-        dropdownGrid.addView(TextView(this).apply {
-            text = activeLabel
-            setTextColor(Color.parseColor("#93C5FD"))
-            textSize = 12f
-            setPadding(dp(8), dp(8), dp(8), dp(4))
-        })
-        dropdownGrid.addView(makeBarBtn("Usar texto normal", "#7F1D1D") {
+        dropdownGrid.addView(gboardNote(activeLabel, indentDp = 16))
+        dropdownGrid.addView(gboardPageRow(0x104B87, "Usar texto normal") { // text_case_title_24_regular
             activeFontStyleName = ""
             getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit().putString("active_font_style", "").apply()
             showFontLibrary(category)
@@ -12055,19 +12091,15 @@ class SuperKeyboardService : InputMethodService() {
             else -> fontStyles.filter { it.category == category }
         }
         if (filtered.isEmpty()) {
-            dropdownGrid.addView(TextView(this).apply {
-                text = "Nenhuma fonte favorita. Pressione e segure uma fonte para favoritar."
-                setTextColor(Color.LTGRAY)
-                setPadding(dp(8), dp(10), dp(8), dp(10))
-                textSize = 12f
-            })
+            dropdownGrid.addView(gboardNote("Nenhuma fonte favorita. Pressione e segure uma fonte para favoritar.", indentDp = 16))
         }
         filtered.forEach { style ->
             val isActive = activeFontStyleName == style.name
-            val button = makeBarBtn(
-                (if (favoriteFontStyles.contains(style.name)) "★ " else "") +
-                    (if (isActive) "✓ " else "") + style.name + "  " + style.transform("Aa Bb 123"),
-                if (isActive) "#1D4ED8" else "#27272A"
+            val button = stylePageButton(makeBarBtn(
+                (if (isActive) "✓ " else "") + style.name + "  " + style.transform("Aa Bb 123") +
+                    (if (favoriteFontStyles.contains(style.name)) "  ·  Favorita" else ""),
+                "#00000000",
+                pageInkColor()
             ) {
                 activeFontStyleName = style.name
                 getSharedPreferences("teclado_config", Context.MODE_PRIVATE).edit()
@@ -12076,6 +12108,8 @@ class SuperKeyboardService : InputMethodService() {
                 getSharedPreferences("teclado_fontes", Context.MODE_PRIVATE).edit()
                     .putStringSet("usage", fontStyleUsage.map { it.key + "|" + it.value }.toSet()).apply()
                 showFontLibrary(category)
+            }, selected = isActive).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             button.setOnLongClickListener {
                 if (favoriteFontStyles.contains(style.name)) favoriteFontStyles.remove(style.name) else favoriteFontStyles.add(style.name)
@@ -12086,7 +12120,7 @@ class SuperKeyboardService : InputMethodService() {
                 true
             }
             dropdownGrid.addView(button)
-            dropdownGrid.addView(makeBarBtn("Aplicar ao texto selecionado · " + style.name, "#374151") {
+            dropdownGrid.addView(gboardPageRow(0x101120, "Aplicar ao texto selecionado", style.name) { // checkmark_24_regular
                 transformSel(style.transform)
                 android.widget.Toast.makeText(this@SuperKeyboardService, "Estilo aplicado ao texto selecionado", android.widget.Toast.LENGTH_SHORT).show()
             })
@@ -12097,66 +12131,50 @@ class SuperKeyboardService : InputMethodService() {
 
     private fun showOpenFontLibraryContent() {
         val prefs = getSharedPreferences("teclado_config", Context.MODE_PRIVATE)
-        dropdownGrid.addView(TextView(this).apply {
-            text = "100 fontes exclusivas · arquivos TTF"
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(4))
-        })
-        dropdownGrid.addView(TextView(this).apply {
-            text = "Coleção de 100 arquivos TTF gerados para esta biblioteca. Cada família possui uma interpretação geométrica própria e pode ser pré-visualizada aqui. Os estilos Unicode continuam disponíveis para inserir formatação em outros aplicativos."
-            setTextColor(Color.LTGRAY)
-            textSize = 11f
-            setPadding(dp(8), 0, dp(8), dp(8))
-        })
-        val search = EditText(this).apply {
+        dropdownGrid.addView(gboardSectionHeader("100 fontes exclusivas", "Arquivos TTF", indentDp = 16))
+        dropdownGrid.addView(gboardNote("Coleção de 100 arquivos TTF gerados para esta biblioteca. Cada família possui uma interpretação geométrica própria e pode ser pré-visualizada aqui. Os estilos Unicode continuam disponíveis para inserir formatação em outros aplicativos."))
+        val search = stylePageField(EditText(this).apply {
             hint = "Pesquisar entre 100 fontes..."
-            setHintTextColor(Color.GRAY)
-            setTextColor(Color.WHITE)
-            textSize = 13f
             setSingleLine(true)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#18181B"))
-                cornerRadius = dp(7).toFloat()
-                setStroke(dp(1), Color.parseColor("#3F3F46"))
-            }
-        }
+        })
         dropdownGrid.addView(search)
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        filterRow.addView(makeBarBtn(if (showOnlyFavoriteOpenFonts) "Todas as fontes" else "Todas ✓", "#27272A") {
+        filterRow.addView(stylePageButton(makeBarBtn(
+            if (showOnlyFavoriteOpenFonts) "Todas as fontes" else "Todas ✓", "#00000000", pageInkColor()
+        ) {
             showOnlyFavoriteOpenFonts = false
             showFontLibrary("Fontes reais")
-        })
-        filterRow.addView(makeBarBtn(if (showOnlyFavoriteOpenFonts) "Favoritas ✓" else "Favoritas", "#27272A") {
+        }, selected = !showOnlyFavoriteOpenFonts).apply { gravity = Gravity.CENTER })
+        filterRow.addView(stylePageButton(makeBarBtn(
+            if (showOnlyFavoriteOpenFonts) "Favoritas ✓" else "Favoritas", "#00000000", pageInkColor()
+        ) {
             showOnlyFavoriteOpenFonts = true
             showFontLibrary("Fontes reais")
-        })
-        filterRow.addView(makeBarBtn("Limpar seleção", "#7F1D1D") {
+        }, selected = showOnlyFavoriteOpenFonts).apply { gravity = Gravity.CENTER })
+        filterRow.addView(stylePageButton(makeBarBtn("Limpar seleção", "#00000000", pageInkColor()) {
             activeOpenFontName = ""
             activeOpenFontAsset = ""
             prefs.edit().remove("active_open_font_name").remove("active_open_font_asset").apply()
             showFontLibrary("Fontes reais")
-        })
+        }).apply { gravity = Gravity.CENTER })
         dropdownGrid.addView(filterRow)
         val preview = TextView(this).apply {
             text = "ABCÇDEFGHIJKLMN\nabcdefghijklmn\n0123456789 @&!?%#"
-            setTextColor(Color.WHITE)
+            setTextColor(pageInkColor())
             textSize = 22f
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(14), dp(8), dp(14))
+            setPadding(dp(16), dp(18), dp(16), dp(18))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#18181B"))
-                cornerRadius = dp(8).toFloat()
+                setColor(pageCardColor())
+                cornerRadius = dp(12).toFloat()
             }
         }
         dropdownGrid.addView(preview)
         val selected = TextView(this).apply {
             text = if (activeOpenFontName.isBlank()) "Selecione uma fonte para visualizar o arquivo tipográfico real" else "Selecionada: $activeOpenFontName · prévia TTF"
-            setTextColor(Color.LTGRAY)
-            textSize = 11f
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setTextColor(pageMutedColor())
+            textSize = 13f
+            setPadding(dp(76), dp(8), dp(16), dp(8))
         }
         dropdownGrid.addView(selected)
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -12178,9 +12196,10 @@ class SuperKeyboardService : InputMethodService() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                val button = makeBarBtn(
+                val button = stylePageButton(makeBarBtn(
                     (if (isSelected) "✓ " else "") + family.name + "  ·  " + family.category + "   Aa 123",
-                    if (isSelected) "#1D4ED8" else "#27272A"
+                    "#00000000",
+                    pageInkColor()
                 ) {
                     if (face != null) {
                         activeOpenFontName = family.name
@@ -12193,7 +12212,7 @@ class SuperKeyboardService : InputMethodService() {
                     } else {
                         selected.text = "Arquivo não encontrado: " + family.asset
                     }
-                }
+                }, selected = isSelected)
                 button.typeface = face ?: Typeface.DEFAULT
                 button.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 button.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -12201,21 +12220,25 @@ class SuperKeyboardService : InputMethodService() {
                     bottomMargin = dp(4)
                 }
                 itemRow.addView(button)
-                itemRow.addView(makeBarBtn(if (favoriteOpenFonts.contains(family.name)) "★" else "☆", "#374151") {
+                itemRow.addView(stylePageButton(makeBarBtn(
+                    String(Character.toChars(0x104571)), "#00000000", // star_24_regular
+                    if (favoriteOpenFonts.contains(family.name)) Color.parseColor("#F59E0B") else pageMutedColor()
+                ) {
                     if (favoriteOpenFonts.contains(family.name)) favoriteOpenFonts.remove(family.name) else favoriteOpenFonts.add(family.name)
                     prefs.edit().putStringSet("open_font_favorites", favoriteOpenFonts.toSet()).apply()
                     render(search.text?.toString().orEmpty())
+                }).apply {
+                    iconTypeface("Fluent")?.let { typeface = it }
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT)
                 })
                 results.addView(itemRow)
                 if (isSelected && face != null) preview.typeface = face
             }
             if (matches.isEmpty()) {
-                results.addView(TextView(this).apply {
-                    text = if (showOnlyFavoriteOpenFonts) "Nenhuma fonte TTF favoritada ainda." else "Nenhuma família encontrada."
-                    setTextColor(Color.LTGRAY)
-                    textSize = 12f
-                    setPadding(dp(8), dp(10), dp(8), dp(10))
-                })
+                results.addView(gboardNote(
+                    if (showOnlyFavoriteOpenFonts) "Nenhuma fonte TTF favoritada ainda." else "Nenhuma família encontrada."
+                ))
             }
         }
         search.addTextChangedListener(object : android.text.TextWatcher {

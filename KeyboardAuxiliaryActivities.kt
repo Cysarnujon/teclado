@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -22,11 +23,51 @@ import android.widget.Toast
 class SpeechCaptureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(android.widget.TextView(this).apply {
-            text = "Reconhecimento de voz\n\nAutorize o microfone para ditar no Teclado Barra Pro."
-            textSize = 18f
-            gravity = android.view.Gravity.CENTER
+        // Tela transitória (permissão/ditado do sistema), mas com o mesmo
+        // fundo do tema e ícone Fluent das demais páginas.
+        val theme = getSharedPreferences("teclado_config", MODE_PRIVATE)
+            .getString("theme", "CinzaEscuro") ?: "CinzaEscuro"
+        val light = theme == "Claro" || theme == "Google"
+        val surface = when {
+            theme == "CinzaEscuro" -> Color.parseColor("#24272E")
+            light -> Color.WHITE
+            else -> Color.parseColor("#141418")
+        }
+        val ink = if (light) Color.parseColor("#202124") else Color.WHITE
+        val muted = if (light) Color.parseColor("#5F6368") else Color.parseColor("#9AA0A6")
+        val fluent = runCatching {
+            Typeface.createFromAsset(assets, "fonts/Fonte Fluent.ttf")
+        }.getOrNull()
+        window.statusBarColor = surface
+        window.navigationBarColor = surface
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(surface)
             setPadding(32, 32, 32, 32)
+            addView(TextView(this@SpeechCaptureActivity).apply {
+                // mic_24_regular
+                text = if (fluent != null) String(Character.toChars(0x1030D9)) else "●"
+                fluent?.let { typeface = it }
+                textSize = 40f
+                setTextColor(ink)
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@SpeechCaptureActivity).apply {
+                text = "Reconhecimento de voz"
+                textSize = 20f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ink)
+                gravity = Gravity.CENTER
+                setPadding(0, 48, 0, 0)
+            })
+            addView(TextView(this@SpeechCaptureActivity).apply {
+                text = "Autorize o microfone para ditar no Teclado Barra Pro."
+                textSize = 13f
+                setTextColor(muted)
+                gravity = Gravity.CENTER
+                setPadding(0, 24, 0, 0)
+            })
         })
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 91)
@@ -165,7 +206,19 @@ class ShortcutEditorActivity : Activity() {
         val surfaceColor = when {
             theme == "CinzaEscuro" -> Color.parseColor("#24272E")
             light -> Color.WHITE
-            else -> Color.parseColor("#202127")
+            else -> Color.parseColor("#141418")
+        }
+        val accentColor = Color.parseColor(if (light) "#2563EB" else "#8AB4F8")
+        // Ícones Fluent da mesma fonte em assets usada pelo serviço; se a
+        // fonte não carregar, os ícones caem para um glifo simples.
+        val fluentTypeface = runCatching {
+            Typeface.createFromAsset(assets, "fonts/Fonte Fluent.ttf")
+        }.getOrNull()
+        window.statusBarColor = surfaceColor
+        window.navigationBarColor = surfaceColor
+        if (light && android.os.Build.VERSION.SDK_INT >= 23) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         }
         val directionOverrides = UnexpectedGestureEngine.decodeDirectionOverrides(
             prefs.getStringSet("workshop_gesture_shortcuts_v1", emptySet())
@@ -205,18 +258,74 @@ class ShortcutEditorActivity : Activity() {
                 )
             )
         }
-        fun styledButton(label: String, filled: Boolean): Button = Button(this).apply {
-            text = label
-            textSize = 14f
-            minHeight = dp(48)
-            background = GradientDrawable().apply {
-                if (filled) setColor(Color.parseColor("#2563EB")) else setColor(Color.TRANSPARENT)
-                cornerRadius = dp(12).toFloat()
+        // Ícone Fluent 24sp numa coluna de 40dp, como nas Configurações.
+        fun iconView(code: Int, fallback: String, color: Int): TextView = TextView(this).apply {
+            text = if (fluentTypeface != null) String(Character.toChars(code)) else fallback
+            fluentTypeface?.let { typeface = it }
+            setTextColor(color)
+            textSize = 24f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        // Cabeçalho de seção estilo Gboard: ícone à esquerda, título e
+        // subtítulo cinza, sem caixa. Continua sendo a âncora das abas.
+        fun sectionHeader(iconCode: Int, fallback: String, title: String, subtitle: String): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(18), 0, dp(10))
             }
-            setTextColor(if (filled) Color.WHITE else ink)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
-            ).apply { setMargins(0, dp(4), 0, dp(4)) }
+            row.addView(iconView(iconCode, fallback, ink))
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    leftMargin = dp(20)
+                }
+            }
+            texts.addView(TextView(this).apply {
+                text = title
+                setTextColor(ink)
+                textSize = 17f
+            })
+            if (subtitle.isNotBlank()) {
+                texts.addView(TextView(this).apply {
+                    text = subtitle
+                    setTextColor(muted)
+                    textSize = 13f
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            row.addView(texts)
+            return row
+        }
+        // Ação como linha da lista (ícone + título); a principal (Salvar)
+        // segue em pílula de destaque. O clique é ligado por quem chama.
+        fun styledButton(iconCode: Int, fallback: String, label: String, filled: Boolean): LinearLayout {
+            val contentColor = if (filled) Color.WHITE else ink
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                contentDescription = label
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable().apply {
+                    if (filled) setColor(Color.parseColor("#2563EB")) else setColor(Color.TRANSPARENT)
+                    cornerRadius = dp(26).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, dp(4), 0, dp(4)) }
+                addView(iconView(iconCode, fallback, contentColor))
+                addView(TextView(this@ShortcutEditorActivity).apply {
+                    text = label
+                    textSize = 17f
+                    setTextColor(contentColor)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply { leftMargin = dp(20) }
+                })
+            }
         }
 
         val root = LinearLayout(this).apply {
@@ -283,8 +392,8 @@ class ShortcutEditorActivity : Activity() {
                         text = tabLabel
                         textSize = 13f
                         setTypeface(null, android.graphics.Typeface.BOLD)
-                        setTextColor(ink)
-                        setPadding(dp(8), dp(14), dp(8), dp(4))
+                        setTextColor(muted)
+                        setPadding(dp(8), dp(16), dp(8), dp(4))
                     })
                     items.forEach { entry ->
                         listBox.addView(Button(this@ShortcutEditorActivity).apply {
@@ -293,7 +402,9 @@ class ShortcutEditorActivity : Activity() {
                             gravity = Gravity.CENTER_VERTICAL or Gravity.START
                             setTextColor(ink)
                             background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-                            minHeight = dp(48)
+                            isAllCaps = false
+                            setPadding(dp(8), dp(8), dp(8), dp(8))
+                            minHeight = dp(52)
                             contentDescription = entry[1]
                             setOnClickListener {
                                 pickerDialog.dismiss()
@@ -317,19 +428,36 @@ class ShortcutEditorActivity : Activity() {
                 .show()
             rebuildPicker("")
         }
-        root.addView(TextView(this).apply {
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerRow.addView(Button(this).apply {
+            // arrow_left_24_regular
+            text = if (fluentTypeface != null) String(Character.toChars(0x100495)) else "‹"
+            fluentTypeface?.let { typeface = it }
+            textSize = 24f
+            setTextColor(ink)
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Voltar"
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(48), dp(52)))
+        val headingTexts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        headingTexts.addView(TextView(this).apply {
             text = "Editar atalhos de '${key.uppercase()}'"
             textSize = 20f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(ink)
         })
-        root.addView(TextView(this).apply {
+        headingTexts.addView(TextView(this).apply {
             text = "Organizado por modo: direções do deslize, lista ao segurar (barra), " +
                 "roda circular e grade em tela inteira. Campo vazio mantém o padrão."
-            textSize = 12f
+            textSize = 13f
             setTextColor(muted)
-            setPadding(0, dp(4), 0, dp(8))
+            setPadding(0, dp(2), 0, 0)
         })
+        headerRow.addView(headingTexts)
+        root.addView(headerRow)
         lateinit var editorScroll: ScrollView
         val tabRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -340,15 +468,12 @@ class ShortcutEditorActivity : Activity() {
             tabRow.addView(Button(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 13f
-                minHeight = dp(44)
+                textSize = 14f
+                minHeight = dp(48)
                 minimumWidth = 0; minWidth = 0
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 setTextColor(ink)
-                background = GradientDrawable().apply {
-                    setColor(cellColor)
-                    cornerRadius = dp(12).toFloat()
-                }
+                background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     setMargins(dp(2), 0, dp(2), 0)
                 }
@@ -361,13 +486,8 @@ class ShortcutEditorActivity : Activity() {
             })
         }
 
-        val directionsHeader = TextView(this).apply {
-            text = "Direções do deslize"
-            textSize = 15f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(ink)
-            setPadding(0, dp(8), 0, dp(4))
-        }
+        // directions_24_regular
+        val directionsHeader = sectionHeader(0x101B0D, "•", "Direções do deslize", "Deslize a partir da tecla")
         root.addView(directionsHeader)
         val directionLabels = listOf(
             "↑ Cima", "↗ Sup. direito", "→ Direita", "↘ Inf. direito",
@@ -450,12 +570,12 @@ class ShortcutEditorActivity : Activity() {
                 }
                 commandButton = Button(this).apply {
                     textSize = 13f
-                    minHeight = dp(40)
-                    background = GradientDrawable().apply {
-                        setColor(cellColor)
-                        cornerRadius = dp(12).toFloat()
-                    }
-                    setTextColor(ink)
+                    isAllCaps = false
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                    setPadding(dp(4), 0, dp(4), 0)
+                    minHeight = dp(44)
+                    background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+                    setTextColor(accentColor)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
                     ).apply { setMargins(0, dp(4), 0, dp(4)) }
@@ -478,13 +598,8 @@ class ShortcutEditorActivity : Activity() {
             root.addView(rowLayout)
         }
 
-        val longPressHeader = TextView(this).apply {
-            text = "Ao segurar a tecla"
-            textSize = 15f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(ink)
-            setPadding(0, dp(20), 0, dp(4))
-        }
+        // list_24_regular
+        val longPressHeader = sectionHeader(0x102D9B, "•", "Ao segurar a tecla", "Lista da barra horizontal")
         root.addView(longPressHeader)
         val listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lateinit var refreshListRows: () -> Unit
@@ -501,6 +616,7 @@ class ShortcutEditorActivity : Activity() {
                 val row = LinearLayout(this@ShortcutEditorActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(4))
                 }
                 row.addView(TextView(this@ShortcutEditorActivity).apply {
                     text = RibbonCommandCatalog.displayGlyphForValue(item, glyphsById)
@@ -551,13 +667,13 @@ class ShortcutEditorActivity : Activity() {
         }
         addCommandRow.addView(Button(this).apply {
             text = "Comando…"
-            textSize = 13f
-            minHeight = dp(40)
-            background = GradientDrawable().apply {
-                setColor(cellColor)
-                cornerRadius = dp(12).toFloat()
-            }
-            setTextColor(ink)
+            textSize = 14f
+            isAllCaps = false
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(4), 0, dp(4), 0)
+            minHeight = dp(44)
+            background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+            setTextColor(accentColor)
             contentDescription = "Adicionar comando à lista ao segurar"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
@@ -582,20 +698,15 @@ class ShortcutEditorActivity : Activity() {
         refreshListRows()
 
         // ----- Roda circular: prévia + 24 slots editáveis (12 externos + 12 internos).
-        val wheelHeader = TextView(this).apply {
-            text = "Roda circular"
-            textSize = 15f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(ink)
-            setPadding(0, dp(20), 0, dp(4))
-        }
+        // circle_24_regular
+        val wheelHeader = sectionHeader(0x10120F, "•", "Roda circular", "24 setores: anéis externo e interno")
         root.addView(wheelHeader)
         root.addView(TextView(this).apply {
             text = "Os 24 setores da roda desta tecla, no sentido horário a partir do topo " +
                 "(0 = topo, 3 = direita, 6 = baixo, 9 = esquerda). Sem roda salva, os setores " +
                 "já vêm preenchidos com os atalhos atuais da tecla. Toque em Mover num setor " +
                 "para trocá-lo com qualquer outra posição (anel interno ou externo)."
-            textSize = 12f
+            textSize = 13f
             setTextColor(muted)
             setPadding(0, 0, 0, dp(8))
         })
@@ -716,7 +827,7 @@ class ShortcutEditorActivity : Activity() {
                 text = if (ring == 0) "Anel externo (12)" else "Anel interno (12)"
                 textSize = 13f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(ink)
+                setTextColor(muted)
                 setPadding(0, dp(12), 0, dp(2))
             })
             for (sector in 0..11) {
@@ -765,15 +876,13 @@ class ShortcutEditorActivity : Activity() {
                 row.addView(field)
                 val commandButton = Button(this).apply {
                     text = "⌘"
-                    textSize = 13f
-                    minHeight = dp(38)
+                    textSize = 14f
+                    isAllCaps = false
+                    minHeight = dp(42)
                     minWidth = dp(40)
                     setPadding(dp(2), 0, dp(2), 0)
-                    background = GradientDrawable().apply {
-                        setColor(cellColor)
-                        cornerRadius = dp(10).toFloat()
-                    }
-                    setTextColor(ink)
+                    background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+                    setTextColor(accentColor)
                     setOnClickListener {
                         showCommandPicker { pickedId ->
                             wheelCommandIds[slot] = pickedId
@@ -788,7 +897,8 @@ class ShortcutEditorActivity : Activity() {
                 row.addView(Button(this).apply {
                     text = "✕"
                     textSize = 13f
-                    minHeight = dp(38)
+                    isAllCaps = false
+                    minHeight = dp(42)
                     minWidth = dp(34)
                     setPadding(dp(2), 0, dp(2), 0)
                     background = GradientDrawable().apply {
@@ -807,13 +917,11 @@ class ShortcutEditorActivity : Activity() {
                 row.addView(Button(this).apply {
                     text = "Mover"
                     textSize = 13f
-                    minHeight = dp(38)
+                    isAllCaps = false
+                    minHeight = dp(42)
                     minWidth = dp(58)
                     setPadding(dp(2), 0, dp(2), 0)
-                    background = GradientDrawable().apply {
-                        setColor(cellColor)
-                        cornerRadius = dp(10).toFloat()
-                    }
+                    background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
                     setTextColor(ink)
                     contentDescription = "Mover setor ${wheelSlotLabel(slot)} para outra posição da roda"
                     setOnClickListener {
@@ -846,19 +954,14 @@ class ShortcutEditorActivity : Activity() {
         refreshWheelPreview()
 
         // ----- Grade em tela inteira: 10 × 16 casas editáveis.
-        val gridHeader = TextView(this).apply {
-            text = "Grade em tela inteira"
-            textSize = 15f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(ink)
-            setPadding(0, dp(20), 0, dp(4))
-        }
+        // grid_24_regular
+        val gridHeader = sectionHeader(0x102650, "•", "Grade em tela inteira", "10 colunas × 16 linhas")
         root.addView(gridHeader)
         root.addView(TextView(this).apply {
             text = "As 160 casas (10 colunas × 16 linhas) que aparecem ao segurar a tecla " +
                 "no modo Grade. Toque numa casa para trocar o texto/comando; " +
                 "casa sem edição mantém o padrão (atalhos da tecla, comandos e favoritos)."
-            textSize = 12f
+            textSize = 13f
             setTextColor(muted)
             setPadding(0, 0, 0, dp(8))
         })
@@ -909,6 +1012,8 @@ class ShortcutEditorActivity : Activity() {
                                     }.orEmpty()
                             )
                             setSelection(text.length)
+                            setPadding(dp(12), dp(12), dp(12), dp(12))
+                            background = fieldBackground()
                             setTextColor(ink)
                             setHintTextColor(muted)
                             contentDescription = "Texto da casa ${index + 1} da grade"
@@ -977,7 +1082,7 @@ class ShortcutEditorActivity : Activity() {
             return true
         }
 
-        root.addView(styledButton("Salvar", filled = true).apply {
+        root.addView(styledButton(0x103E80, "✓", "Salvar", filled = true).apply { // save_24_regular
             setOnClickListener {
                 val previousDirections = directionOverrides[normalizedKey]?.toList()
                 val previousLongPress = longPressOverrides[normalizedKey]?.toList()
@@ -1034,7 +1139,7 @@ class ShortcutEditorActivity : Activity() {
                 }
             }
         })
-        root.addView(styledButton("Restaurar atalhos desta tecla", filled = false).apply {
+        root.addView(styledButton(0x100697, "↩", "Restaurar atalhos desta tecla", filled = false).apply { // arrow_undo_24_regular
             setOnClickListener {
                 val previousDirections = directionOverrides[normalizedKey]?.toList()
                 val previousLongPress = longPressOverrides[normalizedKey]?.toList()
@@ -1057,7 +1162,7 @@ class ShortcutEditorActivity : Activity() {
                 }
             }
         })
-        root.addView(styledButton("Restaurar todos os atalhos", filled = false).apply {
+        root.addView(styledButton(0x101999, "✕", "Restaurar todos os atalhos", filled = false).apply { // delete_24_regular
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@ShortcutEditorActivity)
                     .setTitle("Restaurar todos os atalhos?")
@@ -1088,7 +1193,7 @@ class ShortcutEditorActivity : Activity() {
                     .show()
             }
         })
-        root.addView(styledButton("Cancelar", filled = false).apply {
+        root.addView(styledButton(0x101B23, "✕", "Cancelar", filled = false).apply { // dismiss_24_regular
             setOnClickListener { finish() }
         })
 
